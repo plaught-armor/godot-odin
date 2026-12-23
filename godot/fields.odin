@@ -334,15 +334,28 @@ is_zero :: proc "contextless" (p: rawptr, size: int) -> bool {
 }
 
 
+// Opens an inspector group or subgroup from its tag, "Name" or "Name,prefix_". As in GDScript, the
+// inspector then leaves the prefix off the fields' labels and closes the group at a field without it.
 @(private)
-open_group :: proc(class: ^StringName, name: string, sub: bool) {
-	group := string_of(name)
+open_group :: proc(class: ^StringName, tag: string, sub: bool) {
+	name, prefix := tag, ""
+	if comma := strings.last_index_byte(tag, ','); comma >= 0 {
+		name, prefix = tag[:comma], tag[comma + 1:]
+		for c in transmute([]u8)prefix {
+			switch c {
+			case 'a' ..= 'z', 'A' ..= 'Z', '0' ..= '9', '_':
+			case: fmt.panicf("godot_odin: group \"%s\": what follows the last comma is the fields' prefix, a part of their names; end a name that has a comma with one more", tag)
+			}
+		}
+	}
+	group, start := string_of(name), string_of(prefix)
 	if sub {
-		gde.classdb_register_extension_class_property_subgroup(library, class, &group, &empty_string)
+		gde.classdb_register_extension_class_property_subgroup(library, class, &group, &start)
 	} else {
-		gde.classdb_register_extension_class_property_group(library, class, &group, &empty_string)
+		gde.classdb_register_extension_class_property_group(library, class, &group, &start)
 	}
 	destroy[.STRING](&group)
+	destroy[.STRING](&start)
 }
 
 // Opens an inspector category, GDScript's `@export_category`: a property with no accessors that
@@ -499,23 +512,20 @@ register_field :: proc(class: ^StringName, sf: reflect.Struct_Field, f: ^Field) 
 	typed_text := ""
 	// Whether a file can hold the field: what GDScript lets a class export.
 	savable := true
-	if r, has_range := reflect.struct_tag_lookup(sf.tag, "range"); has_range {
-		info.hint = u32(PropertyHint.PROPERTY_HINT_RANGE)
-		hint_text = r
-	} else if h, has_hint := reflect.struct_tag_lookup(sf.tag, "hint"); has_hint {
-		info.hint, hint_text = field_hint(f.type, h)
-		// A tool button is a Callable the inspector calls, not a value to save.
-		if info.hint == u32(PropertyHint.PROPERTY_HINT_TOOL_BUTTON) { info.usage = u32(PropertyUsageFlags_PROPERTY_USAGE_EDITOR) }
-	} else if a, has_array := reflect.struct_tag_lookup(sf.tag, "array"); has_array {
+	if a, has_array := reflect.struct_tag_lookup(sf.tag, "array"); has_array {
 		f.element, f.array_of = element_type(sf.name, a)
 		assert(f.element != .NIL, "godot_odin: an array tag of Variant; an Array field with no tag holds any value")
 		info.hint = u32(PropertyHint.PROPERTY_HINT_TYPE_STRING)
-		hint_text = element_hint(f.element, f.array_of, a)
+		hint_text = elements_hint(sf, f.element) or_else element_hint(f.element, f.array_of, a)
 		typed_hint, typed_text = .PROPERTY_HINT_ARRAY_TYPE, a
 		savable = can_save(class^, f.element, f.array_of^)
 	} else if element := packed_element(f.type); element != .NIL {
 		info.hint = u32(PropertyHint.PROPERTY_HINT_TYPE_STRING)
-		hint_text = element_hint(element, &empty_name, "")
+		hint_text = elements_hint(sf, element) or_else element_hint(element, &empty_name, "")
+	} else if hint, text := tag_hint(sf, f.type); hint != 0 {
+		info.hint, hint_text = hint, text
+		// A tool button is a Callable the inspector calls, not a value to save.
+		if info.hint == u32(PropertyHint.PROPERTY_HINT_TOOL_BUTTON) { info.usage = u32(PropertyUsageFlags_PROPERTY_USAGE_EDITOR) }
 	} else if f.type == .OBJECT {
 		class_text := object_class(sf)
 		class_sn := new(StringName)
@@ -594,6 +604,13 @@ register_field :: proc(class: ^StringName, sf: reflect.Struct_Field, f: ^Field) 
 		arguments_info     = &arg_info,
 		arguments_metadata = &meta,
 	}
+	// `hint:"custom:..."` is on the property alone: the getter and the setter keep the field's own type.
+	custom_string: String
+	if hint, text, custom := custom_hint(sf); custom {
+		custom_string = string_of(text)
+		info.hint = u32(hint)
+		info.hint_string = &custom_string
+	}
 	// What a file cannot hold is neither saved nor shown. Saved, a node would go into the file as a copy
 	// that nothing frees at load. Scripts still read and write it, and a tag below can say otherwise.
 	if !savable { info.usage = u32(PropertyUsageFlags_PROPERTY_USAGE_NONE) }
@@ -616,11 +633,13 @@ register_field :: proc(class: ^StringName, sf: reflect.Struct_Field, f: ^Field) 
 	if f.fresh != nil { info.usage = u32(PropertyUsageFlags_PROPERTY_USAGE_NONE) }
 	// `godot:"storage"`, GDScript's `@export_storage`: saved with the object, not shown in the inspector.
 	if reflect.struct_tag_get(sf.tag, "godot") == "storage" { info.usage = u32(PropertyUsageFlags_PROPERTY_USAGE_STORAGE) | names }
+	if u, ok := reflect.struct_tag_lookup(sf.tag, "usage"); ok { info.usage = usage_of(sf.name, u) | names }
 	gde.classdb_register_extension_class_property(library, class, &info, &set_sn, &get_sn)
 	destroy[.STRING_NAME](&get_sn)
 	destroy[.STRING_NAME](&set_sn)
 	destroy[.STRING_NAME](&arg_name)
 	destroy[.STRING](&typed_string)
+	destroy[.STRING](&custom_string)
 	destroy[.STRING](hint_string)
 	free(hint_string)
 }
@@ -632,30 +651,122 @@ RANGE_TYPES :: bit_set[gde.VariantType]{
 	.TRANSFORM2D, .PLANE, .QUATERNION, .AABB, .BASIS, .TRANSFORM3D, .PROJECTION,
 }
 
-// Refuses field `sf`, crossing as `type`, whose `range`, `hint`, `array` and `dict` tags do not fit
-// it. A property has one hint, so one tag decides it, and any other would be dropped unseen. A
-// range on an enum or a bit_set would drop its names.
+// Refuses field `sf`, crossing as `type`, whose tags do not fit it or each other. A property has one
+// hint, so a second tag for it would be dropped unseen: a `range` or `hint` goes with an `array` tag
+// only as its elements' hint, and a `custom` hint, which replaces all others, with any type.
 @(private)
 check_tags :: proc(sf: reflect.Struct_Field, type: gde.VariantType) {
 	_, range := reflect.struct_tag_lookup(sf.tag, "range")
 	_, hint := reflect.struct_tag_lookup(sf.tag, "hint")
 	_, array := reflect.struct_tag_lookup(sf.tag, "array")
 	_, dict := reflect.struct_tag_lookup(sf.tag, "dict")
+	_, usage := reflect.struct_tag_lookup(sf.tag, "usage")
+	_, _, custom := custom_hint(sf)
 	if array { fmt.assertf(type == .ARRAY, "godot_odin: field %s: an array tag on a field that is not an Array", sf.name) }
 	if dict { fmt.assertf(type == .DICTIONARY, "godot_odin: field %s: a dict tag on a field that is not a Dictionary", sf.name) }
-	if array || dict {
-		fmt.assertf(!range, "godot_odin: field %s: a range on the elements of an Array or a Dictionary is not supported yet", sf.name)
+	fmt.assertf(!range || !hint, "godot_odin: field %s: a range tag beside a hint tag; a property has one hint", sf.name)
+	fmt.assertf(!dict || !range && (!hint || custom), "godot_odin: field %s: a range or hint tag beside a dict tag; only an Array's elements take one", sf.name)
+	if usage {
+		switch reflect.struct_tag_get(sf.tag, "godot") {
+		case "storage", "readonly", "new": fmt.panicf("godot_odin: field %s: a usage tag beside a godot tag that sets the usage", sf.name)
+		}
 	}
-	fmt.assertf(int(range) + int(hint) + int(array) + int(dict) <= 1, "godot_odin: field %s: a hint tag beside a range, array or dict tag; a property has one hint", sf.name)
-	if range {
+}
+
+// The engine hint and hint text of field `sf`'s `range` or `hint` tag, on a value of Variant type
+// `type`: the field's own, or an element's. Zero when it has neither, or a `custom` hint. A range on
+// an enum or a bit_set would drop its names.
+@(private)
+tag_hint :: proc(sf: reflect.Struct_Field, type: gde.VariantType) -> (hint: u32, text: string) {
+	if r, ok := reflect.struct_tag_lookup(sf.tag, "range"); ok {
 		#partial switch _ in runtime.type_info_base(sf.type).variant {
 		case ^runtime.Type_Info_Enum, ^runtime.Type_Info_Bit_Set:
 			fmt.panicf("godot_odin: field %s: a range on an enum or a bit_set, whose hint is its names", sf.name)
 		}
-		fmt.assertf(type in RANGE_TYPES, "godot_odin: field %s: a range does not fit a field of type %v", sf.name, type)
+		fmt.assertf(type in RANGE_TYPES, "godot_odin: field %s: a range does not fit a value of type %v", sf.name, type)
+		return u32(PropertyHint.PROPERTY_HINT_RANGE), r
 	}
+	h, ok := reflect.struct_tag_lookup(sf.tag, "hint")
+	if _, _, custom := custom_hint(sf); !ok || custom { return }
+	return field_hint(sf.name, type, h)
 }
 
+// The TYPE_STRING hint of a container whose elements, of Variant type `element`, take field `sf`'s
+// `range` or `hint` tag, as GDScript states `@export_range(0, 10) var a: Array[int]`: "2/1:0,10".
+// False when it has neither.
+@(private)
+elements_hint :: proc(sf: reflect.Struct_Field, element: gde.VariantType) -> (string, bool) {
+	hint, text := tag_hint(sf, element)
+	if hint == 0 { return "", false }
+	fmt.assertf(hint != u32(PropertyHint.PROPERTY_HINT_TOOL_BUTTON), "godot_odin: field %s: a tool button is a field of its own, not an element", sf.name)
+	return fmt.tprintf("%d/%d:%s", int(element), hint, text), true
+}
+
+// The hint of field `sf` tagged `hint:"custom:PROPERTY_HINT_NAME:text"`, GDScript's `@export_custom`:
+// any hint of the engine's, with any text, unchecked. False for any other field.
+@(private)
+custom_hint :: proc(sf: reflect.Struct_Field) -> (hint: PropertyHint, text: string, ok: bool) {
+	kind, _, rest := strings.partition(reflect.struct_tag_get(sf.tag, "hint"), ":")
+	if kind != "custom" { return }
+	name: string
+	name, _, text = strings.partition(rest, ":")
+	hint, ok = reflect.enum_from_name(PropertyHint, name)
+	fmt.assertf(ok, "godot_odin: field %s: no property hint %s", sf.name, name)
+	return
+}
+
+@(private)
+usage_names := [?]struct { name: string, flag: PropertyUsageFlags } {
+	{"PROPERTY_USAGE_NONE", PropertyUsageFlags_PROPERTY_USAGE_NONE},
+	{"PROPERTY_USAGE_STORAGE", PropertyUsageFlags_PROPERTY_USAGE_STORAGE},
+	{"PROPERTY_USAGE_EDITOR", PropertyUsageFlags_PROPERTY_USAGE_EDITOR},
+	{"PROPERTY_USAGE_INTERNAL", PropertyUsageFlags_PROPERTY_USAGE_INTERNAL},
+	{"PROPERTY_USAGE_CHECKABLE", PropertyUsageFlags_PROPERTY_USAGE_CHECKABLE},
+	{"PROPERTY_USAGE_CHECKED", PropertyUsageFlags_PROPERTY_USAGE_CHECKED},
+	{"PROPERTY_USAGE_GROUP", PropertyUsageFlags_PROPERTY_USAGE_GROUP},
+	{"PROPERTY_USAGE_CATEGORY", PropertyUsageFlags_PROPERTY_USAGE_CATEGORY},
+	{"PROPERTY_USAGE_SUBGROUP", PropertyUsageFlags_PROPERTY_USAGE_SUBGROUP},
+	{"PROPERTY_USAGE_CLASS_IS_BITFIELD", PropertyUsageFlags_PROPERTY_USAGE_CLASS_IS_BITFIELD},
+	{"PROPERTY_USAGE_NO_INSTANCE_STATE", PropertyUsageFlags_PROPERTY_USAGE_NO_INSTANCE_STATE},
+	{"PROPERTY_USAGE_RESTART_IF_CHANGED", PropertyUsageFlags_PROPERTY_USAGE_RESTART_IF_CHANGED},
+	{"PROPERTY_USAGE_SCRIPT_VARIABLE", PropertyUsageFlags_PROPERTY_USAGE_SCRIPT_VARIABLE},
+	{"PROPERTY_USAGE_STORE_IF_NULL", PropertyUsageFlags_PROPERTY_USAGE_STORE_IF_NULL},
+	{"PROPERTY_USAGE_UPDATE_ALL_IF_MODIFIED", PropertyUsageFlags_PROPERTY_USAGE_UPDATE_ALL_IF_MODIFIED},
+	{"PROPERTY_USAGE_SCRIPT_DEFAULT_VALUE", PropertyUsageFlags_PROPERTY_USAGE_SCRIPT_DEFAULT_VALUE},
+	{"PROPERTY_USAGE_CLASS_IS_ENUM", PropertyUsageFlags_PROPERTY_USAGE_CLASS_IS_ENUM},
+	{"PROPERTY_USAGE_NIL_IS_VARIANT", PropertyUsageFlags_PROPERTY_USAGE_NIL_IS_VARIANT},
+	{"PROPERTY_USAGE_ARRAY", PropertyUsageFlags_PROPERTY_USAGE_ARRAY},
+	{"PROPERTY_USAGE_ALWAYS_DUPLICATE", PropertyUsageFlags_PROPERTY_USAGE_ALWAYS_DUPLICATE},
+	{"PROPERTY_USAGE_NEVER_DUPLICATE", PropertyUsageFlags_PROPERTY_USAGE_NEVER_DUPLICATE},
+	{"PROPERTY_USAGE_HIGH_END_GFX", PropertyUsageFlags_PROPERTY_USAGE_HIGH_END_GFX},
+	{"PROPERTY_USAGE_NODE_PATH_FROM_SCENE_ROOT", PropertyUsageFlags_PROPERTY_USAGE_NODE_PATH_FROM_SCENE_ROOT},
+	{"PROPERTY_USAGE_RESOURCE_NOT_PERSISTENT", PropertyUsageFlags_PROPERTY_USAGE_RESOURCE_NOT_PERSISTENT},
+	{"PROPERTY_USAGE_KEYING_INCREMENTS", PropertyUsageFlags_PROPERTY_USAGE_KEYING_INCREMENTS},
+	{"PROPERTY_USAGE_DEFERRED_SET_RESOURCE", PropertyUsageFlags_PROPERTY_USAGE_DEFERRED_SET_RESOURCE},
+	{"PROPERTY_USAGE_EDITOR_INSTANTIATE_OBJECT", PropertyUsageFlags_PROPERTY_USAGE_EDITOR_INSTANTIATE_OBJECT},
+	{"PROPERTY_USAGE_EDITOR_BASIC_SETTING", PropertyUsageFlags_PROPERTY_USAGE_EDITOR_BASIC_SETTING},
+	{"PROPERTY_USAGE_READ_ONLY", PropertyUsageFlags_PROPERTY_USAGE_READ_ONLY},
+	{"PROPERTY_USAGE_SECRET", PropertyUsageFlags_PROPERTY_USAGE_SECRET},
+	{"PROPERTY_USAGE_DEFAULT", PropertyUsageFlags_PROPERTY_USAGE_DEFAULT},
+	{"PROPERTY_USAGE_NO_EDITOR", PropertyUsageFlags_PROPERTY_USAGE_NO_EDITOR},
+}
+
+// The usage of a field tagged `usage:"PROPERTY_USAGE_A,PROPERTY_USAGE_B"`, the third argument of
+// `@export_custom`: these flags in place of the default.
+@(private)
+usage_of :: proc(field, tag: string) -> (usage: u32) {
+	rest := tag
+	next: for name in strings.split_iterator(&rest, ",") {
+		for u in usage_names {
+			if u.name == strings.trim_space(name) {
+				usage |= u32(u.flag)
+				continue next
+			}
+		}
+		fmt.panicf("godot_odin: field %s: no property usage %s", field, name)
+	}
+	return
+}
 // One `hint:"kind"` or `hint:"kind:text"` of a field: the engine hint, the Variant types it fits,
 // and whether its text after the colon is required, allowed or refused.
 @(private)
@@ -670,7 +781,7 @@ Hint_Kind :: struct {
 @(private)
 hint_kinds := [?]Hint_Kind {
 	{"color_no_alpha", .PROPERTY_HINT_COLOR_NO_ALPHA, {.COLOR}, .NONE},
-	{"multiline", .PROPERTY_HINT_MULTILINE_TEXT, {.STRING}, .NONE},
+	{"multiline", .PROPERTY_HINT_MULTILINE_TEXT, {.STRING, .DICTIONARY}, .OPTIONAL},
 	{"placeholder", .PROPERTY_HINT_PLACEHOLDER_TEXT, {.STRING, .STRING_NAME}, .REQUIRED},
 	{"password", .PROPERTY_HINT_PASSWORD, {.STRING}, .NONE},
 	{"file", .PROPERTY_HINT_FILE, {.STRING}, .OPTIONAL},
@@ -679,7 +790,7 @@ hint_kinds := [?]Hint_Kind {
 	{"global_file", .PROPERTY_HINT_GLOBAL_FILE, {.STRING}, .OPTIONAL},
 	{"global_dir", .PROPERTY_HINT_GLOBAL_DIR, {.STRING}, .NONE},
 	{"input_name", .PROPERTY_HINT_INPUT_NAME, {.STRING, .STRING_NAME}, .OPTIONAL},
-	{"enum", .PROPERTY_HINT_ENUM, {.INT, .STRING}, .REQUIRED},
+	{"enum", .PROPERTY_HINT_ENUM, {.INT, .STRING, .STRING_NAME}, .REQUIRED},
 	{"flags", .PROPERTY_HINT_FLAGS, {.INT}, .REQUIRED},
 	{"exp_easing", .PROPERTY_HINT_EXP_EASING, {.FLOAT}, .OPTIONAL},
 	{"layers_2d_render", .PROPERTY_HINT_LAYERS_2D_RENDER, {.INT}, .NONE},
@@ -693,21 +804,21 @@ hint_kinds := [?]Hint_Kind {
 	{"tool_button", .PROPERTY_HINT_TOOL_BUTTON, {.CALLABLE}, .REQUIRED},
 }
 
-// The engine hint and hint text of a field of Variant type `t` tagged `hint:"<tag>"`: the kind
+// The engine hint and hint text of a value of Variant type `t` in `field`, tagged `hint:"<tag>"`: the kind
 // before the first colon, and the text after it as the engine reads it ("*.png,*.jpg" for a file,
 // "Idle,Walk,Run" for an enum, "Text,Icon" for a tool button).
 @(private)
-field_hint :: proc(t: gde.VariantType, tag: string) -> (u32, string) {
+field_hint :: proc(field: string, t: gde.VariantType, tag: string) -> (u32, string) {
 	name, _, text := strings.partition(tag, ":")
 	has_text := len(name) < len(tag)
 	for k in hint_kinds {
 		if k.name != name { continue }
-		fmt.assertf(t in k.types, "godot_odin: hint %s does not fit a field of type %v", name, t)
-		fmt.assertf(k.text != .NONE || !has_text, "godot_odin: hint %s takes no text", name)
-		fmt.assertf(k.text != .REQUIRED || text != "", "godot_odin: hint %s needs its text, hint:\"%s:...\"", name, name)
+		fmt.assertf(t in k.types, "godot_odin: field %s: hint %s does not fit a value of type %v", field, name, t)
+		fmt.assertf(k.text != .NONE || !has_text, "godot_odin: field %s: hint %s takes no text", field, name)
+		fmt.assertf(k.text != .REQUIRED || text != "", "godot_odin: field %s: hint %s needs its text, hint:\"%s:...\"", field, name, name)
 		return u32(k.hint), text
 	}
-	fmt.panicf("godot_odin: no hint %s", name)
+	fmt.panicf("godot_odin: field %s: no hint %s", field, name)
 }
 
 // The builtin Variant type the engine names `name` ("PackedInt32Array"), or NIL for a class name.

@@ -12,11 +12,13 @@ import "core:reflect"
 import gde "../gdextension"
 
 // A signal of the node at `from` ("." for the node itself) connected to the method `method` the
-// class registered, made when the node gets ready.
+// class registered, made when the node gets ready. `flags` are `connect`'s own, such as
+// `Object_ConnectFlags_CONNECT_DEFERRED | Object_ConnectFlags_CONNECT_ONE_SHOT`.
 Connect :: struct {
 	from:   string,
 	signal: string,
 	method: string,
+	flags:  Object_ConnectFlags,
 }
 
 // The wiring of one class, made at registration from its `onready` fields and `Options`. Lives
@@ -49,6 +51,7 @@ Ready_Connect :: struct {
 	from:   NodePath,
 	signal: StringName,
 	method: StringName,
+	flags:  i64,
 }
 
 // The class registered for each instance struct, for `^T` fields that `ready` fills.
@@ -78,7 +81,7 @@ ready_of :: proc($T: typeid, title: string, parent: StringName, options: ^Option
 	r.fields = fields[:]
 	r.connects = make([]Ready_Connect, len(options.connects))
 	for k, i in options.connects {
-		r.connects[i] = {text = k.from, from = owned_path(k.from), signal = owned_name(k.signal), method = owned_name(k.method)}
+		r.connects[i] = {text = k.from, from = owned_path(k.from), signal = owned_name(k.signal), method = owned_name(k.method), flags = i64(k.flags)}
 	}
 	r.groups = make([]StringName, len(options.groups))
 	for g, i in options.groups { r.groups[i] = owned_name(g) }
@@ -150,7 +153,7 @@ ready :: proc(r: ^Ready, object: Object, self: rawptr) {
 		call := callable_new_from_object_string_name(object, k.method)
 		defer destroy[.CALLABLE](&call)
 		if object_is_connected(Object(from), k.signal, call) { continue }
-		if e := object_connect(Object(from), k.signal, call, 0); e != .OK {
+		if e := object_connect(Object(from), k.signal, call, k.flags); e != .OK {
 			error("godot_odin: %s: connecting \"%s\" failed: %v", r.title, k.text, e)
 		}
 	}

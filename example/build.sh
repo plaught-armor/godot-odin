@@ -561,19 +561,25 @@ if [ $# -gt 0 ]; then
 	# one, and registers.
 	mkdir -p refused/bin
 	odin build refused/src -build-mode:shared -debug -out:refused/bin/librefused.linux.x86_64.so
-	unfit='field f: a range does not fit a field of type'
+	unfit='field f: a range does not fit a value of type'
 	names='field f: a range on an enum or a bit_set, whose hint is its names'
-	elements='field f: a range on the elements of an Array or a Dictionary is not supported yet'
-	one='field f: a hint tag beside a range, array or dict tag; a property has one hint'
+	no_elements='field f: a range or hint tag beside a dict tag; only an Array'"'"'s elements take one'
+	one='field f: a range tag beside a hint tag; a property has one hint'
 	no_array='field f: an array tag on a field that is not an Array'
 	no_dict='field f: a dict tag on a field that is not a Dictionary'
 	unknown='field f: its tag names Later, which is no registered class\. Call godot\.class for every class before godot\.fields for any; a script'"'"'s class_name does not count'
 	no_instance='this \^Later is no instance the engine knows; make one with make_instance'
 	declare -A refused=(
 		[range_string]="$unfit STRING" [range_color]="$unfit COLOR" [range_bool]="$unfit BOOL"
-		[range_packed]="$unfit PACKED_FLOAT32_ARRAY" [range_plain_array]="$unfit ARRAY" [range_object]="$unfit OBJECT"
-		[range_enum]="$names" [range_flags]="$names" [range_array]="$elements" [range_dict]="$elements"
-		[range_hint]="$one" [hint_array]="$one" [hint_dict]="$one"
+		[range_packed]="$unfit STRING" [range_plain_array]="$unfit ARRAY" [range_object]="$unfit OBJECT"
+		[range_enum]="$names" [range_flags]="$names" [range_array]="$unfit STRING" [range_dict]="$no_elements"
+		[range_hint]="$one" [custom_range]="$one" [hint_dict]="$no_elements"
+		[hint_array]='field f: hint dir does not fit a value of type INT'
+		[button_array]='field f: a tool button is a field of its own, not an element'
+		[custom_unknown]='field f: no property hint LINK'
+		[usage_unknown]='field f: no property usage STORAGE'
+		[usage_storage]='field f: a usage tag beside a godot tag that sets the usage'
+		[group_comma]='group "Salt, pepper": what follows the last comma is the fields'"'"' prefix, a part of their names; end a name that has a comma with one more'
 		[array_packed]="$no_array" [array_object]="$no_array"
 		[array_dict]="$no_dict" [dict_packed]="$no_dict" [dict_object]="$no_dict"
 		[class_unknown]="$unknown" [array_unknown]="$unknown" [array_late]="$unknown"

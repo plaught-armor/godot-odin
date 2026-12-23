@@ -70,7 +70,7 @@ or the inspector. A path it cannot load gives a stand-in icon, with no error in 
 | `validate: proc(self, info: ^gde.PropertyInfo)` | `_validate_property` | Changes how any property shows: `info.usage`, `info.hint`, or the hint text through `set_hint_string`. |
 | `to_string: proc(self) -> string` | `_to_string` | The object's text for `print` and `str`. Temp memory is fine. |
 | `groups: []string` | `add_to_group` in `_ready` | Groups each instance joins when it gets ready. Node classes only. |
-| `connects: []Connect` | `connect` in `_ready` | `Connect{from, signal, method}`: the signal of the node at `from` (`"."` for the node itself) is connected to the class's registered method `method` when the node gets ready. A connection already made is kept as is. Node classes only. |
+| `connects: []Connect` | `connect` in `_ready` | `Connect{from, signal, method, flags}`: the signal of the node at `from` (`"."` for the node itself) is connected to the class's registered method `method` when the node gets ready. `flags` are the engine's `Object_ConnectFlags`, such as `Object_ConnectFlags_CONNECT_DEFERRED`, joined with `|`. A connection already made is kept as is. Node classes only. |
 
 A Node class's `onready` fields, `groups` and `connects` are set up on
 NOTIFICATION_POST_ENTER_TREE the first time the node enters the tree, and again after
@@ -159,10 +159,11 @@ container of its type, after the error.
 
 | Tag | Effect |
 |---|---|
-| `range:"min,max,step"` | An inspector slider, on a number or a builtin made of numbers (a Vector3, a Rect2, a Transform3D). Not on an enum or a bit_set, nor yet on the elements of an array. |
-| `hint:"kind"`, `hint:"kind:text"` | An inspector hint, each kind named as its GDScript `@export_*` annotation (see the table below). |
+| `range:"min,max,step"` | An inspector slider, on a number or a builtin made of numbers (a Vector3, a Rect2, a Transform3D). After the step may come the extras of `@export_range`: `or_greater`, `or_less`, `exp`, `radians_as_degrees`, `hide_slider`, `suffix:m`. On an `array` field or a packed array, a slider for each element. Not on an enum or a bit_set. |
+| `hint:"kind"`, `hint:"kind:text"` | An inspector hint, each kind named as its GDScript `@export_*` annotation (see the table below). On an `array` field or a packed array, a hint for each element. |
+| `usage:"FLAG,FLAG"` | The property's usage flags in place of the default, by the engine's names: `usage:"PROPERTY_USAGE_EDITOR,PROPERTY_USAGE_READ_ONLY"`. Not beside `godot:"storage"`, `"readonly"` or `"new"`, which set the usage. |
 | `category:"Name"` | Opens an inspector category before this field. |
-| `group:"Name"`, `subgroup:"Name"` | Opens an inspector group before this field. |
+| `group:"Name"`, `subgroup:"Name"` | Opens an inspector group before this field. `group:"Name,prefix_"` is a group for the fields whose names start with `prefix_`: the inspector leaves the prefix off their labels and closes the group at a field without it. A name that has a comma ends with one more: `group:"Salt, pepper,"`. |
 | `godot:"storage"` | Saved with the object but not shown in the inspector, whatever its type, as `@export_storage` does. |
 | `godot:"readonly"` | A getter alone, no `set_<field>`: scripts read it, an assignment fails, `set` leaves it as it is. Shown greyed in the inspector and not saved. For a value the instance's own code keeps, such as a count. |
 | `onready:"Path"` | Not a property. The field, an engine Node class or a `^T` of a registered class, is set to the node at `Path` before `_ready`, as GDScript's `@onready` does. A missing node, or one of another class, leaves it nil and logs an error. |
@@ -172,10 +173,12 @@ container of its type, after the error.
 | `godot:"new"` | Gives each instance a new object of a RefCounted field's class, released at free. The property is not saved and not shown in the inspector; scripts read and write it. |
 | `godot:"-"` | Odin only: not a property, never set up or destroyed by the core. |
 
-A field takes one of `range`, `hint`, `array` and `dict`, since a property has one hint. A second one,
-or one that does not fit the field's type, stops registration with an error that names the field. A
-`hint` tag of kind `enum` or `flags` on a field of an Odin enum or `bit_set` replaces the names taken
-from the type, to show other names or only some of them.
+A property has one hint, so a field takes one of `range` and `hint`, and neither beside `dict`. Beside
+`array` they are the elements' hint, as in GDScript's `@export_range(0, 10) var a: Array[int]`. A tag
+too many, or one that does not fit the field's type, stops registration with an error that names the
+field. A `custom` hint is not checked: it replaces the hint of any field, one with `array` or `dict`
+too, and the field keeps its type. A `hint` tag of kind `enum` or `flags` on a field of an Odin enum
+or `bit_set` replaces the names taken from the type, to show other names or only some of them.
 
 A class named by `array`, `dict` or `class` must be registered before the field is, or registration
 stops with an error that names both. Call `godot.class` for every class first, then `godot.fields` for
@@ -194,16 +197,18 @@ saved properties, so such a field is then as `init` leaves it. `godot:"storage"`
 | Hint kind | Field types | Text |
 |---|---|---|
 | `color_no_alpha` | Color | none |
-| `multiline`, `password`, `dir`, `global_dir` | String | none |
+| `multiline` | String, Dictionary | optional: `monospace`, `no_wrap` |
+| `password`, `dir`, `global_dir` | String | none |
 | `placeholder` | String, StringName | required: the placeholder |
 | `file`, `file_path`, `global_file` | String | optional: filters, such as `*.png,*.jpg` |
 | `input_name` | String, StringName | optional |
-| `enum` | int, String | required: `A,B` or `A:1,B:5` |
+| `enum` | int, String, StringName | required: `A,B` or `A:1,B:5` |
 | `flags` | int | required |
 | `exp_easing` | float | optional: `attenuation`, `positive_only` |
 | `layers_2d_render`, `layers_2d_physics`, `layers_2d_navigation`, `layers_3d_render`, `layers_3d_physics`, `layers_3d_navigation`, `layers_avoidance` | int | none |
 | `node_path` | NodePath | required: the allowed classes |
 | `tool_button` | Callable | required: `Text` or `Text,Icon`; shown, not saved |
+| `custom` | any | required: `PROPERTY_HINT_NAME` or `PROPERTY_HINT_NAME:text`, any hint of the engine's, as `@export_custom` |
 
 A hint on a field of another type, a missing or extra text, or an unknown kind stops registration.
 

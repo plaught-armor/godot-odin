@@ -36,6 +36,26 @@ Tagged :: struct {
 	// Two classes that name each other: both are registered before the fields of either.
 	peer:    godot.Object `class:"TaggedPeer"`,
 	peers:   godot.Array `array:"TaggedPeer"`,
+	// A hint for each element.
+	steps:   godot.Array `array:"int" range:"0.0,10.0,1.0"`,
+	picks:   godot.Array `array:"StringName" hint:"enum:Red,Green"`,
+	weights: godot.PackedFloat32Array `range:"0.0,1.0,0.1,or_greater"`,
+	images:  godot.PackedStringArray `hint:"file:*.png"`,
+	pages:   godot.PackedStringArray `hint:"multiline:monospace,no_wrap"`,
+	// The same hints on one value.
+	pick:    godot.StringName `hint:"enum:Red,Green"`,
+	page:    godot.String `hint:"multiline:monospace"`,
+	table:   godot.Dictionary `hint:"multiline"`,
+	// Any hint and any usage, as they are.
+	ratio:   f64 `hint:"custom:PROPERTY_HINT_RANGE:0,1,0.1,suffix:m:s" usage:"PROPERTY_USAGE_EDITOR, PROPERTY_USAGE_READ_ONLY"`,
+	slots:   godot.Array `array:"int" hint:"custom:PROPERTY_HINT_ARRAY_TYPE:int"`,
+	chain:   f64 `hint:"custom:PROPERTY_HINT_LINK"`,
+	hue:     Temper `usage:"PROPERTY_USAGE_STORAGE"`,
+	// Groups whose prefix the inspector leaves off.
+	fur_len: f64 `group:"Fur, and skin,fur_"`,
+	fur_top: f64 `subgroup:"Top,fur_t"`,
+	bare:    f64 `group:"Bare"`,
+	comma:   f64 `group:"Salt, pepper,"`,
 }
 
 Tagged_Peer :: struct {
@@ -60,9 +80,14 @@ Tagged_Card :: struct {
 	seen:    godot.Node2D `godot:"readonly"`,
 }
 
+tagged_peer_renamed :: proc(self: ^Tagged_Peer) {}
+
 register_tags :: proc() {
 	t := godot.class(Tagged, "Tagged", "Node")
-	p := godot.class(Tagged_Peer, "TaggedPeer", "Node")
+	p := godot.class(Tagged_Peer, "TaggedPeer", "Node", nil, {
+		connects = {{".", "renamed", "on_renamed", godot.Object_ConnectFlags_CONNECT_DEFERRED | godot.Object_ConnectFlags_CONNECT_ONE_SHOT}},
+	})
+	godot.method(p, "on_renamed", tagged_peer_renamed)
 	c := godot.class(Tagged_Card, "TaggedCard", "Resource")
 	godot.enumerate(t, "Temper", Temper)
 	godot.enumerate_flags(t, "Trait", Trait)

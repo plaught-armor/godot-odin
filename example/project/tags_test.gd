@@ -16,6 +16,17 @@ class Twin:
 	@export var loose: Dictionary[String, Variant] = {}
 	@export var bytes: PackedByteArray = []
 	@export_storage var temper: Tagged.Temper = Tagged.CALM
+	@export_range(0, 10, 1) var steps: Array[int] = []
+	@export_enum("Red", "Green") var picks: Array[StringName] = []
+	@export_range(0, 1, 0.1, "or_greater") var weights: PackedFloat32Array = []
+	@export_file("*.png") var images: PackedStringArray = []
+	@export_multiline("monospace", "no_wrap") var pages: PackedStringArray = []
+	@export_enum("Red", "Green") var pick: StringName = &""
+	@export_multiline("monospace") var page: String = ""
+	@export_multiline var table: Dictionary = {}
+	@export_custom(PROPERTY_HINT_RANGE, "0,1,0.1,suffix:m:s", PROPERTY_USAGE_EDITOR | PROPERTY_USAGE_READ_ONLY) var ratio: float = 0.0
+	@export_custom(PROPERTY_HINT_ARRAY_TYPE, "int") var slots: Array[int] = []
+	@export_custom(PROPERTY_HINT_LINK, "") var chain: float = 0.0
 
 	func get_nodes() -> Array[Node2D]:
 		return nodes
@@ -67,6 +78,8 @@ class Twin:
 
 
 const CONTAINERS: PackedStringArray = ["nodes", "curves", "ints", "by_name", "by_node", "looks", "loose", "bytes"]
+# Fields with a hint of their own: the property alone is compared, usage too.
+const HINTED: PackedStringArray = ["steps", "picks", "weights", "images", "pages", "pick", "page", "table", "ratio", "slots", "chain"]
 const SCENE: String = "user://tags_test.tscn"
 const CARD: String = "user://tags_test.tres"
 
@@ -76,12 +89,17 @@ var _checks: int = 0
 
 func _initialize() -> void:
 	_check_hints()
+	_check_hinted()
+	_check_groups()
 	_check_usage()
 	_check_analyzer()
 	_check_scene()
 	_check_unsaved()
 	_check_card()
 	_check_freed()
+	# The root is in the tree only once this returns, and a node gets ready there.
+	await process_frame
+	_check_connect()
 	if _failures == 0:
 		print("tags: PASS %d checks" % _checks)
 	else:
@@ -152,6 +170,54 @@ func _check_hints() -> void:
 	peer.free()
 	twin.free()
 	tagged.free()
+
+
+# A hint on an element or a value, and a hint and a usage given raw, as GDScript's annotations state them.
+func _check_hinted() -> void:
+	var twin: Twin = Twin.new()
+	var tagged: Tagged = Tagged.new()
+	for field: String in HINTED:
+		var mine: Dictionary = _named(tagged.get_property_list(), field)
+		var theirs: Dictionary = _named(twin.get_property_list(), field)
+		_expect(field, _stated(mine), _stated(theirs))
+		_expect(field + " usage", mine.usage, theirs.usage & ~PROPERTY_USAGE_SCRIPT_VARIABLE)
+	# A raw hint leaves the elements' type with the accessors, and an element's hint does not reach them.
+	for field: String in ["steps", "slots"]:
+		_expect(
+			"get_" + field,
+			_stated(_named(tagged.get_method_list(), "get_" + field)["return"]),
+			[TYPE_ARRAY, PROPERTY_HINT_ARRAY_TYPE, "int", &""],
+		)
+		_expect(field + " typed", (tagged.get(field) as Array).get_typed_builtin(), TYPE_INT)
+	_expect("hue usage", _named(tagged.get_property_list(), "hue").usage, PROPERTY_USAGE_STORAGE | PROPERTY_USAGE_CLASS_IS_ENUM)
+	twin.free()
+	tagged.free()
+
+
+# A group's name and prefix, which the engine keeps as the hint text of a property.
+func _check_groups() -> void:
+	var tagged: Tagged = Tagged.new()
+	var groups: Array = []
+	for p: Dictionary in tagged.get_property_list():
+		if p.usage in [PROPERTY_USAGE_GROUP, PROPERTY_USAGE_SUBGROUP] and p.name in ["Fur, and skin", "Top", "Bare", "Salt, pepper"]:
+			groups.append([p.name, p.hint_string, p.usage])
+	_expect("groups", groups, [
+		["Fur, and skin", "fur_", PROPERTY_USAGE_GROUP],
+		["Top", "fur_t", PROPERTY_USAGE_SUBGROUP],
+		["Bare", "", PROPERTY_USAGE_GROUP],
+		["Salt, pepper", "", PROPERTY_USAGE_GROUP],
+	])
+	tagged.free()
+
+
+func _check_connect() -> void:
+	var peer: TaggedPeer = TaggedPeer.new()
+	root.add_child(peer)
+	var made: Array[Dictionary] = peer.get_signal_connection_list(&"renamed")
+	_expect("connections", made.size(), 1)
+	if made.size() == 1:
+		_expect("connection flags", made[0].flags, CONNECT_DEFERRED | CONNECT_ONE_SHOT)
+	peer.free()
 
 
 # A property out of the inspector or out of the scene still says that it is an enum or a bitfield.
