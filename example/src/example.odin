@@ -73,6 +73,7 @@ register :: proc() {
 	register_tags()
 	register_walk()
 	register_glyphs()
+	register_blank()
 	register_audio()
 }
 

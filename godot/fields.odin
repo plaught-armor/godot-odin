@@ -940,6 +940,7 @@ field_get_ptr :: proc "c" (userdata: rawptr, instance: gde.ClassInstancePtr, arg
 		}
 	case:
 		if counted(f.type) {
+			field_container_start(f, p)
 			destroy[f.type](ret)
 			src := [1]gde.ConstTypePtr{p}
 			copy_from[f.type](ret, &src[0])
@@ -969,6 +970,7 @@ field_get_call :: proc "c" (userdata: rawptr, instance: gde.ClassInstancePtr, ar
 	case .OBJECT:
 		if (^rawptr)(p)^ == nil { gde.variant_new_nil(ret) } else { from_type[.OBJECT](ret, p) }
 	case:
+		field_container_start(f, p)
 		from_type[f.type](ret, p)
 	}
 	err.error = .OK
@@ -1136,6 +1138,24 @@ field_set_slow :: proc "contextless" (f: ^Field, instance: gde.ClassInstancePtr,
 	err.error = .OK
 }
 
+// Makes the Array or Dictionary field `f` at `p`, which holds nothing, empty, typed as its tag says.
+@(private)
+field_container_new :: proc "contextless" (f: ^Field, p: rawptr) {
+	make_empty[f.type](p, nil)
+	if f.array_of == nil { return }
+	if f.type == .DICTIONARY {
+		gde.dictionary_set_typed(p, f.key, f.key_of, &nil_variant, f.element, f.array_of, &nil_variant)
+		return
+	}
+	gde.array_set_typed(p, f.element, f.array_of, &nil_variant)
+}
+
+// `field_container_new` for a field the class's own code set to `{}`, before a script reads it.
+@(private)
+field_container_start :: #force_inline proc "contextless" (f: ^Field, p: rawptr) {
+	if (f.type == .ARRAY || f.type == .DICTIONARY) && container_unset(p) { field_container_new(f, p) }
+}
+
 // Makes the counted fields of a new instance at `self`, which holds a bitwise copy of the template,
 // valid: the template's counted values copied and objects referenced; Array and Dictionary fields
 // empty, typed as their tag says; a new field its own object.
@@ -1145,13 +1165,7 @@ fields_init :: proc(l: ^Layout, self: rawptr) {
 		p := rawptr(uintptr(self) + f.offset)
 		#partial switch f.type {
 		case .ARRAY, .DICTIONARY:
-			make_empty[f.type](p, nil)
-			if f.array_of == nil { continue }
-			if f.type == .DICTIONARY {
-				gde.dictionary_set_typed(p, f.key, f.key_of, &nil_variant, f.element, f.array_of, &nil_variant)
-				continue
-			}
-			gde.array_set_typed(p, f.element, f.array_of, &nil_variant)
+			field_container_new(f, p)
 		case .OBJECT:
 			if !f.counted { continue }
 			if f.fresh != nil {

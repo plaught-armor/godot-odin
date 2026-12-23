@@ -1437,7 +1437,9 @@ array_lifetimes :: proc "contextless" () {
 		}
 	}
 	copy_from[.ARRAY] = proc "c" (base: gde.UninitializedTypePtr, args: [^]gde.ConstTypePtr) {
-		if a, ok := array_ref((^Array)(args[0])); ok {
+		if container_unset(args[0]) {
+			make_empty[.ARRAY](base, nil)
+		} else if a, ok := array_ref((^Array)(args[0])); ok {
 			(^Array)(base)^ = a
 		} else {
 			engine_array_copy(base, args)

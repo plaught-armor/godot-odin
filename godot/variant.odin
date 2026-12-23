@@ -77,6 +77,7 @@ load_variants :: proc "contextless" () {
 	check_callable_layout()
 	report_unproven()
 	load_lifetimes()
+	containers_open()
 	load_query_keys()
 	math_checks = debug
 }
@@ -319,6 +320,9 @@ to_slot :: #force_inline proc "contextless" (p: gde.TypePtr, value: $A) {
 	} else {
 		if counted(variant_type(A)) { destroy[variant_type(A)](auto_cast p) }
 		(^A)(p)^ = value
+		when A == Array || A == Dictionary || intrinsics.type_is_specialization_of(A, TypedArray) || intrinsics.type_is_specialization_of(A, TypedDictionary) {
+			if container_unset(p) { (^A)(p)^ = container_new(A) }
+		}
 	}
 }
 
@@ -585,6 +589,14 @@ variant_into :: proc "contextless" (out: ^Variant, value: $A) {
 		}
 	} else {
 		v := value
+		when A == Array || A == Dictionary || intrinsics.type_is_specialization_of(A, TypedArray) || intrinsics.type_is_specialization_of(A, TypedDictionary) {
+			if container_unset(&v) {
+				v = container_new(A)
+				from_type[variant_type(A)](out, &v)
+				destroy[variant_type(A)](&v)
+				return
+			}
+		}
 		from_type[variant_type(A)](out, &v)
 	}
 }

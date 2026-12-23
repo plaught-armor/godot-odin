@@ -53,6 +53,20 @@ Speeds of the helpers are in [Timings](#timings) at the end.
 | `dictionary_find_key`, `_keys`, `_values` | Replace the generated bindings: walk the hash map in place. The engine is called for a value `find_key` does not compare itself, and for the keys or values of a typed Dictionary. |
 | `TypedArray(T)`, `TypedDictionary(K, V)` | An Array or Dictionary the engine types to `T`, or to `K` and `V`. Each is its container through `using untyped`, so it passes wherever an `Array` or `^Array` (`Dictionary` or `^Dictionary`) is taken; `.untyped` names the container. An untyped container becomes one only by an explicit `godot.TypedArray(godot.Node){a}`, which states, and does not check, that the engine types `a` to `T`. |
 
+### Unset containers
+
+An `Array` or `Dictionary` that nothing has set, such as a local or a struct field left at zero, is
+an empty container everywhere, as in GDScript:
+
+- Every proc and method that reads one finds it empty.
+- A write to one through its address (`array_append(&a, x)`, `dict_set(&d, k, v)`) makes the
+  container in place first. Destroy it as any other.
+- Handed to the engine, as an argument, an answer or a Variant, it arrives as a new empty container.
+
+A write to an unset `TypedArray` or `TypedDictionary` makes an untyped one, since the write sees only
+the `Array` or `Dictionary` inside. Start a typed local with `array_typed_of` or `dict_typed_of`,
+which take an empty slice. A typed field of a registered struct starts typed by itself.
+
 ### Any Variant, as GDScript
 
 | Proc | Use |

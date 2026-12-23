@@ -455,6 +455,7 @@ deinitialize :: proc "c" (userdata: rawptr, level: gde.InitializationLevel) {
 	}
 	clear(&owned_rpcs)
 	name_cache_close()
+	containers_close()
 	thread_end_close()
 	crash_report_uninstall()
 }

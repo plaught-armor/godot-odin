@@ -806,8 +806,20 @@ class Api:
 
     # Calls -----------------------------------------------------------------------------------
 
-    def args_and_ptrs(self, arguments):
-        """Odin parameters, locals that make each argument addressable, and the pointer array."""
+    def container(self, t):
+        """True for an Odin type that is a null pointer until assigned (godot/unset.odin)."""
+        return self.base_type(t) in ("Array", "Dictionary") or t.startswith(("TypedArray(", "TypedDictionary("))
+
+    def container_values(self, arguments):
+        """Lines that let a builtin's method or constructor, which keeps no argument, read an unset
+        Array or Dictionary argument as empty."""
+        names = [ident(a["name"]) for a in arguments if self.container(self.odin_type(a["type"]))]
+        return "".join(f"\t{n} := container_value({n})\n" for n in names)
+
+    def args_and_ptrs(self, arguments, given=False):
+        """Odin parameters, locals that make each argument addressable, and the pointer array.
+        `given`: the callee may keep an Array or Dictionary argument, so an unset one is passed as
+        a new empty one, dropped after the call."""
         params, locals_, ptrs = [], [], []
         for a in arguments:
             t = self.odin_type(a["type"])
@@ -817,6 +829,8 @@ class Api:
                 locals_.append(f"\t__a_{n} := u8({n})\n")
             elif t in self.classes:
                 locals_.append(f"\t__a_{n} := rawptr({n})\n")
+            elif given and self.container(t):
+                locals_.append(f"\t__a_{n} := container_given({n})\n\tdefer container_given_end({n}, &__a_{n})\n")
             elif t == "Variant" or (self.base_type(t) in self.builtins and not self.members.get(self.base_type(t)) and self.sizes[self.base_type(t)] % 8 == 0):
                 # An opaque value is an array of bytes, and once the wrapper is inlined its copy is
                 # stored a byte at a time; the engine's word-sized read of it then waits on those
@@ -827,9 +841,9 @@ class Api:
             ptrs.append(f"&__a_{n}")
         return params, locals_, ptrs
 
-    def call_body(self, call, ret_type, arguments):
+    def call_body(self, call, ret_type, arguments, given=False):
         """The body of a wrapper: argument locals, the call into `call`, the return."""
-        params, locals_, ptrs = self.args_and_ptrs(arguments)
+        params, locals_, ptrs = self.args_and_ptrs(arguments, given)
         body = list(locals_)
         n = len(ptrs)
         args = f"&__args[0]" if n else "nil"
@@ -924,7 +938,7 @@ class Api:
             return ""
         ret = self.odin_type(m["return_value"]["type"]) if "return_value" in m else ""
         call = "gde.object_method_bind_ptrcall(__mb, " + ("nil" if m.get("is_static") else "rawptr(self)") + ", {args}, {ret})"
-        params, body = self.call_body(call, ret, m.get("arguments", []))
+        params, body = self.call_body(call, ret, m.get("arguments", []), given=True)
         if not m.get("is_static"):
             params.insert(0, f"self: {cls}")
         sig = f'{name} :: proc "contextless" ({", ".join(params)})' + (f" -> {ret}" if ret else "")
@@ -979,7 +993,10 @@ class Api:
         vt = VARIANT_TYPE[bname]
         head = lazy_word("__fn", "gde.PtrBuiltInMethod", "builtin_method_once", f".{vt}, \"{m['name']}\", {m['hash']}")
         tuned = "@(enable_target_feature = HASH_TUNING)\n" if (bname, m["name"]) in HASH_TUNED else ""
-        return f"{tuned}{sig} {{\n{IN_PLACE.get((bname, m['name']), '')}{head}{body}}}\n"
+        unset = self.container_values(m.get("arguments", []))
+        if bname in ("Array", "Dictionary") and not m.get("is_static"):
+            unset += "\theld := container_value(self^)\n\tself := &held\n" if m["is_const"] else "\tcontainer_start(self)\n"
+        return f"{tuned}{sig} {{\n{unset}{IN_PLACE.get((bname, m['name']), '')}{head}{body}}}\n"
 
     def emit_builtin_lifetime(self, bname, b):
         """Constructors by index and the destructor of a builtin with one."""
@@ -996,12 +1013,17 @@ class Api:
             if bname in REPLACED_TYPES or name in REPLACED_CONSTRUCTORS:
                 continue
             params, locals_, ptrs = self.args_and_ptrs(args)
+            unset = self.container_values(args)
+            if name in ("array_new_from_array", "dictionary_new_from_dictionary"):
+                # The copy shares its source's storage, so an unset source must not give it the
+                # shared empty container's.
+                unset = f"\tfrom := from\n\tif container_unset(&from) {{ return {snake(bname)}_new_default() }}\n"
             n = len(ptrs)
             body = "".join(locals_)
             if n:
                 body += f"\t__args := [{n}]gde.ConstTypePtr{{{', '.join(ptrs)}}}\n"
             out.append(
-                f'{name} :: proc "contextless" ({", ".join(params)}) -> (__r: {bname}) {{\n'
+                f'{name} :: proc "contextless" ({", ".join(params)}) -> (__r: {bname}) {{\n{unset}'
                 f"{LIFETIME_IN_PLACE.get(name, '')}"
                 + lazy_word("__fn", "gde.PtrConstructor", "ptr_constructor_once", f".{vt}, {ctor['index']}") +
                 f"{body}\t__fn(&__r, {'&__args[0]' if n else 'nil'})\n\treturn\n}}\n")
@@ -1066,9 +1088,9 @@ class Api:
             head, body = "", f"\treturn variant_utility_{f['name']}({', '.join(names)})\n"
         elif not f.get("is_vararg"):
             call = f"__fn({{ret}}, {{args}}, {fixed})"
-            params, body = self.call_body(call, ret, arguments)
+            params, body = self.call_body(call, ret, arguments, given=True)
         else:
-            params, locals_, ptrs = self.args_and_ptrs(arguments)
+            params, locals_, ptrs = self.args_and_ptrs(arguments, given=True)
             params.append("rest: ..Variant")
             body = "".join(locals_)
             body += f"\t__args: [{MOST_VARARGS}]gde.ConstTypePtr\n"

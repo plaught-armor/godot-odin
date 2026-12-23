@@ -11,7 +11,7 @@ var _gate: ScriptErrorGate = ScriptErrorGate.new()
 # Checks that reached their end. A GDScript runtime error returns from the function it hits and
 # lets its caller go on, so a check cut short by one would otherwise pass on what it never checked.
 var _checks_ended: int = 0
-const CHECKS: int = 10
+const CHECKS: int = 11
 # Frames before the run gives up: a runtime error in `_process` aborts it before `quit`, every
 # frame, so without a cap a broken check would hang the run instead of failing it.
 const MAX_FRAMES: int = 60
@@ -112,6 +112,7 @@ func _initialize() -> void:
 	failures += _check_extras()
 	failures += _check_waits()
 	failures += _check_glyphs()
+	failures += _check_unset()
 	_failures = failures
 
 
@@ -8325,6 +8326,42 @@ func _start_timed_wait() -> void:
 	if not _timed.waiting() or Sleeper.state(0) != _timed_from:
 		print("FAIL: wait_time did not wait")
 		_failures += 1
+
+
+# Arrays and Dictionaries the Odin side never assigned: empty wherever a script or the engine meets one.
+func _check_unset() -> int:
+	var failures: int = 0
+	var blank: Blank = Blank.new()
+	var ints: Array[int] = blank.ints()
+	var ages: Dictionary[String, int] = blank.ages()
+	var called: Array = [blank.call("list"), blank.call("table"), blank.call("ints"), blank.call("ages")]
+	if blank.list() != [] or blank.table() != {} or ints != [] or ages != {} or blank.boxed() != [] or called != [[], {}, [], {}]:
+		print("FAIL: unset containers returned as %s" % [[blank.list(), blank.table(), ints, ages, blank.boxed(), called]])
+		failures += 1
+	if not called[2].is_typed() or not called[3].is_typed():
+		print("FAIL: an unset typed container returned untyped")
+		failures += 1
+	if blank.reads() != 0 or blank.writes() != 0 or blank.gives() != 0:
+		print("FAIL: unset containers in Odin: %d reads, %d writes wrong, %d events" % [blank.reads(), blank.writes(), blank.gives()])
+		failures += 1
+	blank.drop()
+	blank.rows.append(1)
+	blank.marks.append(2)
+	blank.names["a"] = 3
+	if blank.rows != [1] or blank.marks != [2] or not blank.marks.is_typed() or blank.names != {"a": 3}:
+		print("FAIL: unset fields read as %s" % [[blank.rows, blank.marks, blank.names]])
+		failures += 1
+	blank.drop()
+	if blank.get("rows") != [] or not blank.get("marks").is_typed() or blank.get("names") != {}:
+		print("FAIL: unset fields by name read as %s" % [[blank.get("rows"), blank.get("marks"), blank.get("names")]])
+		failures += 1
+	blank.drop()
+	blank.rows = [4]
+	if blank.rows != [4]:
+		print("FAIL: an unset field set to [4] reads as %s" % [blank.rows])
+		failures += 1
+	_checks_ended += 1
+	return failures
 
 
 # A virtual that returns a plain address, which the engine reads the glyphs at.

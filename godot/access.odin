@@ -4205,13 +4205,14 @@ caps_find :: proc "contextless" (from, to: []u32, c: rune) -> rune {
 // Element `i` of `a`, borrowed: valid until `a` changes or is destroyed, and not to be destroyed.
 // Nil when `i` is out of range.
 array_at :: proc "contextless" (a: ^Array, i: i64) -> ^Variant {
-	return (^Variant)(gde.array_operator_index_const(a, i))
+	return (^Variant)(gde.array_operator_index_const(container_read(a), i))
 }
 
 // The elements of `a` as a slice over its storage, read in place: valid until `a` changes or is
 // destroyed. Do not write through it or destroy its elements.
 array_read :: proc "contextless" (a: ^Array) -> []Variant {
-	if array_layout_known { return array_stored(a) }
+	held := container_value(a^)
+	if array_layout_known { return array_stored(&held) }
 	n := array_size(a)
 	if n <= 0 { return nil }
 	return ([^]Variant)(gde.array_operator_index_const(a, 0))[:n]
@@ -4362,6 +4363,8 @@ dict_get_into :: proc "contextless" (d: ^Dictionary, key: $K, out: ^Variant) -> 
 		k := &kv
 		defer gde.variant_destroy(&kv)
 	}
+	held := container_value(d^)
+	d := &held
 	e, ok := dict_lookup(d, k)
 	if ok {
 		if e == nil { return false }
@@ -4377,6 +4380,7 @@ dict_get_into :: proc "contextless" (d: ^Dictionary, key: $K, out: ^Variant) -> 
 // Maps `key` to `value` in `d`, each a Variant or any value `variant` converts, through the
 // engine's keyed set. False when `d` is read-only or typed and either side does not fit.
 dict_set :: proc "contextless" (d: ^Dictionary, key: $K, value: $V) -> bool {
+	container_start(d)
 	self := borrowed(.DICTIONARY, d)
 	return set_at(&self, key, value, gde.variant_set_keyed)
 }

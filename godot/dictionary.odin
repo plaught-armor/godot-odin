@@ -941,7 +941,9 @@ dict_lifetimes :: proc "contextless" () {
 		}
 	}
 	copy_from[.DICTIONARY] = proc "c" (base: gde.UninitializedTypePtr, args: [^]gde.ConstTypePtr) {
-		if d, ok := dict_ref((^Dictionary)(args[0])); ok {
+		if container_unset(args[0]) {
+			make_empty[.DICTIONARY](base, nil)
+		} else if d, ok := dict_ref((^Dictionary)(args[0])); ok {
 			(^Dictionary)(base)^ = d
 		} else {
 			engine_dict_copy(base, args)
