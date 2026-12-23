@@ -1,5 +1,6 @@
 // What a loop body may do to the Variant it walks: `variant_next` beside GDScript's own `for`, for
-// example/project/walk_test.gd.
+// example/project/walk_test.gd. And what an Array or a Dictionary holds after a call that frees an
+// object in it whose destructor changes it.
 package example
 
 import "../../godot"
@@ -13,6 +14,26 @@ MOST_STEPS :: 20
 register_walk :: proc() {
 	c := godot.class(Looper, "Looper", "RefCounted")
 	godot.method(c, "walk", looper_walk, {"over", "body"})
+	godot.method(c, "resize", proc(self: ^Looper, a: godot.Array, size: i64) {
+		a := a
+		godot.array_resize(&a, size)
+	}, {"a", "size"})
+	godot.method(c, "fill", proc(self: ^Looper, a: godot.Array, v: godot.Variant) {
+		a := a
+		godot.array_fill(&a, v)
+	}, {"a", "v"})
+	godot.method(c, "put", proc(self: ^Looper, a: godot.Array, index: i64, v: godot.Variant) {
+		a := a
+		godot.array_set(&a, index, v)
+	}, {"a", "index", "v"})
+	godot.method(c, "put_key", proc(self: ^Looper, d: godot.Dictionary, key: godot.Variant, v: godot.Variant) {
+		d := d
+		godot.dictionary_set(&d, key, v)
+	}, {"d", "key", "v"})
+	godot.method(c, "merge", proc(self: ^Looper, d: godot.Dictionary, other: godot.Dictionary) {
+		d := d
+		godot.dictionary_merge(&d, other, true)
+	}, {"d", "other"})
 }
 
 // Calls `body` with each value of `over`, and answers how many there were, -1 when `over` cannot

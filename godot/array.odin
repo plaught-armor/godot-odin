@@ -561,7 +561,8 @@ array_stored_set :: #force_inline proc "contextless" (a: ^Array, index: i64, v: 
 }
 
 // `array_stored_set` of a value `stored_put` leaves: when it fits `a` (`array_value_fits`), the
-// element `x` of `a` becomes a copy of `v` (`stored_copy`), the old element released after.
+// element `x` of `a` becomes a copy of `v` (`stored_copy`), the old element released after
+// (`stored_replace`).
 @(private)
 array_stored_replace :: proc "contextless" (a: ^Array, x: ^Variant, v: Variant) -> bool {
 	vw := variant_reload(v)
@@ -569,8 +570,7 @@ array_stored_replace :: proc "contextless" (a: ^Array, x: ^Variant, v: Variant) 
 	if !array_value_fits(a, v) { return false }
 	if stored_object_swap(x, v) { return true }
 	c := stored_copy(v)
-	stored_release(x)
-	stored_move(x, &c)
+	stored_replace(x, &c)
 	return true
 }
 
@@ -619,9 +619,8 @@ array_stored_own :: #force_inline proc "contextless" (a: ^Array) -> ([]Variant, 
 	return ([^]Variant)(slot^)[:h[2]], true
 }
 
-// Array.fill in place: every element of `a` becomes a copy of `v`, an element that holds something
-// counted or allocated released first through the engine's Variant destructor, as the engine's
-// assignment releases it. A value of a type the engine copies itself is copied by `stored_copy`
+// Array.fill in place: every element of `a` becomes a copy of `v`, what an element held released
+// after it (`array_fill_from`). A value of a type the engine copies itself is copied by `stored_copy`
 // for each element. False with nothing written when the engine must do more: for an Array
 // `array_stored_own` leaves to it and for a value `array_value_fits` leaves to it. The generated
 // `fill` tries this first (tools/odin_bindgen.py IN_PLACE).
@@ -634,26 +633,37 @@ array_stored_fill :: #force_inline proc "contextless" (a: ^Array, v: Variant) ->
 	xs, ok := array_stored_own(a)
 	if !ok { return false }
 	if kind == .ENGINE || (kind == .STRING && !string_layout_known) || (kind == .NAME && !name_layout_known) {
-		for &x in xs {
-			c := stored_copy(&v)
-			stored_release(&x)
-			stored_move(&x, &c)
-		}
-		return true
+		return array_fill_from(a, xs, 0, &v)
 	}
 	at := rawptr(&v._opaque[VARIANT_DATA_WORD])
 	from := ([^]u64)(&v)
-	for &x in xs {
-		// The new reference is taken before the old value goes, which may be the same String.
+	for &x, i in xs {
+		if stored_holds(&x) { return array_fill_from(a, xs, i, &v) }
 		if kind == .NAME {
 			name_ref((^StringName)(at))
 		} else if kind == .STRING {
 			string_ref((^String)(at))
 		}
-		stored_release(&x)
 		(^u32)(&x)^ = u32(tag)
 		to := ([^]u64)(&x)
 		to[1], to[2] = from[1], from[2]
+	}
+	return true
+}
+
+// `array_stored_fill` of `a`, whose elements are `own` (`array_stored_own`), from element `first`
+// on, for elements that hold something to release and a `v` the engine copies. Freeing an object
+// runs its destructor, which may change `a`, so the elements are read again after each release that
+// may free one, any but a String's or a StringName's, and the fill goes on over what `a` then
+// holds.
+@(private)
+array_fill_from :: #force_no_inline proc "contextless" (a: ^Array, own: []Variant, first: int, v: ^Variant) -> bool {
+	xs := own
+	for i := first; i < len(xs); i += 1 {
+		c := stored_copy(v)
+		frees := array_elem(variant_tag(&xs[i])) == .ENGINE
+		stored_replace(&xs[i], &c)
+		if frees { xs = array_stored_own(a) or_return }
 	}
 	return true
 }
@@ -861,11 +871,29 @@ array_fork :: proc "contextless" (slot: ^rawptr, h: [^]i64, capacity: i64, t: gd
 // RefCounted holds nothing to release (ObjData::unref).
 @(private)
 stored_release :: #force_inline proc "contextless" (x: ^Variant) {
+	if stored_holds(x) { gde.variant_destroy(x) }
+}
+
+// Whether `x` holds something `stored_release` must release.
+@(private)
+stored_holds :: #force_inline proc "contextless" (x: ^Variant) -> bool {
 	switch array_elem(variant_tag(x)) {
-	case .ENGINE: if variant_tag(x) != .OBJECT || x._opaque[VARIANT_DATA_WORD] & (1 << 63) != 0 { gde.variant_destroy(x) }
-	case .STRING, .NAME: gde.variant_destroy(x)
+	case .ENGINE: return variant_tag(x) != .OBJECT || x._opaque[VARIANT_DATA_WORD] & (1 << 63) != 0
+	case .STRING, .NAME: return true
 	case .NIL, .BOOL, .WORD, .DOUBLE, .REAL_2, .REAL_3, .REAL_4, .INT_2, .INT_3, .INT_4:
 	}
+	return false
+}
+
+// Moves the Variant `c` over `x`, inside an Array or a Dictionary, and then releases what `x` held.
+// That may free an object, whose destructor may read or change the container, so the new value is
+// in place first, and `x` must not be used after.
+@(private)
+stored_replace :: #force_inline proc "contextless" (x, c: ^Variant) {
+	old: Variant = ---
+	stored_move(&old, x)
+	stored_move(x, c)
+	stored_release(&old)
 }
 
 // Whether `v`, a RefCounted, went into `x`, a RefCounted, in place: the engine's one
@@ -1064,8 +1092,26 @@ array_fresh :: #force_inline proc "contextless" (t: gde.VariantType) -> (out: Va
 	return out, true
 }
 
+// Releases the elements of `a` from `size` on, in order, each leaving NIL in its place. Freeing an
+// object runs its destructor, which may change `a`, so the storage is read again after each
+// release, and elements added meanwhile go too. The slot of `a` that holds its storage and the
+// storage's header. Not ok when a destructor left `a` read-only or with fewer than `size` elements,
+// or a fork failed: the engine then resizes what is left.
+@(private)
+array_cut :: proc "contextless" (a: ^Array, size: i64) -> (slot: ^rawptr, h: [^]i64, ok: bool) {
+	slot, h = array_slot(a, 0) or_return
+	for i := size; h != nil && i < h[2]; i += 1 {
+		x := &([^]Variant)(slot^)[i]
+		if !stored_holds(x) { continue }
+		nothing: Variant
+		stored_replace(x, &nothing)
+		slot, h = array_slot(a, 0) or_return
+	}
+	return slot, h, h != nil && h[2] >= size
+}
+
 // Array.resize in place: the size of `a` becomes `size`. The elements cut off are released as
-// `stored_release` releases them and the storage then shrunk as CowData shrinks it
+// `stored_release` releases them (`array_cut`) and the storage then shrunk as CowData shrinks it
 // (`cow_shrink`), a size of 0 leaving `a` with none as `array_unref` does; a new element is
 // `array_fresh`'s value, in storage grown as CowData grows it (`cow_reserve`). True when done,
 // and the generated `resize` then returns OK (tools/odin_bindgen.py IN_PLACE). False with nothing
@@ -1090,7 +1136,7 @@ array_stored_resize :: proc "contextless" (a: ^Array, size: i64) -> bool {
 	if !owned { return false }
 	if size < n {
 		if array_counted(array_stored_type(a)) {
-			#no_bounds_check for &x in ([^]Variant)(slot^)[size:n] { stored_release(&x) }
+			slot, h = array_cut(a, size) or_return
 		}
 		h[2] = size
 		cow_shrink(slot, h, size, size_of(Variant))
