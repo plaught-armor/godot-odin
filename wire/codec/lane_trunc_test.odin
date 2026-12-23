@@ -30,6 +30,11 @@ lane_get_ref :: proc "contextless" (r: ^bits.Reader, blk: []$T, s_ids, c_ids: []
 		plain := bits.get(r, 1) == 1
 		k := uint(bits.get(r, 5))
 		if k >= BITS { return false }
+		m := k
+		if !plain {
+			m = uint(bits.get(r, 5)) + 1
+			if m <= k || m > BITS { return false }
+		}
 		km := u32(u64(1) << k - 1)
 		if plain {
 			for id in c_ids {
@@ -44,6 +49,8 @@ lane_get_ref :: proc "contextless" (r: ^bits.Reader, blk: []$T, s_ids, c_ids: []
 			good: bool
 			if bits.get(r, 1) == 0 {
 				v, good = lane_unzz(u32(blk[id]), bits.get(r, k) ~ (XOR & km), STEPS, CODE)
+			} else if m < BITS {
+				v, good = lane_unzz(u32(blk[id]), bits.get(r, m) ~ (XOR & (u32(1) << m - 1)), STEPS, CODE)
 			} else {
 				v, good = abs_dec(bits.get(r, BITS), STEPS, OFF)
 			}
@@ -104,7 +111,7 @@ lane_get_truncation :: proc(t: ^testing.T) {
 	// list shows a wrong bound.
 	trunc_all(t, 24)
 	trunc_all(t, 96)
-	// No encoder writes this mixed list: k = BITS - 1 and every id escaped, n * (1 + BITS) bits,
+	// No encoder writes this mixed list: k = BITS - 1 and every id at m = BITS, n * (1 + BITS) bits,
 	// past n * BITS by more than the 64 bits of slack. A hostile packet can, and the bound must
 	// still hold.
 	n :: 96
@@ -115,8 +122,9 @@ lane_get_truncation :: proc(t: ^testing.T) {
 		w := bits.writer(buf[:])
 		bits.put(&w, 0x5a & (u32(1) << pre - 1), pre)
 		bits.put(&w, 0, 1) // not all absolute
-		bits.put(&w, 0, 1) // mixed
+		bits.put(&w, 0, 1) // two widths
 		bits.put(&w, 19, 5) // k
+		bits.put(&w, 19, 5) // m - 1: 20 bits, absolute
 		for i in 0 ..< n {
 			bits.put(&w, 1, 1)
 			bits.put(&w, u32(i * 8191 % 819201), 20)
@@ -129,11 +137,13 @@ lane_get_truncation :: proc(t: ^testing.T) {
 trunc_all :: proc(t: ^testing.T, $N: int) {
 	n :: N
 	cur, base: [n]u32
-	// Delta: plain, mixed (one escape), all absolute; with and without spawns first.
+	// Delta: plain, two widths (one absolute, then a third long deltas), all absolute; with and without spawns first.
 	for i in 0 ..< n { base[i] = u32(400000 + 37 * i); cur[i] = base[i] + u32(i % 4) }
 	testing.expect(t, trunc_case(t, cur[:], base[:], 0, 819201, 20, .Delta))
 	testing.expect(t, trunc_case(t, cur[:], base[:], 5, 819201, 20, .Delta))
 	cur[9] = 800000
+	testing.expect(t, trunc_case(t, cur[:], base[:], 3, 819201, 20, .Delta))
+	for i in 0 ..< n { cur[i] = base[i] + u32(i % 4 if i % 3 != 0 else 900 + i) }
 	testing.expect(t, trunc_case(t, cur[:], base[:], 3, 819201, 20, .Delta))
 	for i in 0 ..< n { cur[i] = u32(i * 34000 % 819201) }
 	testing.expect(t, trunc_case(t, cur[:], base[:], 0, 819201, 20, .Delta))

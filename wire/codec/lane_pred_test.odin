@@ -146,7 +146,7 @@ Pred_Case :: struct {
 @(private = "file")
 Lane_Head :: struct {
 	abs, pred, plain: bool,
-	k:                uint,
+	k, m:             uint, // m is 0 for plain
 }
 
 // A lane read value by value, as the format comment has it.
@@ -165,9 +165,14 @@ pred_get_ref :: proc(r: ^bits.Reader, blk: []$T, s_ids, c_ids: []u32, prev: []T,
 		h.plain = bits.get(r, 1) == 1
 		h.k = uint(bits.get(r, 5))
 		if h.k >= BITS { return h, false }
+		if !h.plain {
+			h.m = uint(bits.get(r, 5)) + 1
+			if h.m <= h.k || h.m > BITS { return h, false }
+		}
 	}
 	for id in c_ids {
-		if h.abs || !h.plain && bits.get(r, 1) == 1 {
+		long := !h.abs && !h.plain && bits.get(r, 1) == 1
+		if h.abs || long && h.m == BITS {
 			v := bits.get(r, BITS)
 			ok &= u64(v) < STEPS
 			blk[id] = T(v if u64(v) < STEPS else 0)
@@ -178,7 +183,8 @@ pred_get_ref :: proc(r: ^bits.Reader, blk: []$T, s_ids, c_ids: []u32, prev: []T,
 			row := i32(id) if rows == nil else rows[id]
 			if row >= 0 { b = pred_ref(b, u32(prev[row]), ratio, STEPS, CODE) }
 		}
-		z := (bits.get(r, h.k) if h.k > 0 else 0) ~ (XOR & u32(u64(1) << h.k - 1))
+		n := h.m if long else h.k
+		z := (bits.get(r, n) if n > 0 else 0) ~ (XOR & u32(u64(1) << n - 1))
 		v, good := lane_unzz(b, z, S, CODE)
 		ok &= good
 		blk[id] = T(v)

@@ -29,12 +29,13 @@ package codec
 //   0: in a kind whose packet offers extrapolation, 1 bit that is 1 when the lane's deltas are
 //      against the extrapolated baseline (lane_pred), not the baseline itself; then
 //      1 mode bit, 5 bits k (k below the lane's width), then
-//      mode 0 (escape): per value 1 bit and either (0) bits.zigzag(delta) ~ (xor & (2^k - 1)) in
-//      k bits or (1) the absolute value;
-//      mode 1 (plain): per value bits.zigzag(delta) ~ (xor & (2^k - 1)) in k bits, no escape bit,
+//      mode 0 (two widths): 5 bits m - 1 (k < m, m at most the lane's width), then per value 1 bit
+//      and either (0) bits.zigzag(delta) ~ (xor & (2^k - 1)) in k bits or (1) the same in m bits,
+//      or the absolute value when m is the lane's width;
+//      mode 1 (plain): per value bits.zigzag(delta) ~ (xor & (2^k - 1)) in k bits, no flag bit,
 //      when every value fits k bits. k = 0 is legal: the field changed, this lane did not.
-// bits.width_pick chooses k from a histogram of the values' bit lengths, so slow movers cost a few bits
-// and one teleport does not widen the whole lane.
+// bits.width_pick chooses k and m from a histogram of the values' bit lengths, so slow movers cost a
+// few bits and one teleport does not widen the whole lane.
 //
 // The per-build shuffle (the generator's --seed) permutes the kinds, fields and lanes on the wire,
 // picks each lane's off and xor, and the odd multiplier and xor of the id map. It is
@@ -1150,9 +1151,10 @@ lane_put :: #force_inline proc "contextless" (out: ^bits.Writer, cur, base: []$T
 		} else {
 			for id, i in c_ids { z := lane_zz(u32(cur[id]), u32(base[id]), STEPS, CODE); zb[i] = z; hist[bits.length(z)] += 1 }
 		}
-		k, plain := bits.width_pick(&hist, BITS, count)
+		k, m := bits.width_pick(&hist, BITS, count)
+		plain := m == 0
 		when WIRE_BIT_TRACE {
-			bit_trace.lane_head += 1 if k < 0 else 7 if ratio == 0 else 8
+			bit_trace.lane_head += 1 if k < 0 else (7 if ratio == 0 else 8) + (0 if plain else 5)
 			bit_trace.lane_vals += count
 		}
 		if k < 0 {
@@ -1176,6 +1178,16 @@ lane_put :: #force_inline proc "contextless" (out: ^bits.Writer, cur, base: []$T
 			}
 			for id in c_ids {
 				bits.put(w, lane_diff(cur, base, prev, rows, id, ratio, pred, STEPS, CODE) ~ (XOR & km), uint(k))
+			}
+			return
+		}
+		bits.put(w, u32(m - 1), 5)
+		if m < int(BITS) { // both widths hold deltas: no branch on the width
+			mm := u32(1) << uint(m) - 1
+			for id, i in c_ids {
+				z := zb[i] if buffered else lane_diff(cur, base, prev, rows, id, ratio, pred, STEPS, CODE)
+				long := z > km
+				bits.put(w, (z ~ (XOR & (mm if long else km))) << 1 | u32(long), uint(m if long else k) + 1)
 			}
 			return
 		}
@@ -1222,6 +1234,11 @@ lane_get :: #force_inline proc "contextless" (rp: ^bits.Reader, blk: []$T, s_ids
 		plain := bits.get(r, 1) == 1
 		k := uint(bits.get(r, 5))
 		if k >= BITS { return false }
+		m := k // the most bits a value takes, past its flag
+		if !plain {
+			m = uint(bits.get(r, 5)) + 1
+			if m <= k || m > BITS { return false }
+		}
 		from := blk // the coded baseline of each id, at its slot
 		each := pred // from is still the plain one: the loop moves each id's value on as it reads it
 		when STEPS <= SWEEP_STEPS { // no scope of its own: moved lives as long as from
@@ -1239,14 +1256,14 @@ lane_get :: #force_inline proc "contextless" (rp: ^bits.Reader, blk: []$T, s_ids
 			}
 			return ok
 		}
-		if bits.fits(r, len(c_ids) * int(k if plain else 1 + BITS)) {
-			if each { return ok & lane_vals(r, blk, from, c_ids, plain, k, BITS, STEPS, OFF, XOR, CODE, prev, rows, ratio, true, true) }
-			return ok & lane_vals(r, blk, from, c_ids, plain, k, BITS, STEPS, OFF, XOR, CODE, prev, rows, ratio, false, true)
+		if bits.fits(r, len(c_ids) * int(k if plain else 1 + m)) {
+			if each { return ok & lane_vals(r, blk, from, c_ids, plain, k, m, BITS, STEPS, OFF, XOR, CODE, prev, rows, ratio, true, true) }
+			return ok & lane_vals(r, blk, from, c_ids, plain, k, m, BITS, STEPS, OFF, XOR, CODE, prev, rows, ratio, false, true)
 		}
 		if each {
 			lane_move(blk, prev, rows, c_ids, ratio, STEPS, CODE)
 		}
-		return ok & lane_vals(r, blk, from, c_ids, plain, k, BITS, STEPS, OFF, XOR, CODE, prev, rows, ratio, false, false)
+		return ok & lane_vals(r, blk, from, c_ids, plain, k, m, BITS, STEPS, OFF, XOR, CODE, prev, rows, ratio, false, false)
 	}
 	return ok
 }
@@ -1270,10 +1287,10 @@ lane_abs :: #force_inline proc "contextless" (r: ^bits.Reader, blk: []$T, ids: [
 }
 
 // lane_vals reads the values of ids into blk: k-bit deltas against base, which may be blk, moved on
-// first for PRED (lane_moved), all of them (plain) or each after a flag of 0; after a flag of 1 a
-// BITS-wide absolute value.
+// first for PRED (lane_moved), all of them (plain) or each after a flag of 0; after a flag of 1 an
+// m-bit delta, or a BITS-wide absolute value when m is BITS.
 @(private)
-lane_vals :: #force_inline proc "contextless" (r: ^bits.Reader, blk, base: []$T, ids: []u32, plain: bool, k: uint, $BITS: uint, $STEPS: u64, $OFF, $XOR: u32, $CODE: Lane_Code, prev: []T, rows: []i32, ratio: i64, $PRED, $FAST: bool) -> bool {
+lane_vals :: #force_inline proc "contextless" (r: ^bits.Reader, blk, base: []$T, ids: []u32, plain: bool, k, m: uint, $BITS: uint, $STEPS: u64, $OFF, $XOR: u32, $CODE: Lane_Code, prev: []T, rows: []i32, ratio: i64, $PRED, $FAST: bool) -> bool {
 	km := u32(u64(1) << k - 1)
 	ok := true
 	if plain {
@@ -1281,6 +1298,18 @@ lane_vals :: #force_inline proc "contextless" (r: ^bits.Reader, blk, base: []$T,
 			b := u32(base[id])
 			when PRED { b = lane_moved(b, prev, rows, id, ratio, STEPS, CODE) }
 			v, good := lane_unzz(b, lane_read(r, k, FAST) ~ (XOR & km), STEPS, CODE)
+			ok &= good
+			blk[id] = T(v)
+		}
+		return ok
+	}
+	if m < BITS { // both widths hold deltas: no branch on the width
+		mm := u32(1) << m - 1
+		for id in ids {
+			b := u32(base[id])
+			when PRED { b = lane_moved(b, prev, rows, id, ratio, STEPS, CODE) }
+			long := lane_read(r, 1, FAST) == 1
+			v, good := lane_unzz(b, lane_read(r, m if long else k, FAST) ~ (XOR & (mm if long else km)), STEPS, CODE)
 			ok &= good
 			blk[id] = T(v)
 		}

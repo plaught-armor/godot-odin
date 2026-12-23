@@ -269,34 +269,38 @@ egk_get :: #force_inline proc "contextless" (r: ^Reader, k: uint) -> u32 {
 
 // A lane block of n values that are each `full` bits wide goes out in one of three forms, chosen
 // by size: 1 bit 1, then every value at full width; or 1 bit 0, 1 mode bit, 5 bits k, then
-// - mode 0 (escape): per value 1 bit 0 and k bits when it fits k bits, else 1 bit 1 and the full
-//   width;
+// - mode 0 (two widths): 5 bits m - 1, then per value 1 bit 0 and k bits when it fits k bits, else
+//   1 bit 1 and m bits, where m is the bit length of the longest value, and at most full;
 // - mode 1 (plain): every value in exactly k bits, where every value fits k bits.
 // hist[b] counts the values of bit length b. width_pick returns k, or -1 for the full-width form,
-// and whether k is the plain form. On a tie the full-width form wins, then the plain form. The
-// plain form only takes a k below full (else the full-width form costs no more), so k < 32. The
-// pick never costs more than the full-width form, 1 + count * full bits.
-width_pick :: proc "contextless" (hist: ^[33]u32, full: uint, count: int) -> (k: int, plain: bool) {
+// and m, or 0 for the plain form; k < m <= full in the form with two widths. On a tie the
+// full-width form wins, then the plain form. The plain form only takes a k below full (else the
+// full-width form costs no more), so k < 32. The pick never costs more than the full-width form,
+// 1 + count * full bits.
+width_pick :: proc "contextless" (hist: ^[33]u32, full: uint, count: int) -> (k, m: int) {
 	best := 1 + count * int(full)
 	k = -1
+	top := len(hist) - 1
+	for top > 0 && hist[top] == 0 { top -= 1 }
+	top = min(top, int(full))
 	above := count
 	below := 0
 	for j in 0 ..< int(full) {
 		below += int(hist[j])
 		above -= int(hist[j])
 		if above == 0 {
-			// Every value fits j bits: the plain form at j beats the escape form at any j' >= j,
-			// so the walk ends here.
+			// Every value fits j bits: the plain form at j beats two widths at any k >= j, so the
+			// walk ends here.
 			cost := 7 + count * j
 			if cost < best || (cost == best && k >= 0) {
-				k, plain = j, true
+				k, m = j, 0
 			}
 			return
 		}
-		cost := 7 + below * (1 + j) + above * (1 + int(full))
+		cost := 12 + below * (1 + j) + above * (1 + top)
 		if cost < best {
 			best = cost
-			k = j
+			k, m = j, top
 		}
 	}
 	return

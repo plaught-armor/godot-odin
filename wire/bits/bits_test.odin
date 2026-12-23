@@ -71,48 +71,67 @@ test_bits_width_pick :: proc(t: ^testing.T) {
 	hist: [33]u32
 	hist[3] = 100 // 100 small values, 2 outliers at 20 bits
 	hist[20] = 2
-	k, plain := width_pick(&hist, 20, 102)
+	k, m := width_pick(&hist, 20, 102)
 	testing.expect_value(t, k, 3)
-	testing.expect_value(t, plain, false)
+	testing.expect_value(t, m, 20)
 	hist = {}
 	hist[20] = 10 // all wide: the full-width form wins
-	k, plain = width_pick(&hist, 20, 10)
+	k, m = width_pick(&hist, 20, 10)
 	testing.expect_value(t, k, -1)
 	hist = {}
 	hist[0] = 50 // all zero deltas: the plain form, 0 bits each
-	k, plain = width_pick(&hist, 20, 50)
+	k, m = width_pick(&hist, 20, 50)
 	testing.expect_value(t, k, 0)
-	testing.expect_value(t, plain, true)
+	testing.expect_value(t, m, 0)
 	hist = {}
-	hist[2] = 30 // uniform motion: plain at 3 bits, no escape bit
+	hist[2] = 30 // uniform motion: plain at 3 bits, no flag bit
 	hist[3] = 30
-	k, plain = width_pick(&hist, 20, 60)
+	k, m = width_pick(&hist, 20, 60)
 	testing.expect_value(t, k, 3)
-	testing.expect_value(t, plain, true)
+	testing.expect_value(t, m, 0)
 	hist = {}
 	hist[5] = 1 // one value: plain 7 + 5 = 12 bits beats full 20
-	k, plain = width_pick(&hist, 20, 1)
+	k, m = width_pick(&hist, 20, 1)
 	testing.expect_value(t, k, 5)
-	testing.expect_value(t, plain, true)
+	testing.expect_value(t, m, 0)
 	hist = {}
 	hist[7] = 1 // 7 + 7 = 14 ties 1 + 13: the full-width form wins the tie
-	k, plain = width_pick(&hist, 13, 1)
+	k, m = width_pick(&hist, 13, 1)
 	testing.expect_value(t, k, -1)
 	hist = {}
 	hist[6] = 1 // 7 + 6 = 13 under 1 + 13: plain
-	k, plain = width_pick(&hist, 13, 1)
+	k, m = width_pick(&hist, 13, 1)
 	testing.expect_value(t, k, 6)
-	testing.expect_value(t, plain, true)
+	testing.expect_value(t, m, 0)
 	hist = {}
-	hist[0] = 9 // escape at 0: 7 + 9 + 14 = 30; plain at 1: 7 + 10 = 17
+	hist[0] = 9 // two widths at 0: 12 + 9 + 2 = 23; plain at 1: 7 + 10 = 17
 	hist[1] = 1
-	k, plain = width_pick(&hist, 13, 10)
+	k, m = width_pick(&hist, 13, 10)
 	testing.expect_value(t, k, 1)
-	testing.expect_value(t, plain, true)
+	testing.expect_value(t, m, 0)
 	hist = {}
 	hist[12] = 3 // the widest bucket is full: plain never picked
-	k, plain = width_pick(&hist, 12, 3)
+	k, m = width_pick(&hist, 12, 3)
 	testing.expect_value(t, k, -1)
+	hist = {}
+	hist[3] = 50 // two groups: 12 + 50 * 4 + 50 * 10 = 712, plain at 9 bits 907
+	hist[9] = 50
+	k, m = width_pick(&hist, 20, 100)
+	testing.expect_value(t, k, 3)
+	testing.expect_value(t, m, 9)
+	hist = {}
+	hist[2] = 90 // a delta longer than full: m stops at full
+	hist[7] = 9
+	hist[13] = 1
+	k, m = width_pick(&hist, 12, 100)
+	testing.expect_value(t, k, 2)
+	testing.expect_value(t, m, 12)
+	hist = {}
+	hist[1] = 90 // m = 32, the most the header's 5 bits hold
+	hist[32] = 1
+	k, m = width_pick(&hist, 32, 91)
+	testing.expect_value(t, k, 1)
+	testing.expect_value(t, m, 32)
 }
 
 @(test)
