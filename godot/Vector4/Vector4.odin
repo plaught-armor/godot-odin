@@ -35,6 +35,7 @@ maxf                      :: godot.vector4_maxf
 min                       :: godot.vector4_min
 min_axis_index            :: godot.vector4_min_axis_index
 minf                      :: godot.vector4_minf
+mul_projection            :: godot.vector4_mul_projection
 normalized                :: godot.vector4_normalized
 posmod                    :: godot.vector4_posmod
 posmodv                   :: godot.vector4_posmodv

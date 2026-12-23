@@ -280,6 +280,7 @@ register :: proc() {
 	godot.method(c, "transform_ns", transform_ns, {"kind", "n"})
 	godot.method(c, "string_ns", string_ns, {"kind", "n"})
 	godot.method(c, "quaternion_ns", quaternion_ns, {"kind", "n"})
+	godot.method(c, "product_ns", product_ns, {"kind", "n"})
 	godot.method(c, "plane_ns", plane_ns, {"kind", "n"})
 	godot.method(c, "aabb_ns", aabb_ns, {"kind", "n"})
 	godot.method(c, "rect2_ns", rect2_ns, {"kind", "n"})
@@ -5438,6 +5439,94 @@ quaternion_ns :: proc(self: ^Bench, kind: Quaternion_Op, n: i64) -> f64 {
 	}
 	ns := f64(time.tick_since(start)) / f64(n)
 	self.total += i64(sum)
+	return ns
+}
+
+// The products `product_ns` times, each first as the engine's operator, then as godot.mul.
+Product_Op :: enum i64 {
+	T2_T2_CALL, T2_T2,         // Transform2D * Transform2D
+	T2_RECT_CALL, T2_RECT,     // Transform2D * Rect2
+	T2_ARRAY_CALL, T2_ARRAY,   // Transform2D * PackedVector2Array of 64
+	T3_T3_CALL, T3_T3,         // Transform3D * Transform3D
+	T3_VECTOR_CALL, T3_VECTOR, // Transform3D * Vector3
+	T3_AABB_CALL, T3_AABB,     // Transform3D * AABB
+	AABB_T3_CALL, AABB_T3,     // AABB * Transform3D
+	T3_PLANE_CALL, T3_PLANE,   // Transform3D * Plane
+	T3_ARRAY_CALL, T3_ARRAY,   // Transform3D * PackedVector3Array of 64
+	ARRAY_T3_CALL, ARRAY_T3,   // PackedVector3Array of 64 * Transform3D
+	Q_Q_CALL, Q_Q,             // Quaternion * Quaternion
+	Q_VECTOR_CALL, Q_VECTOR,   // Quaternion * Vector3
+	P_P_CALL, P_P,             // Projection * Projection
+	P_VECTOR_CALL, P_VECTOR,   // Projection * Vector4
+}
+
+// Nanoseconds per `kind` round, the left side reread through a volatile load each round, as in
+// vector_ns.
+product_ns :: proc(self: ^Bench, kind: Product_Op, n: i64) -> f64 {
+	t2 := godot.Transform2D{{0.8, 0.6}, {-0.6, 0.8}, {3, -2}}
+	b3 := godot.basis_from_euler({0.3, -1.2, 2.0}, 2)
+	t3 := godot.Transform3D{b3, {3, -2, 1}}
+	q := Quaternion.from_euler(godot.Vector3{0.3, -1.2, 2.0})
+	v := godot.Vector3{0.3, -1.2, 2.0}
+	rect := godot.Rect2{{-1, 2}, {3, 4}}
+	box := godot.AABB{{-1, 2, 0.5}, {3, 4, 5}}
+	plane := godot.Plane{{0.48, 0.6, 0.64}, 1.5}
+	proj := Projection.create_perspective(75, 16.0 / 9.0, 0.05, 4000, false)
+	v4 := godot.Vector4{0.3, -1.2, 2.0, 1}
+	points2: [64]godot.Vector2
+	points3: [64]godot.Vector3
+	for i in 0 ..< 64 {
+		f := f32(i)
+		points2[i], points3[i] = {f, 1 - f}, {f, 1 - f, 0.5 * f}
+	}
+	a2 := godot.packed_of_vector2(points2[:])
+	defer godot.packed_vector2_array_destroy(&a2)
+	a3 := godot.packed_of_vector3(points3[:])
+	defer godot.packed_vector3_array_destroy(&a3)
+	switch kind {
+	case .T2_T2_CALL, .T2_T2:         return product_pair_ns(self, &t2, &t2, godot.Transform2D, .TRANSFORM2D, .TRANSFORM2D, kind == .T2_T2_CALL, n)
+	case .T2_RECT_CALL, .T2_RECT:     return product_pair_ns(self, &t2, &rect, godot.Rect2, .TRANSFORM2D, .RECT2, kind == .T2_RECT_CALL, n)
+	case .T2_ARRAY_CALL, .T2_ARRAY:   return product_pair_ns(self, &t2, &a2, godot.PackedVector2Array, .TRANSFORM2D, .PACKED_VECTOR2_ARRAY, kind == .T2_ARRAY_CALL, n)
+	case .T3_T3_CALL, .T3_T3:         return product_pair_ns(self, &t3, &t3, godot.Transform3D, .TRANSFORM3D, .TRANSFORM3D, kind == .T3_T3_CALL, n)
+	case .T3_VECTOR_CALL, .T3_VECTOR: return product_pair_ns(self, &t3, &v, godot.Vector3, .TRANSFORM3D, .VECTOR3, kind == .T3_VECTOR_CALL, n)
+	case .T3_AABB_CALL, .T3_AABB:     return product_pair_ns(self, &t3, &box, godot.AABB, .TRANSFORM3D, .AABB, kind == .T3_AABB_CALL, n)
+	case .AABB_T3_CALL, .AABB_T3:     return product_pair_ns(self, &box, &t3, godot.AABB, .AABB, .TRANSFORM3D, kind == .AABB_T3_CALL, n)
+	case .T3_PLANE_CALL, .T3_PLANE:   return product_pair_ns(self, &t3, &plane, godot.Plane, .TRANSFORM3D, .PLANE, kind == .T3_PLANE_CALL, n)
+	case .T3_ARRAY_CALL, .T3_ARRAY:   return product_pair_ns(self, &t3, &a3, godot.PackedVector3Array, .TRANSFORM3D, .PACKED_VECTOR3_ARRAY, kind == .T3_ARRAY_CALL, n)
+	case .ARRAY_T3_CALL, .ARRAY_T3:   return product_pair_ns(self, &a3, &t3, godot.PackedVector3Array, .PACKED_VECTOR3_ARRAY, .TRANSFORM3D, kind == .ARRAY_T3_CALL, n)
+	case .Q_Q_CALL, .Q_Q:             return product_pair_ns(self, &q, &q, godot.Quaternion, .QUATERNION, .QUATERNION, kind == .Q_Q_CALL, n)
+	case .Q_VECTOR_CALL, .Q_VECTOR:   return product_pair_ns(self, &q, &v, godot.Vector3, .QUATERNION, .VECTOR3, kind == .Q_VECTOR_CALL, n)
+	case .P_P_CALL, .P_P:             return product_pair_ns(self, &proj, &proj, godot.Projection, .PROJECTION, .PROJECTION, kind == .P_P_CALL, n)
+	case .P_VECTOR_CALL, .P_VECTOR:   return product_pair_ns(self, &proj, &v4, godot.Vector4, .PROJECTION, .VECTOR4, kind == .P_VECTOR_CALL, n)
+	}
+	return 0
+}
+
+// Each round makes one product. A packed one is destroyed too: by the engine's operator when it
+// writes the next over it, by the Odin row in the round. The volatile store keeps every component
+// of the product in use.
+product_pair_ns :: proc(self: ^Bench, a: ^$A, b: ^$B, $R: typeid, at, bt: gde.VariantType, engine: bool, n: i64) -> f64 {
+	a, b := a, b
+	sink: R
+	start := time.tick_now()
+	if engine {
+		fn := gde.variant_get_ptr_operator_evaluator(.MULTIPLY, at, bt)
+		r: R
+		for _ in 0 ..< n {
+			fn(intrinsics.volatile_load(&a), intrinsics.volatile_load(&b), &r)
+			intrinsics.volatile_store(&sink, r)
+		}
+		when R == godot.PackedVector2Array { godot.packed_vector2_array_destroy(&r) }
+		when R == godot.PackedVector3Array { godot.packed_vector3_array_destroy(&r) }
+	} else {
+		for _ in 0 ..< n {
+			r := godot.mul(intrinsics.volatile_load(&a)^, intrinsics.volatile_load(&b)^)
+			intrinsics.volatile_store(&sink, r)
+			when R == godot.PackedVector2Array { godot.packed_vector2_array_destroy(&r) }
+			when R == godot.PackedVector3Array { godot.packed_vector3_array_destroy(&r) }
+		}
+	}
+	ns := f64(time.tick_since(start)) / f64(n)
 	return ns
 }
 

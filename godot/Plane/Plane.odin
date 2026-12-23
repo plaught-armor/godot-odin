@@ -19,5 +19,6 @@ intersects_segment :: godot.plane_intersects_segment
 is_equal_approx    :: godot.plane_is_equal_approx
 is_finite          :: godot.plane_is_finite
 is_point_over      :: godot.plane_is_point_over
+mul_transform3d    :: godot.plane_mul_transform3d
 normalized         :: godot.plane_normalized
 project            :: godot.plane_project

@@ -87,6 +87,28 @@ half := godot.quaternion_from_euler({0, math.PI / 2, 0})
 turn := godot.mul(half, half) // half a turn about y
 ```
 
+| Left | Right |
+|---|---|
+| Transform2D | Transform2D, Vector2, Rect2, PackedVector2Array, `f64` |
+| Vector2, Rect2, PackedVector2Array | Transform2D |
+| Transform3D | Transform3D, Vector3, AABB, Plane, PackedVector3Array, `f64` |
+| Vector3, AABB, Plane, PackedVector3Array | Transform3D |
+| Basis | Basis, Vector3, `f64` |
+| Quaternion | Quaternion, Vector3, `f64` |
+| Vector3 | Basis, Quaternion |
+| `f64` | Quaternion |
+| Projection | Projection, Vector4 |
+| Vector4 | Projection |
+
+- On the left, a transform, basis, quaternion or projection applies itself to the right side. On the
+  right it applies its inverse: `godot.mul(v, t)` takes `v` into the space of `t`. As in GDScript, that
+  inverse is right only for a rotation with no scale or skew (a Plane excepted). For the others write
+  `godot.mul(godot.transform3d_affine_inverse(&t), v)`.
+- A product with a packed array is a new array, which you destroy or return.
+- For a whole number write `godot.mul(t, f64(n))`.
+- Each pair has a proc of its own, such as `transform3d_mul_vector3`, or `mul_vector3` in the
+  `Transform3D` package.
+
 A Quaternion is a struct of `x`, `y`, `z` and `w`. For arithmetic on its components, go through an array:
 `transmute(godot.Quaternion)(transmute([4]f32)q * 0.5)`.
 

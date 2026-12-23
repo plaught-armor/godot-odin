@@ -871,6 +871,7 @@ func _check_extras() -> int:
 	failures += _check_replaced_bases(b2)
 	failures += _check_replaced_transforms(b2)
 	failures += _check_replaced_quaternions(b2)
+	failures += _check_products(b2)
 	failures += _check_replaced_planes(b2)
 	failures += _check_replaced_aabbs(b2)
 	failures += _check_replaced_rect2s(b2)
@@ -4991,7 +4992,7 @@ func _quaternion_results(a: Quaternion, b: Quaternion, c: Quaternion, d: Quatern
 		a.get_euler(n)]
 	for k: int in 6:
 		vs.append(a.get_euler(k))
-	vs.append_array([_trig(Quaternion.from_euler(v)), a.get_axis(), a.get_angle(), a * b, b * a])
+	vs.append_array([_trig(Quaternion.from_euler(v)), a.get_axis(), a.get_angle()])
 	var o: PackedInt64Array = PackedInt64Array()
 	for e: Variant in vs:
 		_put_basis_result(o, e)
@@ -5099,6 +5100,77 @@ func _check_replaced_quaternions(b2: Bag) -> int:
 			_random_quaternion(rng), _random_basis(rng), v, w, rng.randf_range(-2, 2), rng.randi_range(0, 5))
 	return failures
 
+
+
+# GDScript's `*` in the order Bag.products_2d calls godot.mul.
+func _products_2d(a: Transform2D, b: Transform2D, v: Vector2, r: Rect2, ps: PackedVector2Array, x: float) -> PackedInt64Array:
+	return _basis_bits([a * b, a * v, a * r, a * x, v * a, r * a] + Array(a * ps) + Array(ps * a))
+
+
+# GDScript's `*` in the order Bag.products_3d calls godot.mul.
+func _products_3d(a: Transform3D, b: Transform3D, v: Vector3, box: AABB, plane: Plane, ps: PackedVector3Array, x: float) -> PackedInt64Array:
+	return _basis_bits([a * b, a * v, a * box, a * plane, a * x, v * a, box * a, plane * a] + Array(a * ps) + Array(ps * a))
+
+
+# GDScript's `*` in the order Bag.products_turns calls godot.mul.
+func _products_turns(a: Basis, b: Basis, p: Quaternion, q: Quaternion, m: Projection, n: Projection, v: Vector3, w: Vector4, x: float) -> PackedInt64Array:
+	return _basis_bits([a * b, a * v, a * x, v * a, p * q, p * v, p * x, x * p, v * p, m * n, m * w, w * m])
+
+
+func _basis_bits(vs: Array) -> PackedInt64Array:
+	var o: PackedInt64Array = PackedInt64Array()
+	for e: Variant in vs:
+		_put_basis_result(o, e)
+	return o
+
+
+func _check_product(of: String, args: Array, got: PackedInt64Array, want: PackedInt64Array) -> int:
+	var at: int = _first_mismatch(got, want)
+	if at < 0:
+		return 0
+	print("FAIL: Bag.%s(%s) differs at %d of %d: %s, not %s" % [of, args, at, want.size(), got.slice(at, at + 4), want.slice(at, at + 4)])
+	return 1
+
+
+# One round of godot.mul on every pair of types against GDScript's `*`, the numbers taken from `f`.
+func _check_products_case(b2: Bag, f: Callable, p: Quaternion, q: Quaternion, count: int) -> int:
+	var v2: Callable = func() -> Vector2: return Vector2(f.call(), f.call())
+	var v3: Callable = func() -> Vector3: return Vector3(f.call(), f.call(), f.call())
+	var v4: Callable = func() -> Vector4: return Vector4(f.call(), f.call(), f.call(), f.call())
+	var ps2: PackedVector2Array = PackedVector2Array()
+	var ps3: PackedVector3Array = PackedVector3Array()
+	for i: int in count:
+		ps2.append(v2.call())
+		ps3.append(v3.call())
+	var a2: Array = [Transform2D(v2.call(), v2.call(), v2.call()), Transform2D(v2.call(), v2.call(), v2.call()), v2.call(),
+		Rect2(v2.call(), v2.call()), ps2, f.call()]
+	var a3: Array = [Transform3D(v3.call(), v3.call(), v3.call(), v3.call()), Transform3D(v3.call(), v3.call(), v3.call(), v3.call()),
+		v3.call(), AABB(v3.call(), v3.call()), Plane(v3.call(), f.call()), ps3, f.call()]
+	var at: Array = [Basis(v3.call(), v3.call(), v3.call()), Basis(v3.call(), v3.call(), v3.call()), p, q,
+		Projection(v4.call(), v4.call(), v4.call(), v4.call()), Projection(v4.call(), v4.call(), v4.call(), v4.call()),
+		v3.call(), v4.call(), f.call()]
+	return (_check_product("products_2d", a2, b2.products_2d.callv(a2), _products_2d.callv(a2))
+		+ _check_product("products_3d", a3, b2.products_3d.callv(a3), _products_3d.callv(a3))
+		+ _check_product("products_turns", at, b2.products_turns.callv(at), _products_turns.callv(at)))
+
+
+# godot.mul on seeded random numbers, then on numbers that are often zero of either sign, infinite,
+# NaN, huge or tiny.
+func _check_products(b2: Bag) -> int:
+	var failures: int = 0
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = 20261223
+	var nz: float = -float(Time.get_ticks_msec() * 0)
+	var odd: Array[float] = [0.0, nz, 1.0, -1.0, INF, -INF, NAN, 1e30, -1e-30, 3e38]
+	var plain: Callable = func() -> float: return rng.randf_range(-3, 3)
+	var rough: Callable = func() -> float: return odd[rng.randi() % odd.size()] if rng.randi_range(0, 3) == 0 else rng.randf_range(-3, 3)
+	for round: int in 600:
+		var p: Quaternion = Quaternion.from_euler(Vector3(plain.call(), plain.call(), plain.call()))
+		failures += _check_products_case(b2, plain, p, _random_quaternion(rng), round % 7)
+		failures += _check_products_case(b2, rough, p, Quaternion(rough.call(), rough.call(), rough.call(), rough.call()), round % 3)
+	# One quaternion off unit length: it turns nothing, and each side logs its error.
+	failures += _check_products_case(b2, plain, Quaternion(0, 0, 0.6, 0.9), Quaternion(), 1)
+	return failures
 
 
 # The engine's Plane methods in the order Bag.replaced_planes calls the Odin procs. A Plane goes in

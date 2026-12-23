@@ -42,6 +42,9 @@ min                       :: godot.vector3_min
 min_axis_index            :: godot.vector3_min_axis_index
 minf                      :: godot.vector3_minf
 move_toward               :: godot.vector3_move_toward
+mul_basis                 :: godot.vector3_mul_basis
+mul_quaternion            :: godot.vector3_mul_quaternion
+mul_transform3d           :: godot.vector3_mul_transform3d
 normalized                :: godot.vector3_normalized
 octahedron_decode         :: godot.vector3_octahedron_decode
 octahedron_encode         :: godot.vector3_octahedron_encode

@@ -35,4 +35,6 @@ get_z_near                 :: godot.projection_get_z_near
 inverse                    :: godot.projection_inverse
 is_orthogonal              :: godot.projection_is_orthogonal
 jitter_offseted            :: godot.projection_jitter_offseted
+mul_projection             :: godot.projection_mul_projection
+mul_vector4                :: godot.projection_mul_vector4
 perspective_znear_adjusted :: godot.projection_perspective_znear_adjusted

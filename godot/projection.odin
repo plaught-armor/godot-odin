@@ -29,14 +29,13 @@ import "core:simd"
 @(private) proj_cols :: #force_inline proc "contextless" (p: Projection) -> Proj_Cols { return transmute(Proj_Cols)p }
 @(private) proj_of :: #force_inline proc "contextless" (c: Proj_Cols) -> Projection { return transmute(Projection)c }
 
-// Projection::operator*, each entry summed from zero in k order.
+// Projection::operator*, each entry summed from zero in k order, a column of four at a time.
 @(private) proj_mul :: proc "contextless" (a, b: Proj_Cols) -> (r: Proj_Cols) {
+	c := transmute([4]#simd[4]f32)a
 	#unroll for j in 0 ..< 4 {
-		#unroll for i in 0 ..< 4 {
-			ab := f32(0)
-			#unroll for k in 0 ..< 4 { ab += a[k][i] * b[j][k] }
-			r[j][i] = ab
-		}
+		sum: #simd[4]f32
+		#unroll for k in 0 ..< 4 { sum += c[k] * (#simd[4]f32)(b[j][k]) }
+		r[j] = transmute(type_of(r[j]))sum
 	}
 	return
 }

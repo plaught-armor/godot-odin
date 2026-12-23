@@ -518,6 +518,9 @@ register_extras :: proc() {
 	godot.method(b, "replaced_transforms2d", bag_replaced_transforms2d, {"a", "b", "p", "q", "x", "y"})
 	godot.method(b, "replaced_transforms3d", bag_replaced_transforms3d, {"a", "b", "v", "w", "m", "x"})
 	godot.method(b, "replaced_quaternions", bag_replaced_quaternions, {"a", "b", "c", "d", "m", "v", "w", "x", "n"})
+	godot.method(b, "products_2d", bag_products_2d, {"a", "b", "v", "r", "ps", "x"})
+	godot.method(b, "products_3d", bag_products_3d, {"a", "b", "v", "box", "plane", "ps", "x"})
+	godot.method(b, "products_turns", bag_products_turns, {"a", "b", "p", "q", "m", "n", "v", "w", "x"})
 	godot.method(b, "replaced_planes", bag_replaced_planes, {"a", "b", "c", "v", "w", "u", "x"})
 	godot.method(b, "replaced_aabbs", bag_replaced_aabbs, {"a", "b", "p", "v", "w", "x", "n"})
 	godot.method(b, "replaced_rect2s", bag_replaced_rect2s, {"a", "b", "c", "v", "w", "x", "n"})
@@ -7125,8 +7128,61 @@ bag_replaced_quaternions :: proc(self: ^Bag, a, b, c, d: godot.Quaternion, m: go
 	put_basis_result(&o, Quaternion.from_euler(v))
 	put_basis_result(&o, Quaternion.get_axis(&a))
 	put_basis_result(&o, Quaternion.get_angle(&a))
+	return godot.packed_of_int64(o.v[:o.n])
+}
+
+// `godot.mul` for every pair with a Transform2D, in the order of test.gd's _products_2d.
+bag_products_2d :: proc(self: ^Bag, a, b: godot.Transform2D, v: godot.Vector2, r: godot.Rect2, ps: godot.PackedVector2Array, x: f64) -> godot.PackedInt64Array {
+	o: Basis_Results
 	put_basis_result(&o, godot.mul(a, b))
-	put_basis_result(&o, Quaternion.mul_quaternion(b, a))
+	put_basis_result(&o, godot.mul(a, v))
+	put_basis_result(&o, godot.mul(a, r))
+	put_basis_result(&o, godot.mul(a, x))
+	put_basis_result(&o, godot.mul(v, a))
+	put_basis_result(&o, godot.mul(r, a))
+	for turned in ([2]godot.PackedVector2Array{godot.mul(a, ps), godot.mul(ps, a)}) {
+		turned := turned
+		defer godot.packed_vector2_array_destroy(&turned)
+		for e in godot.packed_read(&turned) { put_basis_result(&o, e) }
+	}
+	return godot.packed_of_int64(o.v[:o.n])
+}
+
+// `godot.mul` for every pair with a Transform3D, in the order of test.gd's _products_3d.
+bag_products_3d :: proc(self: ^Bag, a, b: godot.Transform3D, v: godot.Vector3, box: godot.AABB, plane: godot.Plane, ps: godot.PackedVector3Array, x: f64) -> godot.PackedInt64Array {
+	o: Basis_Results
+	put_basis_result(&o, godot.mul(a, b))
+	put_basis_result(&o, godot.mul(a, v))
+	put_basis_result(&o, godot.mul(a, box))
+	put_basis_result(&o, godot.mul(a, plane))
+	put_basis_result(&o, godot.mul(a, x))
+	put_basis_result(&o, godot.mul(v, a))
+	put_basis_result(&o, godot.mul(box, a))
+	put_basis_result(&o, godot.mul(plane, a))
+	for turned in ([2]godot.PackedVector3Array{godot.mul(a, ps), godot.mul(ps, a)}) {
+		turned := turned
+		defer godot.packed_vector3_array_destroy(&turned)
+		for e in godot.packed_read(&turned) { put_basis_result(&o, e) }
+	}
+	return godot.packed_of_int64(o.v[:o.n])
+}
+
+// `godot.mul` for every pair with a Basis, Quaternion or Projection, in the order of test.gd's
+// _products_turns.
+bag_products_turns :: proc(self: ^Bag, a, b: godot.Basis, p, q: godot.Quaternion, m, n: godot.Projection, v: godot.Vector3, w: godot.Vector4, x: f64) -> godot.PackedInt64Array {
+	o: Basis_Results
+	put_basis_result(&o, godot.mul(a, b))
+	put_basis_result(&o, godot.mul(a, v))
+	put_basis_result(&o, godot.mul(a, x))
+	put_basis_result(&o, godot.mul(v, a))
+	put_basis_result(&o, godot.mul(p, q))
+	put_basis_result(&o, godot.mul(p, v))
+	put_basis_result(&o, godot.mul(p, x))
+	put_basis_result(&o, godot.mul(x, p))
+	put_basis_result(&o, godot.mul(v, p))
+	put_basis_result(&o, godot.mul(m, n))
+	put_basis_result(&o, godot.mul(m, w))
+	put_basis_result(&o, godot.mul(w, m))
 	return godot.packed_of_int64(o.v[:o.n])
 }
 

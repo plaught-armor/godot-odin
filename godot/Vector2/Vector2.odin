@@ -46,6 +46,7 @@ min                       :: godot.vector2_min
 min_axis_index            :: godot.vector2_min_axis_index
 minf                      :: godot.vector2_minf
 move_toward               :: godot.vector2_move_toward
+mul_transform2d           :: godot.vector2_mul_transform2d
 normalized                :: godot.vector2_normalized
 orthogonal                :: godot.vector2_orthogonal
 posmod                    :: godot.vector2_posmod

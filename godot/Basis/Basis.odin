@@ -22,6 +22,9 @@ is_equal_approx         :: godot.basis_is_equal_approx
 is_finite               :: godot.basis_is_finite
 is_orthonormal          :: godot.basis_is_orthonormal
 looking_at              :: godot.basis_looking_at
+mul_basis               :: godot.basis_mul_basis
+mul_float               :: godot.basis_mul_float
+mul_vector3             :: godot.basis_mul_vector3
 orthonormalized         :: godot.basis_orthonormalized
 rotated                 :: godot.basis_rotated
 scaled                  :: godot.basis_scaled

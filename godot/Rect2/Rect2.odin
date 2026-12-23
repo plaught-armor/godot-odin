@@ -26,3 +26,4 @@ intersects      :: godot.rect2_intersects
 is_equal_approx :: godot.rect2_is_equal_approx
 is_finite       :: godot.rect2_is_finite
 merge           :: godot.rect2_merge
+mul_transform2d :: godot.rect2_mul_transform2d
