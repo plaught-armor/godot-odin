@@ -71,6 +71,23 @@ put_wide :: #force_inline proc "contextless" (w: ^Writer, v: u64, n: uint) #no_b
 	w.n = total & 31
 }
 
+// room reports whether the next bound bits can be written with put_fast: one check stands for a
+// whole loop of writes.
+room :: #force_inline proc "contextless" (w: ^Writer, bound: int) -> bool {
+	return w.at + (int(w.n) + bound) / 8 + 8 <= len(w.buf)
+}
+
+// put_fast is put without the end check or the branch on a full word, for writes a room check has
+// covered: widths that differ from value to value cost no mispredicted branch.
+put_fast :: #force_inline proc "contextless" (w: ^Writer, v: u32, n: uint) #no_bounds_check {
+	w.acc |= u64(v) << (w.n & 31)
+	intrinsics.unaligned_store((^u64le)(&raw_data(w.buf)[w.at]), u64le(w.acc))
+	total := w.n + n
+	w.at += int(total >> 5) * 4
+	w.acc >>= total & 32
+	w.n = total & 31
+}
+
 // append writes the first n bits of src, as another writer stored them (finish included). src
 // holds at least 3 bytes past them, so the last word reads whole.
 append :: proc "contextless" (w: ^Writer, src: []u8, n: int) #no_bounds_check {
@@ -269,34 +286,39 @@ egk_get :: #force_inline proc "contextless" (r: ^Reader, k: uint) -> u32 {
 
 // A lane block of n values that are each `full` bits wide goes out in one of three forms, chosen
 // by size: 1 bit 1, then every value at full width; or 1 bit 0, 1 mode bit, 5 bits k, then
-// - mode 0 (escape): per value 1 bit 0 and k bits when it fits k bits, else 1 bit 1 and the full
-//   width;
+// - mode 0 (two widths): 5 bits m - 1, then for every 64 values a flag each, then the values: k
+//   bits for a flag of 0, whose value fits k bits, m for a 1, where m is the bit length of the
+//   longest value, and at most full;
 // - mode 1 (plain): every value in exactly k bits, where every value fits k bits.
 // hist[b] counts the values of bit length b. width_pick returns k, or -1 for the full-width form,
-// and whether k is the plain form. On a tie the full-width form wins, then the plain form. The
-// plain form only takes a k below full (else the full-width form costs no more), so k < 32. The
-// pick never costs more than the full-width form, 1 + count * full bits.
-width_pick :: proc "contextless" (hist: ^[33]u32, full: uint, count: int) -> (k: int, plain: bool) {
+// and m, or 0 for the plain form; k < m <= full in the form with two widths. On a tie the
+// full-width form wins, then the plain form. The plain form only takes a k below full (else the
+// full-width form costs no more), so k < 32. The pick never costs more than the full-width form,
+// 1 + count * full bits.
+width_pick :: proc "contextless" (hist: ^[33]u32, full: uint, count: int) -> (k, m: int) {
 	best := 1 + count * int(full)
 	k = -1
+	top := len(hist) - 1
+	for top > 0 && hist[top] == 0 { top -= 1 }
+	top = min(top, int(full))
 	above := count
 	below := 0
 	for j in 0 ..< int(full) {
 		below += int(hist[j])
 		above -= int(hist[j])
 		if above == 0 {
-			// Every value fits j bits: the plain form at j beats the escape form at any j' >= j,
-			// so the walk ends here.
+			// Every value fits j bits: the plain form at j beats two widths at any k >= j, so the
+			// walk ends here.
 			cost := 7 + count * j
 			if cost < best || (cost == best && k >= 0) {
-				k, plain = j, true
+				k, m = j, 0
 			}
 			return
 		}
-		cost := 7 + below * (1 + j) + above * (1 + int(full))
+		cost := 12 + below * (1 + j) + above * (1 + top)
 		if cost < best {
 			best = cost
-			k = j
+			k, m = j, top
 		}
 	}
 	return
@@ -433,6 +455,105 @@ ids_put_scan :: proc "contextless" (w: ^Writer, m: Id_Map, ids: []u32, scratch: 
 			at += 1
 		}
 	}
+}
+
+// n flags, bit i of words[i / 64], n > 0. 1 bit, then 1 and the value they all have, or 0 and one
+// of two forms, whichever is cheaper: a 0 bit and the n flags, or a 1 bit, the value fewer of them
+// have, gamma(the count of those), 5 bits k and the gaps between them (the first's index, then
+// index - previous - 1), each in exp-Golomb of order k.
+//
+// The bits of words past n must be zero; flags_put clears words.
+flags_put :: proc "contextless" (w: ^Writer, words: []u64, n: int) {
+	nw := (n + 63) / 64
+	count := 0
+	for word in words[:nw] { count += int(intrinsics.count_ones(word)) }
+	if count == 0 || count == n {
+		put(w, 1 | u32(count == n) << 1, 2)
+		for &word in words[:nw] { word = 0 }
+		return
+	}
+	put(w, 0, 1)
+	rare := count * 2 <= n
+	flip := u64(0) if rare else ~u64(0)
+	if !rare { count = n - count }
+	last := ~u64(0) >> (uint(-n) & 63) // the bits of the last word below n
+	k := length(u32((n - count) / count)) - 1
+	head := 6 + gamma_bits(u32(count))
+	// Past a third the gaps cost more than the flags, or save next to nothing: no walk to find out.
+	gaps := count * 3 < n
+	if gaps {
+		cost := head
+		prev := -1
+		for wi in 0 ..< nw {
+			word := (words[wi] ~ flip) & (last if wi == nw - 1 else ~u64(0))
+			for word != 0 {
+				v := wi * 64 + int(intrinsics.count_trailing_zeros(word))
+				word &= word - 1
+				cost += egk_bits(u32(v - prev - 1), k)
+				prev = v
+			}
+		}
+		gaps = cost < n
+	}
+	put(w, u32(gaps), 1)
+	if gaps {
+		put(w, u32(rare), 1)
+		gamma_put(w, u32(count))
+		put(w, u32(k), 5)
+	}
+	prev := -1
+	for wi in 0 ..< nw {
+		word := words[wi]
+		words[wi] = 0
+		if !gaps {
+			nb := min(64, n - wi * 64)
+			put(w, u32(word), uint(min(nb, 32)))
+			if nb > 32 { put(w, u32(word >> 32), uint(nb - 32)) }
+			continue
+		}
+		word = (word ~ flip) & (last if wi == nw - 1 else ~u64(0))
+		for word != 0 {
+			v := wi * 64 + int(intrinsics.count_trailing_zeros(word))
+			word &= word - 1
+			egk_put(w, u32(v - prev - 1), k)
+			prev = v
+		}
+	}
+}
+
+// flags_get reads n flags as the set bits of words, all clear on entry, and most, the value of the
+// flags whose bit is clear: flag i is bit i of words, not when most is set. The set bits are the
+// fewer in the gap form, so a caller that visits them alone does little work. ok is false for a
+// code no writer makes or past the end; words is then clear.
+flags_get :: proc "contextless" (r: ^Reader, words: []u64, n: int) -> (most, ok: bool) {
+	if get(r, 1) == 1 {
+		most = get(r, 1) == 1
+		return most, !r.bad
+	}
+	nw := (n + 63) / 64
+	if get(r, 1) == 0 {
+		for wi in 0 ..< nw {
+			nb := min(64, n - wi * 64)
+			words[wi] = u64(get(r, uint(min(nb, 32))))
+			if nb > 32 { words[wi] |= u64(get(r, uint(nb - 32))) << 32 }
+		}
+		ok = !r.bad
+	} else {
+		most = get(r, 1) == 0
+		count := gamma_get(r)
+		k := uint(get(r, 5))
+		ok = !r.bad
+		// A gap moves at by 1 or more, so a count over n ends at the first id past n.
+		at := -1
+		for _ in 0 ..< count {
+			if !ok { break }
+			at += int(egk_get(r, k)) + 1
+			ok = !r.bad && at < n
+			if ok { words[at >> 6] |= 1 << uint(at & 63) }
+		}
+	}
+	if !ok { for &word in words[:nw] { word = 0 } }
+	return
 }
 
 // gap_form picks the cheaper gap form for count gaps: exp-Golomb of order k at eg bits, or fixed

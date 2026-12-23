@@ -31,6 +31,7 @@ World :: struct {
 	client:      Client,
 	peer:        Peer,
 	seen:        [2][]bool, // presence from events
+	pace:        bool, // entities keep a steady pace, so their deltas extrapolate (pace_step)
 	g:           rand.Generator,
 	r:           rand.Default_Random_State,
 }
@@ -99,6 +100,27 @@ new_unit :: proc(w: ^World, id: u32) {
 	w.units[id] = u
 }
 
+// A tick of an entity that keeps its pace: three in four move by the same step every tick, a ship
+// by its vel, and turn, or stop, now and then.
+@(private = "file")
+pace_step :: proc(w: ^World, k: int, id, roll: u32) {
+	if id % 4 == 0 { return }
+	g := w.g
+	if k == 0 {
+		s := w.ships[id]
+		if roll < 4 { for &v in s.vel { v = f32_in(g, -40, 40) if roll < 3 else 0 } }
+		for c in 0 ..< 3 { s.pos[c] = clamp(s.pos[c] + s.vel[c] / 60, -4096, 4096) }
+		s.yaw += 0.02
+		w.ships[id] = s
+		return
+	}
+	u := w.units[id]
+	u.pos.x = clamp(u.pos.x + f32(id % 17) * 0.13 - 1, -4096, 4096)
+	u.pos.z = clamp(u.pos.z - f32(id % 5) * 0.4, -4096, 4096)
+	if roll < 4 { u.pos.x, u.hp = f32_in(g, -4096, 4096), f32_in(g, 0, 1000) }
+	w.units[id] = u
+}
+
 // One game tick: some entities move, a few spawn and despawn; mirror, when given, spawns and
 // despawns the same ids.
 @(private = "file")
@@ -112,6 +134,10 @@ world_step :: proc(w: ^World, churn: bool, keep0 := false, mirror: ^Server = nil
 			if churn && roll < 2 && !(keep0 && id == 0) {
 				server_despawn(&w.server, k, id)
 				if mirror != nil { server_despawn(mirror, k, id) }
+				continue
+			}
+			if w.pace {
+				pace_step(w, k, id, roll)
 				continue
 			}
 			if roll >= u32(change) { continue }
@@ -403,9 +429,21 @@ in_range :: proc(c: ^Client, ships: #soa[]Test_Ship, units: #soa[]Test_Unit) -> 
 // with the packet before and random bytes. Nothing crashes, and every accepted packet leaves the
 // client in range.
 @(test)
-snap_fuzz :: proc(t: ^testing.T) {
+snap_fuzz :: proc(t: ^testing.T) { fuzz_run(t, false) }
+
+// The same with deltas that extrapolate.
+@(test)
+snap_fuzz_pace :: proc(t: ^testing.T) {
+	pred_forms = {}
+	fuzz_run(t, true)
+	testing.expectf(t, pred_forms[.Pred] > 1000, "%v", pred_forms)
+}
+
+@(private = "file")
+fuzz_run :: proc(t: ^testing.T, pace: bool) {
 	w: World
 	testing.expect(t, world_init(t, &w, 31))
+	w.pace = pace
 	defer world_destroy(&w)
 	fz: Client
 	ships := make(#soa[]Test_Ship, SHIPS)
@@ -707,7 +745,7 @@ link_destroy :: proc(l: ^Link) {
 	delete(l.up)
 }
 
-// Ops a packet carries: never field data of an id outside relevant, and D+S or C only for ids
+// Ops a packet carries: never field data of an id outside relevant and not owned, and D+S or C only for ids
 // held at the base (N3).
 @(private = "file")
 fly_check :: proc(t: ^testing.T, s: ^Server, p: ^Peer) -> bool {
@@ -716,7 +754,7 @@ fly_check :: proc(t: ^testing.T, s: ^Server, p: ^Peer) -> bool {
 	for &pk, k in p.kinds {
 		for op in Op {
 			for id in fly_list(p, slot, k, op) {
-				if op != .D && pk.relevant != nil && !rel_has(pk.relevant, id) {
+				if op != .D && pk.relevant != nil && !rel_has(pk.relevant, id) && !slice.contains(pk.owned[:pk.n_owned], id) {
 					testing.expectf(t, false, "tick %d kind %d id %d: %v outside relevant", s.tick, k, id, op)
 					return false
 				}
@@ -814,6 +852,182 @@ snap_loss_reorder :: proc(t: ^testing.T) {
 		testing.expectf(t, lost > 0, "loss %d: %v", loss, w.peer.stats)
 		testing.expect_value(t, w.client.stats.malformed, 0)
 		testing.expect_value(t, errors, 0)
+	}
+}
+
+// Deltas that extrapolate (prev_rows), end to end: entities of a steady pace over a link, with
+// spawns, despawns and reused ids. held_check compares every value the client holds after each
+// ack, so a row extrapolated from other values than the client's shows at once.
+@(private = "file")
+Pace_Case :: struct {
+	name:                string,
+	delay, jitter, loss: u32,
+	budget:              int, // bytes a tick, 0 for none
+	cap:                 int, // kind 0's hold cap, 0 for none
+	rel:                 int, // kind 0's relevant ids at a time, which move on every 24 ticks; 0 for every id
+	owned:               bool,
+}
+
+@(private = "file")
+pace_run :: proc(t: ^testing.T, q: Pace_Case, seed: u64) -> bool {
+	w: World
+	if !testing.expect(t, world_init(t, &w, seed)) { return false }
+	defer world_destroy(&w)
+	w.pace = true
+	for _ in 0 ..< 60 { world_step(&w, true) }
+	peer_destroy(&w.server, &w.peer)
+	held := []int{q.cap, UNITS}
+	if !testing.expect(t, peer_init(&w.server, &w.peer, q.budget * 60, 60, 0, held if q.cap > 0 else nil)) { return false }
+	if q.owned {
+		for id in ([?]u32{1, 2, 7}) { testing.expect(t, peer_own(&w.server, &w.peer, 0, id)) }
+		testing.expect(t, peer_own(&w.server, &w.peer, 1, 3))
+	}
+	all: [SHIPS]u32
+	for &id, i in all { id = u32(i) }
+	l := Link{delay = q.delay, jitter = q.jitter, loss = q.loss}
+	defer link_destroy(&l)
+	for i in 0 ..< 500 {
+		if q.rel > 0 { w.peer.kinds[0].relevant = all[i / 24 * 11 % (SHIPS / 2 - q.rel):][:q.rel] }
+		if !link_tick(t, &w, &l, true, false) { return false }
+	}
+	// Everything relevant and no budget, then a clean link: it converges.
+	w.peer.kinds[0].relevant = nil
+	_, _, ok := set_budget(&w.server, &w.peer, 0, 60, 0)
+	testing.expect(t, ok)
+	for f in l.down { delete(f.pkt) }
+	clear(&l.down)
+	clear(&l.up)
+	for _ in 0 ..< 2 * FLY {
+		if !testing.expect(t, server_capture(&w.server)) { return false }
+		pkt, _ := server_encode(&w.server, &w.peer)
+		if pkt != nil && !world_apply(t, &w, pkt) { return false }
+		if !testing.expect(t, server_ack(&w.server, &w.peer, client_ack(&w.client))) { return false }
+		if !held_check(t, &w) { return false }
+	}
+	testing.expect_value(t, w.client.stats.malformed, 0)
+	testing.expect_value(t, w.peer.stats.owned_late, 0)
+	testing.expect_value(t, errors, 0)
+	return q.cap > 0 || world_check(t, &w)
+}
+
+@(test)
+snap_pace :: proc(t: ^testing.T) {
+	cases := [?]Pace_Case {
+		{name = "clean"},
+		{name = "lag", delay = 3},
+		{name = "loss 5", delay = 2, jitter = 1, loss = 5},
+		{name = "loss 25", delay = 6, jitter = 3, loss = 25},
+		{name = "loss 50", delay = 1, jitter = 4, loss = 50},
+		{name = "slots reused in flight", delay = 13, jitter = 2, loss = 40},
+		{name = "budget", budget = 1500, delay = 2, jitter = 2, loss = 10},
+		{name = "budget, owned", budget = 900, delay = 1, loss = 20, owned = true},
+		{name = "hold cap", cap = 40, delay = 2, jitter = 1, loss = 10},
+		{name = "relevance", rel = 40, delay = 2, jitter = 1, loss = 10},
+		{name = "all of it", budget = 600, cap = 30, rel = 50, delay = 4, jitter = 3, loss = 20, owned = true},
+	}
+	total: [Pred_Form]int
+	masks: [Mask_Form]int
+	for q, i in cases {
+		pred_forms, mask_forms = {}, {}
+		if !testing.expectf(t, pace_run(t, q, 300 + u64(i)), "%s", q.name) { return }
+		testing.expectf(t, pred_forms[.Pred] > 100, "%s: %v", q.name, pred_forms)
+		if q.loss > 0 { testing.expectf(t, pred_forms[.Gap] > 20, "%s: %v", q.name, pred_forms) }
+		log.debugf("%s: %v", q.name, pred_forms)
+		for n, f in pred_forms { total[f] += n }
+		for n, f in mask_forms { masks[f] += n }
+	}
+	for n, f in masks { testing.expectf(t, n > 100, "%v: %d", f, n) }
+	for n, f in total { testing.expectf(t, n > 100, "%v: %d", f, n) }
+}
+
+// The edges of what may extrapolate, by hand: the longest gap, the oldest tick the ring still has, a
+// tick with no changes. And what only a wrong server sends: a gap to a tick that is not the one the
+// client applied before the base, a gap to a tick it does not have, and an extrapolated id that was
+// not there.
+@(test)
+snap_pace_edges :: proc(t: ^testing.T) {
+	Wrong :: enum u8 {
+		None,
+		Late, // the ship of the base tick goes as held at the tick before
+		Late_Some, // the same, and half the others as not held
+		Empty, // the client's record of the base tick holds no rows
+	}
+	Case :: struct {
+		name:   string,
+		base:   u32, // the last tick sent before the delta; one ship spawns in it
+		skip:   [2]u32, // the ticks that never reach the client, first and last; 0 for none
+		ack:    Ack, // what the server is told, zero for the client's own
+		idle:   int, // ticks with no packet between the ack and the delta
+		wrong:  Wrong,
+		want:   Refusal,
+		fault:  Maybe(Fault),
+		pred:   bool, // the delta extrapolates
+	}
+	deliver :: proc(t: ^testing.T, w: ^World, q: Case) -> Refusal {
+		w.pace = true
+		for tick in 1 ..= q.base {
+			if tick == 1 || tick == q.base {
+				for _ in 0 ..< (40 if tick == 1 else 1) {
+					id, ok := server_spawn(&w.server, 0)
+					testing.expect(t, ok)
+					new_ship(w, id)
+				}
+			}
+			world_step(w, false)
+			testing.expect(t, server_capture(&w.server))
+			pkt, _ := server_encode(&w.server, &w.peer)
+			if tick < q.skip[0] || tick > q.skip[1] { testing.expect_value(t, client_apply(&w.client, pkt), Refusal.None) }
+			if tick == 1 { testing.expect(t, server_ack(&w.server, &w.peer, client_ack(&w.client))) }
+		}
+		testing.expect(t, server_ack(&w.server, &w.peer, q.ack if q.ack != {} else client_ack(&w.client)))
+		pk := &w.peer.kinds[0]
+		switch q.wrong {
+		case .None:
+		case .Late, .Late_Some:
+			if pk.dense { pk.e[0] |= pk.h[0] } else { for &f in pk.fl[:pk.n] { if f & FL_H != 0 { f |= FL_E } } }
+			if q.wrong == .Late_Some {
+				if pk.dense { pk.e[0] &~= 1 << 20 - 1 } else { for &f in pk.fl[:20] { f &~= FL_E } }
+			}
+		case .Empty:
+			rec := &w.client.hist[0].rec[q.base % SNAP_RING]
+			testing.expect(t, rec.tick == q.base && rec.m > 0)
+			rec.m = 0
+		}
+		for _ in 0 ..< q.idle {
+			world_step(w, false)
+			testing.expect(t, server_capture(&w.server))
+		}
+		world_step(w, false)
+		for &s in w.ships[40:][:1] { s.pos.x = clamp(s.pos.x + 1, -4096, 4096) } // the base tick's ship
+		testing.expect(t, server_capture(&w.server))
+		pkt, _ := server_encode(&w.server, &w.peer)
+		pred_forms = {}
+		return client_apply(&w.client, pkt)
+	}
+	cases := [?]Case {
+		{name = "next tick", base = 4, pred = true},
+		{name = "tick 3 lost", base = 4, skip = {3, 3}, pred = true},
+		{name = "gap 15", base = 19, skip = {5, 18}, pred = true},
+		{name = "gap 16", base = 19, skip = {4, 18}},
+		{name = "63 ticks back", base = 4, skip = {3, 3}, idle = 60, pred = true},
+		{name = "65 ticks back", base = 4, skip = {3, 3}, idle = 62},
+		{name = "no rows at the base", base = 4, wrong = .Empty, pred = true},
+		{name = "tick 3 applied, not acked", base = 4, ack = {4, 0b110}, want = .Malformed, fault = .Range},
+		{name = "tick 3 acked, not applied", base = 4, skip = {3, 3}, ack = {4, 0b111}, want = .No_Baseline},
+		{name = "an id of the base only", base = 4, wrong = .Late, want = .Malformed, fault = .Id},
+		{name = "an id of the base only, a bit an id", base = 4, wrong = .Late_Some, want = .Malformed, fault = .Id},
+	}
+	for q in cases {
+		w: World
+		testing.expect(t, world_init(t, &w, 97))
+		defer world_destroy(&w)
+		got := deliver(t, &w, q)
+		testing.expectf(t, got == q.want, "%s: %v, want %v (%v)", q.name, got, q.want, w.client.stats)
+		if f, has := q.fault.?; has { testing.expectf(t, w.client.stats.faults[f] == 1, "%s: %v", q.name, w.client.stats) }
+		if q.want != .None { continue }
+		testing.expectf(t, (pred_forms[.Pred] > 0) == q.pred, "%s: %v", q.name, pred_forms)
+		testing.expect(t, server_ack(&w.server, &w.peer, client_ack(&w.client)))
+		if q.wrong == .None { testing.expectf(t, held_check(t, &w), "%s", q.name) }
 	}
 }
 
@@ -1286,7 +1500,7 @@ snap_budget_floor :: proc(t: ^testing.T) {
 		pkt, _ := server_encode(s, &w.peer)
 		if pkt != nil { testing.expect(t, world_apply(t, &w, pkt)) }
 		testing.expect(t, server_ack(s, &w.peer, client_ack(&w.client)))
-		if pkt == nil || len(pkt) <= 6 {
+		if pkt == nil || len(pkt) <= (SNAP_HEADER_BITS + len(s.codec.kinds) + 7) / 8 { // no op
 			settled = true
 			break
 		}
@@ -1297,7 +1511,8 @@ snap_budget_floor :: proc(t: ^testing.T) {
 }
 
 // B1: a backlog of enters at RTT 0, 100 and 250 ms (0, 3 and 7 ticks a way) fills each packet to
-// within 10% of the cap: throughput does not wait on acks.
+// within 10% of the cap: throughput does not wait on acks. Only the first tick after the full may
+// send nothing: the full spent the credit.
 @(test)
 snap_throughput :: proc(t: ^testing.T) {
 	for delay, i in ([3]u32{0, 3, 7}) {
@@ -1315,7 +1530,7 @@ snap_throughput :: proc(t: ^testing.T) {
 		testing.expect(t, ok)
 		l := Link{delay = delay}
 		defer link_destroy(&l)
-		bits_sent, ticks := 0, 0
+		bits_sent, ticks, idle := 0, 0, 0
 		for _ in 0 ..< 400 {
 			before := s.stats.bytes_out
 			backlog := false
@@ -1324,12 +1539,16 @@ snap_throughput :: proc(t: ^testing.T) {
 				for id in 0 ..< u32(s.max_n[k]) { backlog ||= id_has(pres, id) && track_flags(&pk, id) == 0 }
 			}
 			if !link_tick(t, &w, &l, false, false) { return }
-			if backlog && !w.peer.need_full && s.tick > 1 {
-				bits_sent += (s.stats.bytes_out - before) * 8 + 17 * 8
-				ticks += 1
+			if !backlog || w.peer.need_full || s.tick <= 1 { continue }
+			if s.stats.bytes_out == before {
+				idle += 1
+				testing.expectf(t, ticks == 0, "delay %d: nothing sent after %d backlog ticks", delay, ticks)
+				continue
 			}
+			bits_sent += (s.stats.bytes_out - before) * 8 + 17 * 8
+			ticks += 1
 		}
-		testing.expectf(t, ticks > 20, "delay %d: %d backlog ticks", delay, ticks)
+		testing.expectf(t, ticks > 20 && idle <= 1, "delay %d: %d backlog ticks, %d idle", delay, ticks, idle)
 		fill := f64(bits_sent) / f64(ticks * w.peer.cap)
 		testing.expectf(t, fill >= 0.9 && fill <= 1.0, "delay %d: packets %.3f of the cap, %d trims", delay, fill, w.peer.stats.trims)
 		testing.expect_value(t, errors, 0)
@@ -2603,8 +2822,7 @@ snap_owned_unacked :: proc(t: ^testing.T) {
 	for id, i in owned[0] { ships[i] = w.ships[id] }
 	for id, i in owned[1] { units[i] = w.units[id] }
 	ROUND, HELD :: 16, 10
-	EMPTY :: SNAP_HEADER_BITS + 2 // a packet with no op, rounded to 48 bits
-	#assert(EMPTY <= 48)
+	EMPTY :: (SNAP_HEADER_BITS + 2 + 7) / 8 * 8 // a packet with no op, in whole bytes
 	again := 0
 	// The first round takes the full at join and the one that follows a new budget.
 	for tick in 0 ..< 11 * ROUND {
@@ -2629,7 +2847,7 @@ snap_owned_unacked :: proc(t: ^testing.T) {
 		if tick >= ROUND {
 			ob := owned_bits(&w.server, &w.peer)
 			due := at >= 1 && at <= HELD
-			if !testing.expectf(t, (owned_seen_bits > 48) == due && owned_seen_bits <= ob, "tick %d: the owned ops take %d bits, due %v, owned_bits says %d", tick, owned_seen_bits, due, ob) { return }
+			if !testing.expectf(t, (owned_seen_bits > EMPTY) == due && owned_seen_bits <= ob, "tick %d: the owned ops take %d bits, due %v, owned_bits says %d", tick, owned_seen_bits, due, ob) { return }
 			again += int(due && at > 1)
 		}
 		// nil: no owned op due, and no credit.
@@ -2769,6 +2987,140 @@ snap_slack :: proc(t: ^testing.T) {
 		testing.expect_value(t, w.client.slack, s)
 		testing.expect(t, world_check(t, &w))
 		testing.expect(t, server_ack(&w.server, &w.peer, client_ack(&w.client)))
+	}
+}
+
+// The masks field by field: ships of which most change hp, few score and half heat send a flag per
+// id and field, and the client holds what the server does. Every tenth tick all change alike and
+// share one mask, and every tenth from the fifth each half changes its own fields, whose two masks
+// are smaller id by id than as planes. Every prefix of the first packet is refused.
+@(test)
+snap_mask_planes :: proc(t: ^testing.T) {
+	N :: 100
+	w: World
+	testing.expect(t, world_init(t, &w, 33))
+	defer world_destroy(&w)
+	s := &w.server
+	for _ in 0 ..< N {
+		id, ok := server_spawn(s, 0)
+		testing.expect(t, ok)
+		new_ship(&w, id)
+		w.ships[id].hp, w.ships[id].score, w.ships[id].heat = 0, 0, 0
+	}
+	testing.expect(t, server_capture(s))
+	pkt, full := server_encode(s, &w.peer)
+	testing.expect(t, full && pkt != nil)
+	if !world_apply(t, &w, pkt) { return }
+	testing.expect(t, server_ack(s, &w.peer, client_ack(&w.client)))
+	half := u32(1) << s.maps[0].bits / 2 // ids go in mapped order
+	r := u32(1)
+	for step in 0 ..< 40 {
+		for id in 0 ..< N {
+			r = r * 1664525 + 1013904223
+			sh := &w.ships[id]
+			if step % 10 == 4 {
+				if bits.id_map(s.maps[0], u32(id)) < half { sh.hp += 1 } else { sh.score += 1; sh.heat += 1 }
+				continue
+			}
+			if step % 10 == 9 || r >> 24 < 230 { sh.hp += 1 }
+			if step % 10 == 9 || r >> 16 & 255 < 20 { sh.score += 1 }
+			if step % 10 == 9 || r >> 8 & 1 == 0 { sh.heat += 1 }
+		}
+		testing.expect(t, server_capture(s))
+		pkt, full = server_encode(s, &w.peer)
+		if !testing.expect(t, !full && pkt != nil) { return }
+		if step == 0 {
+			for cut in 0 ..< len(pkt) {
+				testing.expectf(t, client_apply(&w.client, pkt[:cut]) != .None, "%d of %d bytes taken", cut, len(pkt))
+			}
+		}
+		mask_forms = {}
+		if !world_apply(t, &w, pkt) { return }
+		want: [Mask_Form]int
+		want[.Shared if step % 10 == 9 else .Each if step % 10 == 4 else .Planes] = 1
+		testing.expect_value(t, mask_forms, want)
+		testing.expect(t, server_ack(s, &w.peer, client_ack(&w.client)))
+		if !world_check(t, &w) { return }
+	}
+}
+
+// planes_put and planes_get by themselves, against the masks: every count around the words' edges,
+// split between S and C, fields past 32 and past 56, and masks that agree on a field or not at
+// all. A C id with no field is refused, an S id with none is not; a cut code is refused, and the
+// scratch is clear after each.
+@(test)
+snap_planes_edges :: proc(t: ^testing.T) {
+	MAX :: 200
+	masks, back: [MAX]u64
+	s_ids, c_ids: [MAX]u32
+	words: [8 * 4]u64
+	flags: [4]u64
+	buf: [MAX * 9 + 64]u8
+	clear :: proc(w: []u64) -> bool {
+		for v in w { if v != 0 { return false } }
+		return true
+	}
+	r := u64(7)
+	for f in ([?]int{1, 3, 8, 9, 31, 33, 57, 64}) {
+		for n in ([?]int{1, 2, 7, 8, 9, 63, 64, 65, 127, 128, 129, MAX}) {
+			for shape in 0 ..< 4 {
+				ns := (n * shape) / 3
+				all := ~u64(0) >> uint(64 - f)
+				for i in 0 ..< n {
+					r = r * 6364136223846793005 + 1442695040888963407
+					a := r >> 7 ~ r >> 31
+					r = r * 6364136223846793005 + 1442695040888963407
+					b := r >> 9 ~ r >> 37
+					switch shape {
+					case 0: masks[i] = a
+					case 1: masks[i] = a & b & (b >> 13)
+					case 2: masks[i] = a | b | (b >> 13)
+					case 3: masks[i] = 0x5555_5555_5555_5555 | (a if i % 40 == 3 else 0)
+					}
+					masks[i] &= all
+					id := u32((i * 77) % n) if n % 7 != 0 && n % 11 != 0 else u32(i)
+					if i < ns { s_ids[i] = id } else { c_ids[i - ns] = id }
+				}
+				for id in c_ids[:n - ns] { if masks[id] == 0 { masks[id] = 1 } }
+				w := bits.writer(buf[:])
+				planes_put(&w, masks[:], s_ids[:ns], c_ids[:n - ns], f, words[:])
+				testing.expect(t, clear(words[:]))
+				total := bits.written(&w)
+				size, ok := bits.finish(&w)
+				testing.expect(t, ok)
+				sc := Kind_Scratch{s = s_ids[:], c = c_ids[:], ns = ns, nc = n - ns, masks = back[:]}
+				back = ~u64(0)
+				rd := bits.reader(buf[:size])
+				testing.expect_value(t, planes_get(&rd, &sc, f, flags[:]), Fault.None)
+				testing.expect_value(t, rd.pos, total)
+				testing.expect(t, clear(flags[:]))
+				testing.expectf(t, mem.compare(mem.slice_to_bytes(back[:n]), mem.slice_to_bytes(masks[:n])) == 0, "%d fields, %d ids, shape %d", f, n, shape)
+				rd = bits.reader(buf[:size])
+				rd.end = total - 1
+				testing.expect_value(t, planes_get(&rd, &sc, f, flags[:]), Fault.Truncated)
+				testing.expect(t, clear(flags[:]))
+				// No field of one id: a C id's is refused, an S id's is not.
+				i := n / 2
+				masks[s_ids[i] if i < ns else c_ids[i - ns]] = 0
+				w = bits.writer(buf[:])
+				planes_put(&w, masks[:], s_ids[:ns], c_ids[:n - ns], f, words[:])
+				size, _ = bits.finish(&w)
+				rd = bits.reader(buf[:size])
+				testing.expect_value(t, planes_get(&rd, &sc, f, flags[:]), Fault.None if i < ns else Fault.Mask)
+				testing.expect(t, clear(flags[:]))
+				// A field whose gaps leave the ids is refused, though every bit was there.
+				w = bits.writer(buf[:])
+				bits.put(&w, 0b110, 3)
+				bits.gamma_put(&w, 1)
+				bits.put(&w, 0, 5)
+				bits.egk_put(&w, u32(n), 0)
+				for _ in 1 ..< f { bits.put(&w, 0b11, 2) }
+				size, _ = bits.finish(&w)
+				rd = bits.reader(buf[:size])
+				testing.expect_value(t, planes_get(&rd, &sc, f, flags[:]), Fault.Mask)
+				testing.expect(t, !rd.bad && clear(flags[:]))
+			}
+		}
 	}
 }
 

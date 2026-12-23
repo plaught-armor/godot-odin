@@ -257,91 +257,95 @@ wide_test_wide_diff :: proc "contextless" (cur, base: []u8, max_n: int, ids: []u
 @(private = "file")
 wide_test_wide_put :: proc "contextless" (w: ^bits.Writer, cur, base: []u8, max_n: int, l: ^Lanes) {
 	base := base if base != nil else cur // c_ids is empty with no base
+	prev, prev_n := l.prev, l.prev_n
+	if l.ratio == 0 { prev, prev_n = cur, max_n }
 	li := lanes_split(l, max_n, 25)
-	lane_put(w, lane_region(u8, cur, 128, 1, max_n)[0 * max_n:][:max_n], lane_region(u8, base, 128, 1, max_n)[0 * max_n:][:max_n], li.s[15], li.c[15], 2, 3, 2, 0x1, .Delta)
-	lane_put(w, lane_region(u16, cur, 120, 4, max_n)[1 * max_n:][:max_n], lane_region(u16, base, 120, 4, max_n)[1 * max_n:][:max_n], li.s[20], li.c[20], 15, 32768, 30447, 0x4757, .Delta)
+	lane_put(w, lane_region(u8, cur, 128, 1, max_n)[0 * max_n:][:max_n], lane_region(u8, base, 128, 1, max_n)[0 * max_n:][:max_n], li.s[15], li.c[15], 2, 3, 2, 0x1, .Delta, lane_region(u8, prev, 128, 1, prev_n)[0 * prev_n:][:prev_n], l.rows, l.ratio)
+	lane_put(w, lane_region(u16, cur, 120, 4, max_n)[1 * max_n:][:max_n], lane_region(u16, base, 120, 4, max_n)[1 * max_n:][:max_n], li.s[20], li.c[20], 15, 32768, 30447, 0x4757, .Delta, lane_region(u16, prev, 120, 4, prev_n)[1 * prev_n:][:prev_n], l.rows, l.ratio)
 	lane_put(w, lane_region(u8, cur, 130, 1, max_n)[0 * max_n:][:max_n], lane_region(u8, base, 130, 1, max_n)[0 * max_n:][:max_n], li.s[8], li.c[8], 1, 2, 1, 0x0, .Raw)
 	lane_put(w, lane_region(u32, cur, 68, 1, max_n)[0 * max_n:][:max_n], lane_region(u32, base, 68, 1, max_n)[0 * max_n:][:max_n], li.s[5], li.c[5], 32, 4294967296, 3658058354, 0x0, .Raw)
-	lane_put(w, lane_region(u32, cur, 36, 3, max_n)[1 * max_n:][:max_n], lane_region(u32, base, 36, 3, max_n)[1 * max_n:][:max_n], li.s[16], li.c[16], 31, 2000000001, 515270303, 0x4246b2d5, .Delta)
-	lane_put(w, lane_region(u32, cur, 24, 3, max_n)[1 * max_n:][:max_n], lane_region(u32, base, 24, 3, max_n)[1 * max_n:][:max_n], li.s[10], li.c[10], 31, 2000000001, 624366736, 0x121ea1ac, .Delta)
-	lane_put(w, lane_region(u16, cur, 120, 4, max_n)[2 * max_n:][:max_n], lane_region(u16, base, 120, 4, max_n)[2 * max_n:][:max_n], li.s[20], li.c[20], 15, 32768, 27875, 0x62c3, .Delta)
-	lane_put(w, lane_region(u32, cur, 12, 3, max_n)[2 * max_n:][:max_n], lane_region(u32, base, 12, 3, max_n)[2 * max_n:][:max_n], li.s[7], li.c[7], 31, 2000000001, 1260704187, 0x11f73c40, .Delta)
-	lane_put(w, lane_region(u32, cur, 0, 3, max_n)[0 * max_n:][:max_n], lane_region(u32, base, 0, 3, max_n)[0 * max_n:][:max_n], li.s[19], li.c[19], 31, 2000000001, 410747670, 0x2862420c, .Delta)
+	lane_put(w, lane_region(u32, cur, 36, 3, max_n)[1 * max_n:][:max_n], lane_region(u32, base, 36, 3, max_n)[1 * max_n:][:max_n], li.s[16], li.c[16], 31, 2000000001, 515270303, 0x4246b2d5, .Delta, lane_region(u32, prev, 36, 3, prev_n)[1 * prev_n:][:prev_n], l.rows, l.ratio)
+	lane_put(w, lane_region(u32, cur, 24, 3, max_n)[1 * max_n:][:max_n], lane_region(u32, base, 24, 3, max_n)[1 * max_n:][:max_n], li.s[10], li.c[10], 31, 2000000001, 624366736, 0x121ea1ac, .Delta, lane_region(u32, prev, 24, 3, prev_n)[1 * prev_n:][:prev_n], l.rows, l.ratio)
+	lane_put(w, lane_region(u16, cur, 120, 4, max_n)[2 * max_n:][:max_n], lane_region(u16, base, 120, 4, max_n)[2 * max_n:][:max_n], li.s[20], li.c[20], 15, 32768, 27875, 0x62c3, .Delta, lane_region(u16, prev, 120, 4, prev_n)[2 * prev_n:][:prev_n], l.rows, l.ratio)
+	lane_put(w, lane_region(u32, cur, 12, 3, max_n)[2 * max_n:][:max_n], lane_region(u32, base, 12, 3, max_n)[2 * max_n:][:max_n], li.s[7], li.c[7], 31, 2000000001, 1260704187, 0x11f73c40, .Delta, lane_region(u32, prev, 12, 3, prev_n)[2 * prev_n:][:prev_n], l.rows, l.ratio)
+	lane_put(w, lane_region(u32, cur, 0, 3, max_n)[0 * max_n:][:max_n], lane_region(u32, base, 0, 3, max_n)[0 * max_n:][:max_n], li.s[19], li.c[19], 31, 2000000001, 410747670, 0x2862420c, .Delta, lane_region(u32, prev, 0, 3, prev_n)[0 * prev_n:][:prev_n], l.rows, l.ratio)
 	lane_put(w, lane_region(u32, cur, 108, 1, max_n)[0 * max_n:][:max_n], lane_region(u32, base, 108, 1, max_n)[0 * max_n:][:max_n], li.s[23], li.c[23], 32, 4294967296, 2390386151, 0x0, .Raw)
-	lane_put(w, lane_region(u32, cur, 36, 3, max_n)[2 * max_n:][:max_n], lane_region(u32, base, 36, 3, max_n)[2 * max_n:][:max_n], li.s[16], li.c[16], 31, 2000000001, 796890850, 0x1f0fcf0f, .Delta)
-	lane_put(w, lane_region(u16, cur, 112, 4, max_n)[2 * max_n:][:max_n], lane_region(u16, base, 112, 4, max_n)[2 * max_n:][:max_n], li.s[14], li.c[14], 15, 32768, 3665, 0x5a8e, .Delta)
+	lane_put(w, lane_region(u32, cur, 36, 3, max_n)[2 * max_n:][:max_n], lane_region(u32, base, 36, 3, max_n)[2 * max_n:][:max_n], li.s[16], li.c[16], 31, 2000000001, 796890850, 0x1f0fcf0f, .Delta, lane_region(u32, prev, 36, 3, prev_n)[2 * prev_n:][:prev_n], l.rows, l.ratio)
+	lane_put(w, lane_region(u16, cur, 112, 4, max_n)[2 * max_n:][:max_n], lane_region(u16, base, 112, 4, max_n)[2 * max_n:][:max_n], li.s[14], li.c[14], 15, 32768, 3665, 0x5a8e, .Delta, lane_region(u16, prev, 112, 4, prev_n)[2 * prev_n:][:prev_n], l.rows, l.ratio)
 	lane_put(w, lane_region(u32, cur, 96, 1, max_n)[0 * max_n:][:max_n], lane_region(u32, base, 96, 1, max_n)[0 * max_n:][:max_n], li.s[2], li.c[2], 32, 4294967296, 4030126092, 0x0, .Raw)
 	lane_put(w, lane_region(u32, cur, 76, 1, max_n)[0 * max_n:][:max_n], lane_region(u32, base, 76, 1, max_n)[0 * max_n:][:max_n], li.s[13], li.c[13], 32, 4294967296, 3776166715, 0x0, .Raw)
 	lane_put(w, lane_region(u32, cur, 100, 1, max_n)[0 * max_n:][:max_n], lane_region(u32, base, 100, 1, max_n)[0 * max_n:][:max_n], li.s[22], li.c[22], 32, 4294967296, 2580763401, 0x0, .Raw)
-	lane_put(w, lane_region(u32, cur, 0, 3, max_n)[2 * max_n:][:max_n], lane_region(u32, base, 0, 3, max_n)[2 * max_n:][:max_n], li.s[19], li.c[19], 31, 2000000001, 1365856931, 0x76f10c65, .Delta)
+	lane_put(w, lane_region(u32, cur, 0, 3, max_n)[2 * max_n:][:max_n], lane_region(u32, base, 0, 3, max_n)[2 * max_n:][:max_n], li.s[19], li.c[19], 31, 2000000001, 1365856931, 0x76f10c65, .Delta, lane_region(u32, prev, 0, 3, prev_n)[2 * prev_n:][:prev_n], l.rows, l.ratio)
 	lane_put(w, lane_region(u32, cur, 64, 1, max_n)[0 * max_n:][:max_n], lane_region(u32, base, 64, 1, max_n)[0 * max_n:][:max_n], li.s[3], li.c[3], 32, 4294967296, 442785136, 0x0, .Raw)
 	lane_put(w, lane_region(u32, cur, 72, 1, max_n)[0 * max_n:][:max_n], lane_region(u32, base, 72, 1, max_n)[0 * max_n:][:max_n], li.s[0], li.c[0], 32, 4294967296, 3678013605, 0x0, .Raw)
-	lane_put(w, lane_region(u32, cur, 36, 3, max_n)[0 * max_n:][:max_n], lane_region(u32, base, 36, 3, max_n)[0 * max_n:][:max_n], li.s[16], li.c[16], 31, 2000000001, 903711954, 0x38c96a60, .Delta)
+	lane_put(w, lane_region(u32, cur, 36, 3, max_n)[0 * max_n:][:max_n], lane_region(u32, base, 36, 3, max_n)[0 * max_n:][:max_n], li.s[16], li.c[16], 31, 2000000001, 903711954, 0x38c96a60, .Delta, lane_region(u32, prev, 36, 3, prev_n)[0 * prev_n:][:prev_n], l.rows, l.ratio)
 	lane_put(w, lane_region(u32, cur, 60, 1, max_n)[0 * max_n:][:max_n], lane_region(u32, base, 60, 1, max_n)[0 * max_n:][:max_n], li.s[9], li.c[9], 32, 4294967296, 2808390322, 0x0, .Raw)
-	lane_put(w, lane_region(u16, cur, 112, 4, max_n)[3 * max_n:][:max_n], lane_region(u16, base, 112, 4, max_n)[3 * max_n:][:max_n], li.s[14], li.c[14], 15, 32768, 18383, 0x504e, .Delta)
+	lane_put(w, lane_region(u16, cur, 112, 4, max_n)[3 * max_n:][:max_n], lane_region(u16, base, 112, 4, max_n)[3 * max_n:][:max_n], li.s[14], li.c[14], 15, 32768, 18383, 0x504e, .Delta, lane_region(u16, prev, 112, 4, prev_n)[3 * prev_n:][:prev_n], l.rows, l.ratio)
 	lane_put(w, lane_region(u16, cur, 120, 4, max_n)[0 * max_n:][:max_n], lane_region(u16, base, 120, 4, max_n)[0 * max_n:][:max_n], li.s[20], li.c[20], 2, 4, 0, 0x0, .Raw)
 	lane_put(w, lane_region(u32, cur, 92, 1, max_n)[0 * max_n:][:max_n], lane_region(u32, base, 92, 1, max_n)[0 * max_n:][:max_n], li.s[21], li.c[21], 32, 4294967296, 119152666, 0x0, .Raw)
-	lane_put(w, lane_region(u16, cur, 112, 4, max_n)[1 * max_n:][:max_n], lane_region(u16, base, 112, 4, max_n)[1 * max_n:][:max_n], li.s[14], li.c[14], 15, 32768, 6371, 0x208d, .Delta)
-	lane_put(w, lane_region(u32, cur, 0, 3, max_n)[1 * max_n:][:max_n], lane_region(u32, base, 0, 3, max_n)[1 * max_n:][:max_n], li.s[19], li.c[19], 31, 2000000001, 861500628, 0x13118482, .Delta)
+	lane_put(w, lane_region(u16, cur, 112, 4, max_n)[1 * max_n:][:max_n], lane_region(u16, base, 112, 4, max_n)[1 * max_n:][:max_n], li.s[14], li.c[14], 15, 32768, 6371, 0x208d, .Delta, lane_region(u16, prev, 112, 4, prev_n)[1 * prev_n:][:prev_n], l.rows, l.ratio)
+	lane_put(w, lane_region(u32, cur, 0, 3, max_n)[1 * max_n:][:max_n], lane_region(u32, base, 0, 3, max_n)[1 * max_n:][:max_n], li.s[19], li.c[19], 31, 2000000001, 861500628, 0x13118482, .Delta, lane_region(u32, prev, 0, 3, prev_n)[1 * prev_n:][:prev_n], l.rows, l.ratio)
 	lane_put(w, lane_region(u32, cur, 52, 1, max_n)[0 * max_n:][:max_n], lane_region(u32, base, 52, 1, max_n)[0 * max_n:][:max_n], li.s[17], li.c[17], 32, 4294967296, 2075634432, 0x0, .Raw)
 	lane_put(w, lane_region(u32, cur, 104, 1, max_n)[0 * max_n:][:max_n], lane_region(u32, base, 104, 1, max_n)[0 * max_n:][:max_n], li.s[4], li.c[4], 32, 4294967296, 3759201642, 0x0, .Raw)
-	lane_put(w, lane_region(u16, cur, 120, 4, max_n)[3 * max_n:][:max_n], lane_region(u16, base, 120, 4, max_n)[3 * max_n:][:max_n], li.s[20], li.c[20], 15, 32768, 22165, 0x4226, .Delta)
+	lane_put(w, lane_region(u16, cur, 120, 4, max_n)[3 * max_n:][:max_n], lane_region(u16, base, 120, 4, max_n)[3 * max_n:][:max_n], li.s[20], li.c[20], 15, 32768, 22165, 0x4226, .Delta, lane_region(u16, prev, 120, 4, prev_n)[3 * prev_n:][:prev_n], l.rows, l.ratio)
 	lane_put(w, lane_region(u32, cur, 80, 1, max_n)[0 * max_n:][:max_n], lane_region(u32, base, 80, 1, max_n)[0 * max_n:][:max_n], li.s[6], li.c[6], 32, 4294967296, 1120970274, 0x0, .Raw)
 	lane_put(w, lane_region(u32, cur, 56, 1, max_n)[0 * max_n:][:max_n], lane_region(u32, base, 56, 1, max_n)[0 * max_n:][:max_n], li.s[24], li.c[24], 32, 4294967296, 1569376565, 0x0, .Raw)
 	lane_put(w, lane_region(u8, cur, 129, 1, max_n)[0 * max_n:][:max_n], lane_region(u8, base, 129, 1, max_n)[0 * max_n:][:max_n], li.s[12], li.c[12], 5, 32, 6, 0x0, .Raw)
-	lane_put(w, lane_region(u32, cur, 24, 3, max_n)[2 * max_n:][:max_n], lane_region(u32, base, 24, 3, max_n)[2 * max_n:][:max_n], li.s[10], li.c[10], 31, 2000000001, 771072596, 0x71284a0d, .Delta)
+	lane_put(w, lane_region(u32, cur, 24, 3, max_n)[2 * max_n:][:max_n], lane_region(u32, base, 24, 3, max_n)[2 * max_n:][:max_n], li.s[10], li.c[10], 31, 2000000001, 771072596, 0x71284a0d, .Delta, lane_region(u32, prev, 24, 3, prev_n)[2 * prev_n:][:prev_n], l.rows, l.ratio)
 	lane_put(w, lane_region(u32, cur, 88, 1, max_n)[0 * max_n:][:max_n], lane_region(u32, base, 88, 1, max_n)[0 * max_n:][:max_n], li.s[11], li.c[11], 32, 4294967296, 3929182514, 0x0, .Raw)
 	lane_put(w, lane_region(u32, cur, 84, 1, max_n)[0 * max_n:][:max_n], lane_region(u32, base, 84, 1, max_n)[0 * max_n:][:max_n], li.s[1], li.c[1], 32, 4294967296, 1386077691, 0x0, .Raw)
-	lane_put(w, lane_region(u32, cur, 12, 3, max_n)[1 * max_n:][:max_n], lane_region(u32, base, 12, 3, max_n)[1 * max_n:][:max_n], li.s[7], li.c[7], 31, 2000000001, 215240900, 0x5fd23600, .Delta)
+	lane_put(w, lane_region(u32, cur, 12, 3, max_n)[1 * max_n:][:max_n], lane_region(u32, base, 12, 3, max_n)[1 * max_n:][:max_n], li.s[7], li.c[7], 31, 2000000001, 215240900, 0x5fd23600, .Delta, lane_region(u32, prev, 12, 3, prev_n)[1 * prev_n:][:prev_n], l.rows, l.ratio)
 	lane_put(w, lane_region(u16, cur, 112, 4, max_n)[0 * max_n:][:max_n], lane_region(u16, base, 112, 4, max_n)[0 * max_n:][:max_n], li.s[14], li.c[14], 2, 4, 2, 0x0, .Raw)
-	lane_put(w, lane_region(u32, cur, 24, 3, max_n)[0 * max_n:][:max_n], lane_region(u32, base, 24, 3, max_n)[0 * max_n:][:max_n], li.s[10], li.c[10], 31, 2000000001, 1918639424, 0x72d9167f, .Delta)
+	lane_put(w, lane_region(u32, cur, 24, 3, max_n)[0 * max_n:][:max_n], lane_region(u32, base, 24, 3, max_n)[0 * max_n:][:max_n], li.s[10], li.c[10], 31, 2000000001, 1918639424, 0x72d9167f, .Delta, lane_region(u32, prev, 24, 3, prev_n)[0 * prev_n:][:prev_n], l.rows, l.ratio)
 	lane_put(w, lane_region(u32, cur, 48, 1, max_n)[0 * max_n:][:max_n], lane_region(u32, base, 48, 1, max_n)[0 * max_n:][:max_n], li.s[18], li.c[18], 32, 4294967296, 3230394455, 0x0, .Raw)
-	lane_put(w, lane_region(u32, cur, 12, 3, max_n)[0 * max_n:][:max_n], lane_region(u32, base, 12, 3, max_n)[0 * max_n:][:max_n], li.s[7], li.c[7], 31, 2000000001, 1764620377, 0x3e5ac2db, .Delta)
+	lane_put(w, lane_region(u32, cur, 12, 3, max_n)[0 * max_n:][:max_n], lane_region(u32, base, 12, 3, max_n)[0 * max_n:][:max_n], li.s[7], li.c[7], 31, 2000000001, 1764620377, 0x3e5ac2db, .Delta, lane_region(u32, prev, 12, 3, prev_n)[0 * prev_n:][:prev_n], l.rows, l.ratio)
 }
 
 @(private = "file")
 wide_test_wide_get :: proc "contextless" (r: ^bits.Reader, blk: []u8, max_n: int, l: ^Lanes) -> Fault {
+	prev, prev_n := l.prev, l.prev_n
+	if l.ratio == 0 { prev, prev_n = blk, max_n }
 	li := lanes_split(l, max_n, 25)
 	ok := true
-	ok &= lane_get(r, lane_region(u8, blk, 128, 1, max_n)[0 * max_n:][:max_n], li.s[15], li.c[15], 2, 3, 2, 0x1, .Delta)
-	ok &= lane_get(r, lane_region(u16, blk, 120, 4, max_n)[1 * max_n:][:max_n], li.s[20], li.c[20], 15, 32768, 30447, 0x4757, .Delta)
+	ok &= lane_get(r, lane_region(u8, blk, 128, 1, max_n)[0 * max_n:][:max_n], li.s[15], li.c[15], 2, 3, 2, 0x1, .Delta, lane_region(u8, prev, 128, 1, prev_n)[0 * prev_n:][:prev_n], l.rows, l.ratio)
+	ok &= lane_get(r, lane_region(u16, blk, 120, 4, max_n)[1 * max_n:][:max_n], li.s[20], li.c[20], 15, 32768, 30447, 0x4757, .Delta, lane_region(u16, prev, 120, 4, prev_n)[1 * prev_n:][:prev_n], l.rows, l.ratio)
 	ok &= lane_get(r, lane_region(u8, blk, 130, 1, max_n)[0 * max_n:][:max_n], li.s[8], li.c[8], 1, 2, 1, 0x0, .Raw)
 	ok &= lane_get(r, lane_region(u32, blk, 68, 1, max_n)[0 * max_n:][:max_n], li.s[5], li.c[5], 32, 4294967296, 3658058354, 0x0, .Raw)
-	ok &= lane_get(r, lane_region(u32, blk, 36, 3, max_n)[1 * max_n:][:max_n], li.s[16], li.c[16], 31, 2000000001, 515270303, 0x4246b2d5, .Delta)
-	ok &= lane_get(r, lane_region(u32, blk, 24, 3, max_n)[1 * max_n:][:max_n], li.s[10], li.c[10], 31, 2000000001, 624366736, 0x121ea1ac, .Delta)
-	ok &= lane_get(r, lane_region(u16, blk, 120, 4, max_n)[2 * max_n:][:max_n], li.s[20], li.c[20], 15, 32768, 27875, 0x62c3, .Delta)
-	ok &= lane_get(r, lane_region(u32, blk, 12, 3, max_n)[2 * max_n:][:max_n], li.s[7], li.c[7], 31, 2000000001, 1260704187, 0x11f73c40, .Delta)
-	ok &= lane_get(r, lane_region(u32, blk, 0, 3, max_n)[0 * max_n:][:max_n], li.s[19], li.c[19], 31, 2000000001, 410747670, 0x2862420c, .Delta)
+	ok &= lane_get(r, lane_region(u32, blk, 36, 3, max_n)[1 * max_n:][:max_n], li.s[16], li.c[16], 31, 2000000001, 515270303, 0x4246b2d5, .Delta, lane_region(u32, prev, 36, 3, prev_n)[1 * prev_n:][:prev_n], l.rows, l.ratio)
+	ok &= lane_get(r, lane_region(u32, blk, 24, 3, max_n)[1 * max_n:][:max_n], li.s[10], li.c[10], 31, 2000000001, 624366736, 0x121ea1ac, .Delta, lane_region(u32, prev, 24, 3, prev_n)[1 * prev_n:][:prev_n], l.rows, l.ratio)
+	ok &= lane_get(r, lane_region(u16, blk, 120, 4, max_n)[2 * max_n:][:max_n], li.s[20], li.c[20], 15, 32768, 27875, 0x62c3, .Delta, lane_region(u16, prev, 120, 4, prev_n)[2 * prev_n:][:prev_n], l.rows, l.ratio)
+	ok &= lane_get(r, lane_region(u32, blk, 12, 3, max_n)[2 * max_n:][:max_n], li.s[7], li.c[7], 31, 2000000001, 1260704187, 0x11f73c40, .Delta, lane_region(u32, prev, 12, 3, prev_n)[2 * prev_n:][:prev_n], l.rows, l.ratio)
+	ok &= lane_get(r, lane_region(u32, blk, 0, 3, max_n)[0 * max_n:][:max_n], li.s[19], li.c[19], 31, 2000000001, 410747670, 0x2862420c, .Delta, lane_region(u32, prev, 0, 3, prev_n)[0 * prev_n:][:prev_n], l.rows, l.ratio)
 	ok &= lane_get(r, lane_region(u32, blk, 108, 1, max_n)[0 * max_n:][:max_n], li.s[23], li.c[23], 32, 4294967296, 2390386151, 0x0, .Raw)
-	ok &= lane_get(r, lane_region(u32, blk, 36, 3, max_n)[2 * max_n:][:max_n], li.s[16], li.c[16], 31, 2000000001, 796890850, 0x1f0fcf0f, .Delta)
-	ok &= lane_get(r, lane_region(u16, blk, 112, 4, max_n)[2 * max_n:][:max_n], li.s[14], li.c[14], 15, 32768, 3665, 0x5a8e, .Delta)
+	ok &= lane_get(r, lane_region(u32, blk, 36, 3, max_n)[2 * max_n:][:max_n], li.s[16], li.c[16], 31, 2000000001, 796890850, 0x1f0fcf0f, .Delta, lane_region(u32, prev, 36, 3, prev_n)[2 * prev_n:][:prev_n], l.rows, l.ratio)
+	ok &= lane_get(r, lane_region(u16, blk, 112, 4, max_n)[2 * max_n:][:max_n], li.s[14], li.c[14], 15, 32768, 3665, 0x5a8e, .Delta, lane_region(u16, prev, 112, 4, prev_n)[2 * prev_n:][:prev_n], l.rows, l.ratio)
 	ok &= lane_get(r, lane_region(u32, blk, 96, 1, max_n)[0 * max_n:][:max_n], li.s[2], li.c[2], 32, 4294967296, 4030126092, 0x0, .Raw)
 	ok &= lane_get(r, lane_region(u32, blk, 76, 1, max_n)[0 * max_n:][:max_n], li.s[13], li.c[13], 32, 4294967296, 3776166715, 0x0, .Raw)
 	ok &= lane_get(r, lane_region(u32, blk, 100, 1, max_n)[0 * max_n:][:max_n], li.s[22], li.c[22], 32, 4294967296, 2580763401, 0x0, .Raw)
-	ok &= lane_get(r, lane_region(u32, blk, 0, 3, max_n)[2 * max_n:][:max_n], li.s[19], li.c[19], 31, 2000000001, 1365856931, 0x76f10c65, .Delta)
+	ok &= lane_get(r, lane_region(u32, blk, 0, 3, max_n)[2 * max_n:][:max_n], li.s[19], li.c[19], 31, 2000000001, 1365856931, 0x76f10c65, .Delta, lane_region(u32, prev, 0, 3, prev_n)[2 * prev_n:][:prev_n], l.rows, l.ratio)
 	ok &= lane_get(r, lane_region(u32, blk, 64, 1, max_n)[0 * max_n:][:max_n], li.s[3], li.c[3], 32, 4294967296, 442785136, 0x0, .Raw)
 	ok &= lane_get(r, lane_region(u32, blk, 72, 1, max_n)[0 * max_n:][:max_n], li.s[0], li.c[0], 32, 4294967296, 3678013605, 0x0, .Raw)
-	ok &= lane_get(r, lane_region(u32, blk, 36, 3, max_n)[0 * max_n:][:max_n], li.s[16], li.c[16], 31, 2000000001, 903711954, 0x38c96a60, .Delta)
+	ok &= lane_get(r, lane_region(u32, blk, 36, 3, max_n)[0 * max_n:][:max_n], li.s[16], li.c[16], 31, 2000000001, 903711954, 0x38c96a60, .Delta, lane_region(u32, prev, 36, 3, prev_n)[0 * prev_n:][:prev_n], l.rows, l.ratio)
 	ok &= lane_get(r, lane_region(u32, blk, 60, 1, max_n)[0 * max_n:][:max_n], li.s[9], li.c[9], 32, 4294967296, 2808390322, 0x0, .Raw)
-	ok &= lane_get(r, lane_region(u16, blk, 112, 4, max_n)[3 * max_n:][:max_n], li.s[14], li.c[14], 15, 32768, 18383, 0x504e, .Delta)
+	ok &= lane_get(r, lane_region(u16, blk, 112, 4, max_n)[3 * max_n:][:max_n], li.s[14], li.c[14], 15, 32768, 18383, 0x504e, .Delta, lane_region(u16, prev, 112, 4, prev_n)[3 * prev_n:][:prev_n], l.rows, l.ratio)
 	ok &= lane_get(r, lane_region(u16, blk, 120, 4, max_n)[0 * max_n:][:max_n], li.s[20], li.c[20], 2, 4, 0, 0x0, .Raw)
 	ok &= lane_get(r, lane_region(u32, blk, 92, 1, max_n)[0 * max_n:][:max_n], li.s[21], li.c[21], 32, 4294967296, 119152666, 0x0, .Raw)
-	ok &= lane_get(r, lane_region(u16, blk, 112, 4, max_n)[1 * max_n:][:max_n], li.s[14], li.c[14], 15, 32768, 6371, 0x208d, .Delta)
-	ok &= lane_get(r, lane_region(u32, blk, 0, 3, max_n)[1 * max_n:][:max_n], li.s[19], li.c[19], 31, 2000000001, 861500628, 0x13118482, .Delta)
+	ok &= lane_get(r, lane_region(u16, blk, 112, 4, max_n)[1 * max_n:][:max_n], li.s[14], li.c[14], 15, 32768, 6371, 0x208d, .Delta, lane_region(u16, prev, 112, 4, prev_n)[1 * prev_n:][:prev_n], l.rows, l.ratio)
+	ok &= lane_get(r, lane_region(u32, blk, 0, 3, max_n)[1 * max_n:][:max_n], li.s[19], li.c[19], 31, 2000000001, 861500628, 0x13118482, .Delta, lane_region(u32, prev, 0, 3, prev_n)[1 * prev_n:][:prev_n], l.rows, l.ratio)
 	ok &= lane_get(r, lane_region(u32, blk, 52, 1, max_n)[0 * max_n:][:max_n], li.s[17], li.c[17], 32, 4294967296, 2075634432, 0x0, .Raw)
 	ok &= lane_get(r, lane_region(u32, blk, 104, 1, max_n)[0 * max_n:][:max_n], li.s[4], li.c[4], 32, 4294967296, 3759201642, 0x0, .Raw)
-	ok &= lane_get(r, lane_region(u16, blk, 120, 4, max_n)[3 * max_n:][:max_n], li.s[20], li.c[20], 15, 32768, 22165, 0x4226, .Delta)
+	ok &= lane_get(r, lane_region(u16, blk, 120, 4, max_n)[3 * max_n:][:max_n], li.s[20], li.c[20], 15, 32768, 22165, 0x4226, .Delta, lane_region(u16, prev, 120, 4, prev_n)[3 * prev_n:][:prev_n], l.rows, l.ratio)
 	ok &= lane_get(r, lane_region(u32, blk, 80, 1, max_n)[0 * max_n:][:max_n], li.s[6], li.c[6], 32, 4294967296, 1120970274, 0x0, .Raw)
 	ok &= lane_get(r, lane_region(u32, blk, 56, 1, max_n)[0 * max_n:][:max_n], li.s[24], li.c[24], 32, 4294967296, 1569376565, 0x0, .Raw)
 	ok &= lane_get(r, lane_region(u8, blk, 129, 1, max_n)[0 * max_n:][:max_n], li.s[12], li.c[12], 5, 32, 6, 0x0, .Raw)
-	ok &= lane_get(r, lane_region(u32, blk, 24, 3, max_n)[2 * max_n:][:max_n], li.s[10], li.c[10], 31, 2000000001, 771072596, 0x71284a0d, .Delta)
+	ok &= lane_get(r, lane_region(u32, blk, 24, 3, max_n)[2 * max_n:][:max_n], li.s[10], li.c[10], 31, 2000000001, 771072596, 0x71284a0d, .Delta, lane_region(u32, prev, 24, 3, prev_n)[2 * prev_n:][:prev_n], l.rows, l.ratio)
 	ok &= lane_get(r, lane_region(u32, blk, 88, 1, max_n)[0 * max_n:][:max_n], li.s[11], li.c[11], 32, 4294967296, 3929182514, 0x0, .Raw)
 	ok &= lane_get(r, lane_region(u32, blk, 84, 1, max_n)[0 * max_n:][:max_n], li.s[1], li.c[1], 32, 4294967296, 1386077691, 0x0, .Raw)
-	ok &= lane_get(r, lane_region(u32, blk, 12, 3, max_n)[1 * max_n:][:max_n], li.s[7], li.c[7], 31, 2000000001, 215240900, 0x5fd23600, .Delta)
+	ok &= lane_get(r, lane_region(u32, blk, 12, 3, max_n)[1 * max_n:][:max_n], li.s[7], li.c[7], 31, 2000000001, 215240900, 0x5fd23600, .Delta, lane_region(u32, prev, 12, 3, prev_n)[1 * prev_n:][:prev_n], l.rows, l.ratio)
 	ok &= lane_get(r, lane_region(u16, blk, 112, 4, max_n)[0 * max_n:][:max_n], li.s[14], li.c[14], 2, 4, 2, 0x0, .Raw)
-	ok &= lane_get(r, lane_region(u32, blk, 24, 3, max_n)[0 * max_n:][:max_n], li.s[10], li.c[10], 31, 2000000001, 1918639424, 0x72d9167f, .Delta)
+	ok &= lane_get(r, lane_region(u32, blk, 24, 3, max_n)[0 * max_n:][:max_n], li.s[10], li.c[10], 31, 2000000001, 1918639424, 0x72d9167f, .Delta, lane_region(u32, prev, 24, 3, prev_n)[0 * prev_n:][:prev_n], l.rows, l.ratio)
 	ok &= lane_get(r, lane_region(u32, blk, 48, 1, max_n)[0 * max_n:][:max_n], li.s[18], li.c[18], 32, 4294967296, 3230394455, 0x0, .Raw)
-	ok &= lane_get(r, lane_region(u32, blk, 12, 3, max_n)[0 * max_n:][:max_n], li.s[7], li.c[7], 31, 2000000001, 1764620377, 0x3e5ac2db, .Delta)
+	ok &= lane_get(r, lane_region(u32, blk, 12, 3, max_n)[0 * max_n:][:max_n], li.s[7], li.c[7], 31, 2000000001, 1764620377, 0x3e5ac2db, .Delta, lane_region(u32, prev, 12, 3, prev_n)[0 * prev_n:][:prev_n], l.rows, l.ratio)
 	if r.bad { return .Truncated }
 	if !ok { return .Range }
 	if !check_quat(lane_region(u16, blk, 112, 4, max_n), li.s[14], li.c[14], max_n, 15) { return .Quat }
@@ -555,25 +559,29 @@ wide_test_unit_diff :: proc "contextless" (cur, base: []u8, max_n: int, ids: []u
 @(private = "file")
 wide_test_unit_put :: proc "contextless" (w: ^bits.Writer, cur, base: []u8, max_n: int, l: ^Lanes) {
 	base := base if base != nil else cur // c_ids is empty with no base
+	prev, prev_n := l.prev, l.prev_n
+	if l.ratio == 0 { prev, prev_n = cur, max_n }
 	li := lanes_split(l, max_n, 4)
-	lane_put(w, lane_region(u32, cur, 0, 3, max_n)[0 * max_n:][:max_n], lane_region(u32, base, 0, 3, max_n)[0 * max_n:][:max_n], li.s[0], li.c[0], 20, 819201, 124865, 0xbf34d, .Delta)
+	lane_put(w, lane_region(u32, cur, 0, 3, max_n)[0 * max_n:][:max_n], lane_region(u32, base, 0, 3, max_n)[0 * max_n:][:max_n], li.s[0], li.c[0], 20, 819201, 124865, 0xbf34d, .Delta, lane_region(u32, prev, 0, 3, prev_n)[0 * prev_n:][:prev_n], l.rows, l.ratio)
 	lane_put(w, lane_region(u8, cur, 14, 1, max_n)[0 * max_n:][:max_n], lane_region(u8, base, 14, 1, max_n)[0 * max_n:][:max_n], li.s[1], li.c[1], 8, 256, 77, 0x0, .Raw)
-	lane_put(w, lane_region(u32, cur, 0, 3, max_n)[2 * max_n:][:max_n], lane_region(u32, base, 0, 3, max_n)[2 * max_n:][:max_n], li.s[0], li.c[0], 20, 819201, 237886, 0xbf5cc, .Delta)
+	lane_put(w, lane_region(u32, cur, 0, 3, max_n)[2 * max_n:][:max_n], lane_region(u32, base, 0, 3, max_n)[2 * max_n:][:max_n], li.s[0], li.c[0], 20, 819201, 237886, 0xbf5cc, .Delta, lane_region(u32, prev, 0, 3, prev_n)[2 * prev_n:][:prev_n], l.rows, l.ratio)
 	lane_put(w, lane_region(u8, cur, 15, 1, max_n)[0 * max_n:][:max_n], lane_region(u8, base, 15, 1, max_n)[0 * max_n:][:max_n], li.s[3], li.c[3], 1, 2, 0, 0x0, .Raw)
-	lane_put(w, lane_region(u16, cur, 12, 1, max_n)[0 * max_n:][:max_n], lane_region(u16, base, 12, 1, max_n)[0 * max_n:][:max_n], li.s[2], li.c[2], 14, 10001, 1808, 0x3a8a, .Delta)
-	lane_put(w, lane_region(u32, cur, 0, 3, max_n)[1 * max_n:][:max_n], lane_region(u32, base, 0, 3, max_n)[1 * max_n:][:max_n], li.s[0], li.c[0], 20, 819201, 105580, 0x1ba21, .Delta)
+	lane_put(w, lane_region(u16, cur, 12, 1, max_n)[0 * max_n:][:max_n], lane_region(u16, base, 12, 1, max_n)[0 * max_n:][:max_n], li.s[2], li.c[2], 14, 10001, 1808, 0x3a8a, .Delta, lane_region(u16, prev, 12, 1, prev_n)[0 * prev_n:][:prev_n], l.rows, l.ratio)
+	lane_put(w, lane_region(u32, cur, 0, 3, max_n)[1 * max_n:][:max_n], lane_region(u32, base, 0, 3, max_n)[1 * max_n:][:max_n], li.s[0], li.c[0], 20, 819201, 105580, 0x1ba21, .Delta, lane_region(u32, prev, 0, 3, prev_n)[1 * prev_n:][:prev_n], l.rows, l.ratio)
 }
 
 @(private = "file")
 wide_test_unit_get :: proc "contextless" (r: ^bits.Reader, blk: []u8, max_n: int, l: ^Lanes) -> Fault {
+	prev, prev_n := l.prev, l.prev_n
+	if l.ratio == 0 { prev, prev_n = blk, max_n }
 	li := lanes_split(l, max_n, 4)
 	ok := true
-	ok &= lane_get(r, lane_region(u32, blk, 0, 3, max_n)[0 * max_n:][:max_n], li.s[0], li.c[0], 20, 819201, 124865, 0xbf34d, .Delta)
+	ok &= lane_get(r, lane_region(u32, blk, 0, 3, max_n)[0 * max_n:][:max_n], li.s[0], li.c[0], 20, 819201, 124865, 0xbf34d, .Delta, lane_region(u32, prev, 0, 3, prev_n)[0 * prev_n:][:prev_n], l.rows, l.ratio)
 	ok &= lane_get(r, lane_region(u8, blk, 14, 1, max_n)[0 * max_n:][:max_n], li.s[1], li.c[1], 8, 256, 77, 0x0, .Raw)
-	ok &= lane_get(r, lane_region(u32, blk, 0, 3, max_n)[2 * max_n:][:max_n], li.s[0], li.c[0], 20, 819201, 237886, 0xbf5cc, .Delta)
+	ok &= lane_get(r, lane_region(u32, blk, 0, 3, max_n)[2 * max_n:][:max_n], li.s[0], li.c[0], 20, 819201, 237886, 0xbf5cc, .Delta, lane_region(u32, prev, 0, 3, prev_n)[2 * prev_n:][:prev_n], l.rows, l.ratio)
 	ok &= lane_get(r, lane_region(u8, blk, 15, 1, max_n)[0 * max_n:][:max_n], li.s[3], li.c[3], 1, 2, 0, 0x0, .Raw)
-	ok &= lane_get(r, lane_region(u16, blk, 12, 1, max_n)[0 * max_n:][:max_n], li.s[2], li.c[2], 14, 10001, 1808, 0x3a8a, .Delta)
-	ok &= lane_get(r, lane_region(u32, blk, 0, 3, max_n)[1 * max_n:][:max_n], li.s[0], li.c[0], 20, 819201, 105580, 0x1ba21, .Delta)
+	ok &= lane_get(r, lane_region(u16, blk, 12, 1, max_n)[0 * max_n:][:max_n], li.s[2], li.c[2], 14, 10001, 1808, 0x3a8a, .Delta, lane_region(u16, prev, 12, 1, prev_n)[0 * prev_n:][:prev_n], l.rows, l.ratio)
+	ok &= lane_get(r, lane_region(u32, blk, 0, 3, max_n)[1 * max_n:][:max_n], li.s[0], li.c[0], 20, 819201, 105580, 0x1ba21, .Delta, lane_region(u32, prev, 0, 3, prev_n)[1 * prev_n:][:prev_n], l.rows, l.ratio)
 	if r.bad { return .Truncated }
 	if !ok { return .Range }
 	return .None
@@ -606,9 +614,9 @@ wide_test_unit_apply :: proc "contextless" (dst: []rawptr, blk: []u8, max_n: int
 
 @(private = "file")
 wide_kinds := [?]Kind{
-	{name = "Test_Wide", fields = 25, row = 131, lanes = {28, 8, 3}, full_bits = 986, field_names = wide_test_wide_names[:], id_map = {mul = 0x37fdf783, xor = 0x4bd15f71},
+	{name = "Test_Wide", fields = 25, row = 131, lanes = {28, 8, 3}, coded = 19, full_bits = 986, field_names = wide_test_wide_names[:], id_map = {mul = 0x37fdf783, xor = 0x4bd15f71},
 		capture = wide_test_wide_capture, diff = wide_test_wide_diff, put = wide_test_wide_put, get = wide_test_wide_get, apply = wide_test_wide_apply, smooth_w = 20, smooth = wide_test_wide_smooth, raw = wide_test_wide_raw},
-	{name = "Test_Unit", fields = 4, row = 16, lanes = {3, 1, 2}, full_bits = 83, field_names = wide_test_unit_names[:], id_map = {mul = 0x9977a79d, xor = 0x84728565},
+	{name = "Test_Unit", fields = 4, row = 16, lanes = {3, 1, 2}, coded = 4, full_bits = 83, field_names = wide_test_unit_names[:], id_map = {mul = 0x9977a79d, xor = 0x84728565},
 		capture = wide_test_unit_capture, diff = wide_test_unit_diff, put = wide_test_unit_put, get = wide_test_unit_get, apply = wide_test_unit_apply, smooth_w = 4, smooth = wide_test_unit_smooth, raw = wide_test_unit_raw},
 }
 
@@ -735,6 +743,6 @@ wide_codec :: proc(log: transport.Log_Proc = nil) -> (c: Codec, ok: bool) {
 		if log != nil { log(.Error, "wire: Test_Unit.alive's tag changed since tools/codecgen ran: rerun it") }
 		return {}, false
 	}
-	c = Codec{kinds = wide_kinds[:], wire_order = wide_wire_order[:], build_hash = WIDE_BUILD_HASH, gen_version = 4}
+	c = Codec{kinds = wide_kinds[:], wire_order = wide_wire_order[:], build_hash = WIDE_BUILD_HASH, gen_version = 5}
 	return c, true
 }

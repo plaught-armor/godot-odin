@@ -20,10 +20,11 @@ dense_flags :: proc "contextless" (pk: ^Peer_Kind, id: u32) -> u8 {
 	f |= (u8(pk.x[wi] >> sh) & 1) << 1
 	f |= (u8(pk.p[wi] >> sh) & 1) << 2
 	f |= (u8(pk.u[wi] >> sh) & 1) << 3
+	f |= (u8(pk.e[wi] >> sh) & 1) << 4
 	return f
 }
 
-#assert(FL_H == 1 && FL_X == 2 && FL_P == 4 && FL_U == 8)
+#assert(FL_H == 1 && FL_X == 2 && FL_P == 4 && FL_U == 8 && FL_E == 16)
 
 // Drops every hold pk has (peer_destroy).
 @(private)
@@ -257,6 +258,7 @@ dense_fold_word :: #force_no_inline proc(s: ^Server, wk: ^Worker, pk: ^Peer_Kind
 		pk.p[wi] &~= bm
 		if !applied { return }
 		pk.h[wi] &~= bm
+		pk.e[wi] &~= bm
 		pk.x[wi] &~= bm
 		pk.u[wi] &~= bm
 		pk.n -= int(intrinsics.count_ones(bm))
@@ -293,7 +295,7 @@ dense_fold_full :: proc(s: ^Server, wk: ^Worker, pk: ^Peer_Kind, k: int, run: []
 		for m := t &~ now; m != 0; m &= m - 1 { hold_dec(s, wk, k, base + u32(intrinsics.count_trailing_zeros(m))) }
 		for m := now &~ t; m != 0; m &= m - 1 { hold_inc(s, wk, k, base + u32(intrinsics.count_trailing_zeros(m))) }
 		pk.h[wi] = now
-		pk.x[wi], pk.p[wi], pk.u[wi] = 0, 0, 0
+		pk.x[wi], pk.p[wi], pk.u[wi], pk.e[wi] = 0, 0, 0, 0
 		nb[wi] = 0
 	}
 	pk.n = len(run)

@@ -30,12 +30,19 @@ package codec
 //   tick 32 bits, input slack 8 bits (signed: the newest input tick the server holds for this
 //   client minus tick, clamped to -127..127; SLACK_NONE before any input; the client's clock steers
 //   it), baseline back-offset 6 bits (0 for a full snapshot: the baseline is all absent
-//   and zero; else the baseline is tick - offset);
+//   and zero; else the baseline is tick - offset), gap 4 bits (0 in a full; else, when not 0, the
+//   tick the client applied just before the baseline is baseline - gap, and the C values may be
+//   extrapolated from it);
 //   per kind, in the codec's wire order: 1 bit, 0 for no change. Else three id sets (bits.ids_put):
 //   spawned S (absent in the baseline), despawned D (present in it), changed C (present in both,
 //   some field differs); then, when S or C holds an id, the field masks: 1 bit, then 1 and one F-bit
-//   mask every S and C id has, or 0 and a mask per S and C id, in that order (1 bit for "the same
-//   as the previous mask", else 0 and F bits); a C mask is never 0; then the kind's put.
+//   mask every S and C id has, or 0 and 1 bit for one of two forms over the S and C ids, in that
+//   order: 0 and a mask per id (1 bit for "the same as the previous mask", else 0 and F bits), or 1
+//   and per field a flag per id (bits.flags_put); a C mask is never 0; then, with a gap, a C id and
+//   a lane the kind codes as a difference, 1 bit for whether the kind extrapolates, and if so 1 bit
+//   for all of its C ids or else a flag for each (bits.flags_put); then the kind's put. An
+//   extrapolated id's lanes may be coded against base + (base - prev) * offset / gap
+//   (codec.lane_pred).
 //   The stream ends with zero bits up to the byte. A full snapshot has only S sets.
 //
 // The server's baseline for a client is the newest tick it acked and the server folded (view.odin
@@ -70,6 +77,7 @@ SNAP_RING :: 64
 CAPTURE_DENSE :: 8
 SNAP_BACK_BITS :: 6
 SNAP_SLACK_BITS :: 8
+SNAP_GAP_BITS :: 4
 SLACK_NONE :: i8(-128) // the server holds no input for this client
 #assert(SNAP_RING <= 1 << SNAP_BACK_BITS)
 
@@ -173,6 +181,7 @@ Client :: struct {
 	held:         u32, // after client_reset, until a full applies: the tick of the state kept from before it, 0 for none
 	build:        Snap,
 	events:       []Events,
+	rows:         []i32, // per id of one kind, its slot in the record of the packet's base (Lanes.rows)
 	slack:        i8, // the input slack of the newest snapshot applied, SLACK_NONE for none
 }
 
@@ -189,7 +198,7 @@ max_bits :: proc "contextless" (codec: ^Codec, max_n: []int) -> int {
 	for kd, k in codec.kinds {
 		lanes := kd.lanes[0] + kd.lanes[1] + kd.lanes[2]
 		space := 1 << id_map_make(kd.id_map, max_n[k]).bits
-		bits += 2 + 3 * (1 + space) + 7 * lanes + max_n[k] * (kd.full_bits + lanes + kd.fields + 1)
+		bits += 2 + 3 * (1 + space) + 7 * lanes + 2 + kd.coded + max_n[k] * (kd.full_bits + lanes + kd.fields + 2)
 	}
 	return bits
 }
@@ -558,6 +567,79 @@ mask_get :: #force_inline proc "contextless" (r: ^bits.Reader, f: int) -> u64 {
 	return u64(bits.get(r, uint(f)))
 }
 
+// The masks of the S and C ids as one flag per id and field, field by field. words is
+// Worker.planes, 8 words per 64 ids, all clear on entry and on return.
+@(private)
+planes_put :: proc "contextless" (w: ^bits.Writer, masks: []u64, s, c: []u32, f: int, words: []u64) {
+	n := len(s) + len(c)
+	nw := (n + 63) / 64
+	to := mem.slice_to_bytes(words)
+	for g := 0; g < f; g += 8 {
+		// Eight fields at a time: a byte of the mask of each of eight ids makes a byte of flags for
+		// each of the eight fields.
+		m := min(f - g, 8)
+		x: u64
+		i := 0
+		for list in ([2][]u32{s, c}) {
+			for id in list {
+				x |= (masks[id] >> uint(g) & 255) << (uint(i & 7) * 8)
+				if i & 7 == 7 {
+					x = flip_8x8(x)
+					#no_bounds_check for b in 0 ..< m { to[b * nw * 8 + i >> 3] = u8(x >> (uint(b) * 8)) }
+					x = 0
+				}
+				i += 1
+			}
+		}
+		if n & 7 != 0 {
+			x = flip_8x8(x)
+			for b in 0 ..< m { to[b * nw * 8 + n >> 3] = u8(x >> (uint(b) * 8)) }
+		}
+		for b in 0 ..< m { bits.flags_put(w, words[b * nw:][:nw], n) }
+	}
+}
+
+// Bit j of byte i to bit i of byte j.
+@(private)
+flip_8x8 :: #force_inline proc "contextless" (v: u64) -> u64 {
+	x := v
+	t := (x ~ x >> 7) & 0x00AA00AA00AA00AA
+	x ~= t ~ t << 7
+	t = (x ~ x >> 14) & 0x0000CCCC0000CCCC
+	x ~= t ~ t << 14
+	t = (x ~ x >> 28) & 0x00000000F0F0F0F0
+	return x ~ t ~ t << 28
+}
+
+// words is the scratch of ids_put, all clear on entry and on return: S and C are disjoint, so there
+// are no more flags than ids.
+@(private)
+planes_get :: proc "contextless" (r: ^bits.Reader, sc: ^Kind_Scratch, f: int, words: []u64) -> Fault {
+	for id in sc.s[:sc.ns] { sc.masks[id] = 0 }
+	for id in sc.c[:sc.nc] { sc.masks[id] = 0 }
+	n := sc.ns + sc.nc
+	most: u64
+	for fi in 0 ..< uint(f) {
+		m, ok := bits.flags_get(r, words, n)
+		if !ok { return .Truncated if r.bad else .Mask }
+		most |= u64(m) << fi
+		for &word, wi in words[:(n + 63) / 64] {
+			for left := word; left != 0; left &= left - 1 {
+				i := wi * 64 + int(intrinsics.count_trailing_zeros(left))
+				sc.masks[sc.s[i] if i < sc.ns else sc.c[i - sc.ns]] ~= 1 << fi
+			}
+			word = 0
+		}
+	}
+	for id in sc.s[:sc.ns] { sc.masks[id] ~= most }
+	zero := false
+	for id in sc.c[:sc.nc] {
+		sc.masks[id] ~= most
+		zero |= sc.masks[id] == 0
+	}
+	return .Mask if zero else .None
+}
+
 // dst holds one ^#soa[]Kind per kind, max_n[k] long, in the codec's kind order; it must outlive
 // the client. An applied packet writes its spawned and changed entities there.
 client_init :: proc(c: ^Client, codec: ^Codec, max_n: []int, dst: []rawptr, allocator: mem.Allocator, log: transport.Log_Proc = nil) -> bool {
@@ -571,6 +653,12 @@ client_init :: proc(c: ^Client, codec: ^Codec, max_n: []int, dst: []rawptr, allo
 		if !ok { break }
 		ok = history_init(&c.hist[k], &kd, max_n[k], true, 0, allocator, log)
 	}
+	if ok {
+		mn := 0
+		for m in max_n { mn = max(mn, m) }
+		c.rows, err = make([]i32, mn, allocator)
+		ok = err == nil
+	}
 	if !ok {
 		transport.logf(log, .Error, "wire: codec.client_init: out of memory")
 		client_destroy(c)
@@ -581,6 +669,7 @@ client_init :: proc(c: ^Client, codec: ^Codec, max_n: []int, dst: []rawptr, allo
 }
 
 client_destroy :: proc(c: ^Client) {
+	delete(c.rows, c.allocator)
 	delete(c.events, c.allocator)
 	common_destroy(&c.common)
 	c^ = {}
@@ -647,7 +736,9 @@ client_apply :: proc(c: ^Client, pkt: []u8) -> Refusal {
 	tick := bits.get(&r, 32)
 	slack := i8(u8(bits.get(&r, SNAP_SLACK_BITS)))
 	back := bits.get(&r, SNAP_BACK_BITS)
-	if r.bad || tick == 0 || back >= tick {
+	gap := bits.get(&r, SNAP_GAP_BITS)
+	// A full has no gap.
+	if r.bad || tick == 0 || back + gap >= tick || (back == 0 && gap != 0) {
 		c.stats.malformed += 1
 		c.stats.faults[.Truncated if r.bad else .Range] += 1
 		return .Malformed
@@ -658,12 +749,20 @@ client_apply :: proc(c: ^Client, pkt: []u8) -> Refusal {
 	}
 	full := back == 0
 	anew := c.newest == 0 // the first since init or client_reset: no tick in the ring is a baseline
-	base: ^Snap
+	base, before: ^Snap // the tick the deltas are against, and the one before it, with a gap
 	if !full {
 		base = ring_find(&c.ring, tick - back) if !anew else nil
-		if base == nil {
+		if gap != 0 && !anew { before = ring_find(&c.ring, tick - back - gap) }
+		if base == nil || (gap != 0 && before == nil) {
 			c.stats.no_baseline += 1
 			return .No_Baseline
+		}
+		// The base's record holds the rows of the tick applied just before it, and of no other.
+		for t := tick - back - gap + 1; gap != 0 && t < tick - back; t += 1 {
+			if ring_find(&c.ring, t) == nil { continue }
+			c.stats.malformed += 1
+			c.stats.faults[.Range] += 1
+			return .Malformed
 		}
 	}
 	// The base is in the ring, so the newest tick is too: it went in last.
@@ -692,7 +791,7 @@ client_apply :: proc(c: ^Client, pkt: []u8) -> Refusal {
 	}
 	fault := Fault.None
 	for k in c.codec.wire_order {
-		fault = decode_kind(c, k, base, base == prev, &r, &recs[k], &packed)
+		fault = decode_kind(c, k, base, before, lane_ratio(back, gap), base == prev, &r, &recs[k], &packed)
 		if fault != .None { break }
 	}
 	if fault == .None {
@@ -728,11 +827,11 @@ client_apply :: proc(c: ^Client, pkt: []u8) -> Refusal {
 		for &h in c.hist { for &rec in h.rec { if rec.tick != tick { rec.tick = 0 } } }
 		c.held = 0
 	}
-	gap := tick - c.newest
-	if c.newest == 0 || gap > 32 {
+	ahead := tick - c.newest
+	if c.newest == 0 || ahead > 32 {
 		c.applied = 0
 	} else {
-		c.applied = u32(u64(c.applied) << gap | u64(1) << (gap - 1))
+		c.applied = u32(u64(c.applied) << ahead | u64(1) << (ahead - 1))
 	}
 	c.newest = tick
 	c.slack = slack
@@ -743,7 +842,7 @@ client_apply :: proc(c: ^Client, pkt: []u8) -> Refusal {
 @(private)
 // on_prev: the base is the newest applied tick, so its C slots are already there. A delta's kind
 // packs the rows its lists touch into rec (and sets its bit in packed) before it writes any.
-decode_kind :: proc(c: ^Client, k: int, base: ^Snap, on_prev: bool, r: ^bits.Reader, rec: ^Record, packed: ^u32) -> Fault {
+decode_kind :: proc(c: ^Client, k: int, base, before: ^Snap, ratio: i64, on_prev: bool, r: ^bits.Reader, rec: ^Record, packed: ^u32) -> Fault {
 	full := base == nil
 	if bits.get(r, 1) == 0 { return .Truncated if r.bad else .None }
 	kd := &c.codec.kinds[k]
@@ -788,7 +887,12 @@ decode_kind :: proc(c: ^Client, k: int, base: ^Snap, on_prev: bool, r: ^bits.Rea
 			if sc.nc > 0 && shared == 0 { return .Truncated if r.bad else .Mask }
 			for id in sc.s[:sc.ns] { sc.masks[id] = shared }
 			for id in sc.c[:sc.nc] { sc.masks[id] = shared }
+			when ODIN_TEST { mask_forms[.Shared] += 1 }
+		} else if bits.get(r, 1) == 1 {
+			if f := planes_get(r, sc, kd.fields, c.bits); f != .None { return f }
+			when ODIN_TEST { mask_forms[.Planes] += 1 }
 		} else {
+			when ODIN_TEST { mask_forms[.Each] += 1 }
 			prev: u64
 			for list, li in ([2][]u32{sc.s[:sc.ns], sc.c[:sc.nc]}) {
 				for id in list {
@@ -801,6 +905,44 @@ decode_kind :: proc(c: ^Client, k: int, base: ^Snap, on_prev: bool, r: ^bits.Rea
 	}
 	if r.bad { return .Truncated }
 	l := Lanes{s_ids = sc.s[:sc.ns], c_ids = sc.c[:sc.nc], masks = sc.masks, ids = sc.lanes}
+	if before != nil && sc.nc > 0 && kd.coded > 0 && bits.get(r, 1) == 1 {
+		all := bits.get(r, 1) == 1
+		// Every id that extrapolates was there before the base: its row would be zero else, which the
+		// server never extrapolates from.
+		there := before.kinds[k].present
+		if all {
+			for id in sc.c[:sc.nc] {
+				if !id_has(there, id) { return .Truncated if r.bad else .Id }
+				c.rows[id] = -1
+			}
+		} else {
+			for id in sc.c[:sc.nc] { c.rows[id] = -1 }
+		}
+		whole: bool
+		l.prev, l.prev_n, whole = history_rows_lists(h, kd, base.tick, c.rows)
+		if !all {
+			most, ok := bits.flags_get(r, c.bits, sc.nc)
+			if !ok { return .Truncated if r.bad else .Id }
+			absent := false
+			for id, i in sc.c[:sc.nc] {
+				if id_has(c.bits, u32(i)) == most {
+					c.rows[id] = -1
+					continue
+				}
+				absent |= !id_has(there, id)
+				if whole { c.rows[id] = i32(id) }
+			}
+			mem.zero_slice(c.bits[:(sc.nc + 63) / 64])
+			if absent { return .Id }
+		}
+		if r.bad { return .Truncated }
+		when ODIN_TEST {
+			pred_forms[.All if all else .Some] += 1
+			pred_forms[.Gap] += int(base.tick - before.tick > 1)
+			pred_forms[.Whole] += int(whole)
+		}
+		l.rows, l.ratio = nil if whole && all else c.rows, ratio
+	}
 	if f := kd.get(r, h.cur, n, &l); f != .None { return f }
 	// D+S: move the id from both lists to the changes, with every field. Both lists are sorted
 	// and C holds neither (a C id must be present, a D id was not), so C has room.
@@ -853,6 +995,22 @@ slot_copy :: proc "contextless" (kd: ^Kind, dst, src: []u8, max_n: int, id: u32)
 // outside test builds too.
 @(private, thread_local)
 capture_forms: [5]int
+
+// ODIN_TEST: what the decoder read, per test thread, declared as capture_forms is: lanes against
+// the base and against the extrapolated base; kinds that extrapolate every C id, or a bit each;
+// those over a gap past 1, and those from a dense record.
+@(private)
+Pred_Form :: enum { Base, Pred, All, Some, Gap, Whole }
+
+@(private, thread_local)
+pred_forms: [Pred_Form]int
+
+// ODIN_TEST: the forms of the masks the decoder read, declared as capture_forms is.
+@(private)
+Mask_Form :: enum { Shared, Each, Planes }
+
+@(private, thread_local)
+mask_forms: [Mask_Form]int
 
 when ODIN_TEST {
 	// Scratch kept per test thread on the heap, reused: a fresh allocation each capture would

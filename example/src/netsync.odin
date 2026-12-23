@@ -232,6 +232,8 @@ Net_Sim :: struct {
 
 // How the client acks: as it should, never, one tick further every 9 s, or as it should but with
 // the claim that every packet a despawn came in was lost, but for a full snapshot, or that one too.
+// One that claims so in every ack is sent deltas from a tick it denies, refuses them, and gets a
+// full once its flight is lost; so these two ack only every SNAP_GAP_BITS' worth of ticks.
 Net_Acks :: enum u8 {
 	Each,
 	None,
@@ -375,7 +377,9 @@ net_sim_pump :: proc(s: ^Net_Sim) {
 	case .Claim_Lost, .Claim_Full_Lost:
 		c := &s.client.snap
 		full := c.newest == s.server.peers[0].full_tick
-		if s.client.connected && c.newest != s.claimed && (s.acks == .Claim_Lost if full else len(c.events[0].despawned) == 0) {
+		// Claims this far apart leave no gap for a delta to name, so the client can read every delta.
+		apart := c.newest - s.claimed >= 1 << codec.SNAP_GAP_BITS
+		if s.client.connected && c.newest != s.claimed && (s.acks == .Claim_Lost if full else apart && len(c.events[0].despawned) == 0) {
 			ack := codec.Ack{newest = c.newest}
 			for t in 1 ..= u32(32) {
 				if c.newest > t && c.newest - t == s.claimed { ack.mask |= 1 << (t - 1) }
@@ -620,8 +624,10 @@ net_case_view :: proc() -> (string, bool) {
 
 // One fuzz seed: a packet for `tick`, the tick of the full snapshot the client applies before it
 // (0 for none), and then the pool indices of its peer's packets since that base, which the client
-// applies in order before it.
+// applies in order before it. prev is the tick its peer's client applied just before the base (0
+// for none), which the delta may extrapolate from: the client applies that full first.
 Net_Fuzz_Packet :: struct {
+	prev: u32,
 	base: u32,
 	tick: u32,
 	data: []u8,
@@ -763,12 +769,12 @@ net_case_fuzz :: proc() -> (string, bool) {
 		codec.peer_destroy(&server, &peer)
 		append(&pool, Net_Fuzz_Packet{tick = tick, data = slice.clone(pkt)})
 		for &dp, i in deltas {
-			base := dp.acked
+			prev, base := dp.prev, dp.acked
 			delta, full := codec.server_encode(&server, &dp)
 			if delta != nil { sent[i] = tick }
 			if delta != nil && full { clear(&chain[i]) }
 			if delta != nil && !full {
-				append(&pool, Net_Fuzz_Packet{base = base, tick = tick, data = slice.clone(delta), pre = slice.clone(chain[i][:])})
+				append(&pool, Net_Fuzz_Packet{prev = prev, base = base, tick = tick, data = slice.clone(delta), pre = slice.clone(chain[i][:])})
 				append(&chain[i], len(pool) - 1)
 			}
 			if t % (i + 1) == 0 {
@@ -795,6 +801,7 @@ net_case_fuzz :: proc() -> (string, bool) {
 		}
 		defer codec.client_destroy(&client)
 		p := pool[net_below(&rng, len(pool))]
+		if p.prev != 0 && codec.client_apply(&client, fulls[p.prev]) != .None { bad += 1 }
 		if p.base != 0 && codec.client_apply(&client, fulls[p.base]) != .None { bad += 1 }
 		for j in p.pre { if codec.client_apply(&client, pool[j].data) != .None { bad += 1 } }
 		net_state_save(&was, &client, &cw)
@@ -1307,6 +1314,7 @@ net_case_pinned_ids :: proc() -> (string, bool) {
 		for _ in 0 ..< 10 { net_sim_tick(s, 64, 4) }
 		if h == 2 { s.acks = .Claim_Lost }
 		if h == 3 { s.acks = .Claim_Full_Lost }
+		s.claimed = s.client.snap.newest
 		v := &s.server
 		most, age := 0, 0
 		for i in 0 ..< 5 * LIMIT {

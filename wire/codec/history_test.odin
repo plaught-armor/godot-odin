@@ -134,16 +134,16 @@ history_disjoint :: proc(h: ^History, kd: ^Kind, n: int, t: u32) -> bool {
 	return true
 }
 
-// A capped history over a peer that acks every ACK_EVERY ticks: at a churn whose records fit the
+// A capped history over a peer that acks every so many ticks: at a churn whose records fit the
 // cap, no base goes too old; at full churn (a dense record a tick, or two or three of 7) the arena
 // holds a few, so bases past them take fulls, which Stats.too_old counts; uncapped, full churn
 // takes none. Every applied packet leaves the client's block equal to the server's, the capped
 // records never overlap, and each base the arena still holds rebuilds exactly while one it lost is
-// refused.
+// refused. An ack every KEEP ticks keeps every base, and at its longest the tick before the base is
+// the first one gone, so nothing extrapolates from it.
 @(test)
 history_cap_fulls :: proc(t: ^testing.T) {
 	N :: 1024
-	ACK_EVERY :: 20
 	KEEP :: 6 // dense records the cap holds
 	// mix, unless all zero: the churn of each tick in turn, dense records and sparse ones (under
 	// N / HISTORY_DENSE ids) of a period no lap of the arena divides, so a wrap leaves records past
@@ -151,9 +151,16 @@ history_cap_fulls :: proc(t: ^testing.T) {
 	MIXED :: [7]int{N, 5, 31, 20, N, 12, 3}
 	// Ticks where nothing changes between dense ones: records of no rows.
 	IDLE :: [7]int{N, 0, N, 0, N, 0, 0}
-	Row :: struct { churn: int, mix: [7]int, cap, too_old: bool }
-	// 25 ids: sparse records, which wrap the arena in 300 ticks with every base past ACK_EVERY kept.
-	rows := []Row{{25, {}, true, false}, {N, {}, true, true}, {N, MIXED, true, true}, {N, IDLE, true, true}, {N, {}, false, false}}
+	Row :: struct { churn: int, mix: [7]int, cap, too_old: bool, ack_every: int, trap: bool }
+	// 25 ids: sparse records, which wrap the arena in 300 ticks with every base past 20 kept.
+	rows := []Row {
+		{25, {}, true, false, 20, false},
+		{N, {}, true, true, 20, false},
+		{N, MIXED, true, true, 20, false},
+		{N, IDLE, true, true, 20, false},
+		{N, {}, false, false, 20, false},
+		{N, {}, true, false, KEEP, true},
+	}
 	for row in rows {
 		w: Filter_World
 		ok: bool
@@ -188,9 +195,16 @@ history_cap_fulls :: proc(t: ^testing.T) {
 		for &r in refs { r = server_block_make(&w.s, 0) }
 		got := server_block_make(&w.s, 0)
 		defer { for r in refs { delete(r) }; delete(got) }
+		full_at: u32
 		for tick in 0 ..< 300 {
 			churn := row.mix[tick % 7] if row.mix != {} else row.churn
-			for j in 0 ..< churn { ship_set(&w, u32((tick * 131 + j * 17) % N), f32(tick) * 0.75 + f32(j)) }
+			for j in 0 ..< churn {
+				id := u32((tick * 131 + j * 17) % N)
+				// trap: a steady pace, with one row in KEEP that far back. At the longest ack the tick
+				// before the base is gone, and the row now in its place would extrapolate best.
+				at := tick - KEEP if row.trap && tick % KEEP == KEEP - 1 else tick
+				ship_set(&w, id, f32(at) * 0.75 + f32(int(id) if row.trap else j))
+			}
 			if !testing.expect(t, server_capture(&w.s)) { return }
 			ct := w.s.tick
 			copy(refs[ct % SNAP_RING], h.cur)
@@ -203,14 +217,20 @@ history_cap_fulls :: proc(t: ^testing.T) {
 					if held && !testing.expectf(t, mem.compare(got, refs[b % SNAP_RING]) == 0, "churn %d mix %v tick %d: base %d rebuilt wrong", row.churn, row.mix, ct, b) { return }
 				}
 			}
+			fulls := w.s.stats.fulls
 			if pkt, _ := server_encode(&w.s, &p); pkt != nil {
 				if !testing.expect_value(t, client_apply(&c, pkt), Refusal.None) { return }
 				if !testing.expectf(t, mem.compare(c.hist[0].cur, h.cur) == 0, "churn %d tick %d: client block differs", row.churn, ct) { return }
 			}
-			if tick % ACK_EVERY == 0 { testing.expect(t, server_ack(&w.s, &p, client_ack(&c))) }
+			if w.s.stats.fulls > fulls { full_at = ct }
+			if tick % row.ack_every == 0 {
+				testing.expect(t, server_ack(&w.s, &p, client_ack(&c)))
+				// A full's rows are the first the client is known to hold: nothing before them extrapolates.
+				if p.acked == full_at { testing.expect_value(t, p.prev, 0) }
+			}
 		}
 		st := w.s.stats
-		testing.expectf(t, (st.too_old > 0) == row.too_old, "churn %d cap %v: %d too old, %d fulls", row.churn, row.cap, st.too_old, st.fulls)
+		testing.expectf(t, (st.too_old > 0) == row.too_old, "churn %d cap %v ack %d: %d too old, %d fulls", row.churn, row.cap, row.ack_every, st.too_old, st.fulls)
 		testing.expect_value(t, st.fulls, 1 + st.too_old)
 		testing.expect_value(t, errors, 0)
 	}

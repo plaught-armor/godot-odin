@@ -30,6 +30,7 @@ dense_fold_ref :: proc(s: ^Server, wk: ^Worker, pk: ^Peer_Kind, k: int, op: Op, 
 			pk.p[wi] &~= b
 			if applied {
 				pk.h[wi] &~= b
+				pk.e[wi] &~= b
 				pk.x[wi] &~= b
 				pk.u[wi] &~= b
 				hold_dec(s, wk, k, id)
@@ -56,6 +57,7 @@ fold_case_make :: proc(words: int) -> (c: Fold_Case) {
 	c.pk.x = make([]u64, words, context.temp_allocator)
 	c.pk.p = make([]u64, words, context.temp_allocator)
 	c.pk.u = make([]u64, words, context.temp_allocator)
+	c.pk.e = make([]u64, words, context.temp_allocator)
 	c.wk.log = make([dynamic]u32, context.temp_allocator)
 	return
 }
@@ -66,6 +68,7 @@ fold_case_copy :: proc(dst, src: ^Fold_Case) {
 	copy(dst.pk.x, src.pk.x)
 	copy(dst.pk.p, src.pk.p)
 	copy(dst.pk.u, src.pk.u)
+	copy(dst.pk.e, src.pk.e)
 	dst.pk.n = src.pk.n
 	clear(&dst.wk.log)
 }
@@ -100,7 +103,7 @@ dense_fold_grouped :: proc(t: ^testing.T) {
 					// Fresh flags per op: an earlier op would leave every run id tracked and its U clear.
 					for wi in 0 ..< words {
 						a.pk.h[wi], a.pk.x[wi], a.pk.p[wi], a.pk.u[wi] = rand.uint64(g), rand.uint64(g), rand.uint64(g), rand.uint64(g)
-						later[wi] = rand.uint64(g)
+						a.pk.e[wi], later[wi] = rand.uint64(g), rand.uint64(g)
 					}
 					// S and D are only in flight for a tracked id.
 					if op == .S || op == .D { for id in run { a.pk.p[id >> 6] |= u64(1) << (id & 63) } }
@@ -109,8 +112,8 @@ dense_fold_grouped :: proc(t: ^testing.T) {
 					fold_case_copy(&b, &a)
 					dense_fold(nil, &a.wk, &a.pk, 3, op, run[:], later, applied)
 					dense_fold_ref(nil, &b.wk, &b.pk, 3, op, run[:], later, applied)
-					ok := slice.equal(a.pk.h, b.pk.h) && slice.equal(a.pk.x, b.pk.x) && slice.equal(a.pk.p, b.pk.p) && slice.equal(a.pk.u, b.pk.u) && a.pk.n == b.pk.n && slice.equal(a.wk.log[:], b.wk.log[:])
-					if !testing.expectf(t, ok, "words %d iter %d op %v applied %v cur %d run %v h %x/%x x %x/%x p %x/%x u %x/%x n %d/%d log %v/%v", words, iter, op, applied, cur, run[:], a.pk.h, b.pk.h, a.pk.x, b.pk.x, a.pk.p, b.pk.p, a.pk.u, b.pk.u, a.pk.n, b.pk.n, a.wk.log[:], b.wk.log[:]) { return }
+					ok := slice.equal(a.pk.h, b.pk.h) && slice.equal(a.pk.x, b.pk.x) && slice.equal(a.pk.p, b.pk.p) && slice.equal(a.pk.u, b.pk.u) && slice.equal(a.pk.e, b.pk.e) && a.pk.n == b.pk.n && slice.equal(a.wk.log[:], b.wk.log[:])
+					if !testing.expectf(t, ok, "words %d iter %d op %v applied %v cur %d run %v h %x/%x x %x/%x p %x/%x u %x/%x e %x/%x n %d/%d log %v/%v", words, iter, op, applied, cur, run[:], a.pk.h, b.pk.h, a.pk.x, b.pk.x, a.pk.p, b.pk.p, a.pk.u, b.pk.u, a.pk.e, b.pk.e, a.pk.n, b.pk.n, a.wk.log[:], b.wk.log[:]) { return }
 					cases += 1
 				}
 			}

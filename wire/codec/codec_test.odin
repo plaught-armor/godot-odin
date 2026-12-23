@@ -293,9 +293,9 @@ quant_wrap_edges :: proc(t: ^testing.T) {
 	wrap_edges(t, 1000)
 }
 
-// One lane block in each form (plain, escape, full width) for a Delta and a Wrap lane: it
-// round-trips, its header names the form, and every single bit flip of it, the mode bit and k
-// included, decodes total: a refusal or every value in range, never a read past the block's end.
+// One lane block in each form (plain, two widths, full width) for a Delta and a Wrap lane: it
+// round-trips, its header names the form, and every single bit flip of it, the mode bit, k and
+// m included, decodes total: a refusal or every value in range, never a read past the block's end.
 // The Lanes of one put or get, its scratch in the temp allocator.
 @(private = "file")
 test_lanes :: proc(s_ids, c_ids: []u32, masks: []u64, max_n: int) -> ^Lanes {
@@ -331,14 +331,35 @@ lane_flips :: proc(t: ^testing.T, cur, base: []u32, want_head: u32, head_bits: u
 	}
 }
 
+// The header of two widths is refused unless k < m <= the lane's width.
+@(test)
+lane_widths_refused :: proc(t: ^testing.T) {
+	for m in u32(1) ..= 32 {
+		buf: [16]u8
+		w := bits.writer(buf[:])
+		bits.put(&w, 0, 2) // not all absolute, two widths
+		bits.put(&w, 6, 5) // k
+		bits.put(&w, m - 1, 5)
+		_, wok := bits.finish(&w)
+		testing.expect(t, wok)
+		r := bits.reader(buf[:])
+		blk := [1]u32{2000}
+		ids := [1]u32{0}
+		testing.expect_value(t, lane_get(&r, blk[:], nil, ids[:], 12, 4096, 0, 0, .Wrap), m > 6 && m <= 12)
+	}
+}
+
 @(test)
 lane_forms_flip :: proc(t: ^testing.T) {
 	n :: 24
 	cur, base: [n]u32
-	// Delta, 819201 steps in 20 bits: plain (moves of 0..3), escape (one teleport), full width.
+	// Delta, 819201 steps in 20 bits: plain (moves of 0..3), two widths (the long
+	// values absolute after one teleport, then deltas of a third of the ids), full width.
 	for i in 0 ..< n { base[i] = u32(400000 + 37 * i); cur[i] = base[i] + u32(i % 4) }
 	lane_flips(t, cur[:], base[:], 0b10, 2, 819201, 20, .Delta)
 	cur[5] = 800000
+	lane_flips(t, cur[:], base[:], 0b00, 2, 819201, 20, .Delta)
+	for i in 0 ..< n { cur[i] = base[i] + u32(i % 4 if i % 3 != 0 else 900 + i) }
 	lane_flips(t, cur[:], base[:], 0b00, 2, 819201, 20, .Delta)
 	for i in 0 ..< n { cur[i] = u32(i * 34000) }
 	lane_flips(t, cur[:], base[:], 0b1, 1, 819201, 20, .Delta)
@@ -347,6 +368,8 @@ lane_forms_flip :: proc(t: ^testing.T) {
 	lane_flips(t, cur[:], base[:], 0b10, 2, 4096, 12, .Wrap)
 	for i in 0 ..< n { cur[i] = base[i] }
 	lane_flips(t, cur[:], base[:], 0b10, 2, 4096, 12, .Wrap)
+	for i in 0 ..< n { cur[i] = (base[i] + u32(i % 3 if i % 4 != 0 else 300 + i)) & 4095 }
+	lane_flips(t, cur[:], base[:], 0b00, 2, 4096, 12, .Wrap)
 	// Raw, 2 steps: every value flipped (no value bits), then one that flipped back in flight.
 	for i in 0 ..< n { base[i] = u32(i & 1); cur[i] = 1 - base[i] }
 	lane_flips(t, cur[:], base[:], 0b1, 1, 2, 1, .Raw)
@@ -366,29 +389,36 @@ lane_forms_flip :: proc(t: ^testing.T) {
 }
 
 // lane_put keeps the zigzag differences of up to ZZB values between its two walks and computes
-// them again for a longer lane: at ZZB - 1, ZZB and ZZB + 1 values, in the plain, escape and
-// full-width forms, its bits match the walk that always computes them, and decode.
+// them again for a longer lane: at ZZB - 1, ZZB and ZZB + 1 values, in the plain, two-width
+// (the long values deltas, then absolute) and full-width forms, its bits match the walk that always
+// computes them, and decode.
 @(test)
 lane_zz_buffer_edges :: proc(t: ^testing.T) {
 	ref_put :: proc(w: ^bits.Writer, cur, base: []u32, c_ids: []u32) {
 		hist: [33]u32
 		for id in c_ids { hist[bits.length(lane_zz(cur[id], base[id], 819201, .Delta))] += 1 }
-		k, plain := bits.width_pick(&hist, 20, len(c_ids))
+		k, m := bits.width_pick(&hist, 20, len(c_ids))
+		plain := m == 0
 		if k < 0 {
 			bits.put(w, 1, 1)
 			for id in c_ids { bits.put(w, abs_enc(cur[id], 819201, 0), 20) }
 			return
 		}
 		bits.put(w, u32(k) << 2 | u32(plain) << 1, 7)
+		if !plain { bits.put(w, u32(m - 1), 5) }
 		km := u32(u64(1) << uint(k) - 1)
-		for id in c_ids {
+		for id, i in c_ids {
+			if !plain && i % 64 == 0 {
+				for f in c_ids[i:min(i + 64, len(c_ids))] {
+					bits.put(w, u32(lane_zz(cur[f], base[f], 819201, .Delta) > km), 1)
+				}
+			}
 			z := lane_zz(cur[id], base[id], 819201, .Delta)
-			if plain {
+			if plain || z <= km {
 				bits.put(w, z, uint(k))
-			} else if z <= km {
-				bits.put(w, z << 1, uint(k) + 1)
+			} else if m < 20 {
+				bits.put(w, z, uint(m))
 			} else {
-				bits.put(w, 1, 1)
 				bits.put(w, abs_enc(cur[id], 819201, 0), 20)
 			}
 		}
@@ -403,11 +433,12 @@ lane_zz_buffer_edges :: proc(t: ^testing.T) {
 	defer { delete(cur); delete(base); delete(ids); delete(blk); delete(got); delete(want) }
 	for i in 0 ..< N { ids[i] = u32(i); base[i] = u32(400000 + 37 * (i % 9000)) }
 	for count in ([?]int{ZZB - 1, ZZB, ZZB + 1}) {
-		for form in 0 ..< 3 {
+		for form in 0 ..< 4 {
 			for i in 0 ..< count {
 				switch form {
 				case 0: cur[i] = base[i] + u32(i % 4) // plain
-				case 1: cur[i] = base[i] + u32(i % 4) if i % 97 != 5 else 800000 // escape
+				case 1: cur[i] = base[i] + u32(i % 4) if i % 97 != 5 else 800000 // two widths, absolute
+				case 2: cur[i] = base[i] - u32(1 + i % 4 if i % 3 != 0 else 900 + i % 90) // two widths, deltas; -4 fills k = 3 bits
 				case: cur[i] = u32(i * 199) % 819201 // full width
 				}
 			}
@@ -418,9 +449,9 @@ lane_zz_buffer_edges :: proc(t: ^testing.T) {
 			ref_put(&ww, cur, base, ids[:count])
 			wn, wok := bits.finish(&ww)
 			testing.expectf(t, gok && wok && gn == wn && slice.equal(got[:gn], want[:wn]), "count %d form %d: lane_put bits differ from the reference", count, form)
-			// The first bits name the form: 1 full width; else 0, then 1 plain or 0 escape.
-			head := [3]u8{0b10, 0b00, 0b1}
-			testing.expectf(t, got[0] & (0b11 if form < 2 else 0b1) == head[form], "count %d form %d: header %b", count, form, got[0] & 0b11)
+			// The first bits name the form: 1 full width; else 0, then 1 plain or 0 two widths.
+			head := [4]u8{0b10, 0b00, 0b00, 0b1}
+			testing.expectf(t, got[0] & (0b11 if form < 3 else 0b1) == head[form], "count %d form %d: header %b", count, form, got[0] & 0b11)
 			copy(blk, base)
 			r := bits.reader(got[:gn])
 			testing.expectf(t, lane_get(&r, blk[:], nil, ids[:count], 20, 819201, 0, 0, .Delta) && !r.bad, "count %d form %d: decode failed", count, form)

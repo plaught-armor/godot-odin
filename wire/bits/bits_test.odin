@@ -71,48 +71,73 @@ test_bits_width_pick :: proc(t: ^testing.T) {
 	hist: [33]u32
 	hist[3] = 100 // 100 small values, 2 outliers at 20 bits
 	hist[20] = 2
-	k, plain := width_pick(&hist, 20, 102)
+	k, m := width_pick(&hist, 20, 102)
 	testing.expect_value(t, k, 3)
-	testing.expect_value(t, plain, false)
+	testing.expect_value(t, m, 20)
 	hist = {}
 	hist[20] = 10 // all wide: the full-width form wins
-	k, plain = width_pick(&hist, 20, 10)
+	k, m = width_pick(&hist, 20, 10)
 	testing.expect_value(t, k, -1)
 	hist = {}
 	hist[0] = 50 // all zero deltas: the plain form, 0 bits each
-	k, plain = width_pick(&hist, 20, 50)
+	k, m = width_pick(&hist, 20, 50)
 	testing.expect_value(t, k, 0)
-	testing.expect_value(t, plain, true)
+	testing.expect_value(t, m, 0)
 	hist = {}
-	hist[2] = 30 // uniform motion: plain at 3 bits, no escape bit
+	hist[2] = 30 // uniform motion: plain at 3 bits, no flag bit
 	hist[3] = 30
-	k, plain = width_pick(&hist, 20, 60)
+	k, m = width_pick(&hist, 20, 60)
 	testing.expect_value(t, k, 3)
-	testing.expect_value(t, plain, true)
+	testing.expect_value(t, m, 0)
 	hist = {}
 	hist[5] = 1 // one value: plain 7 + 5 = 12 bits beats full 20
-	k, plain = width_pick(&hist, 20, 1)
+	k, m = width_pick(&hist, 20, 1)
 	testing.expect_value(t, k, 5)
-	testing.expect_value(t, plain, true)
+	testing.expect_value(t, m, 0)
 	hist = {}
 	hist[7] = 1 // 7 + 7 = 14 ties 1 + 13: the full-width form wins the tie
-	k, plain = width_pick(&hist, 13, 1)
+	k, m = width_pick(&hist, 13, 1)
 	testing.expect_value(t, k, -1)
 	hist = {}
 	hist[6] = 1 // 7 + 6 = 13 under 1 + 13: plain
-	k, plain = width_pick(&hist, 13, 1)
+	k, m = width_pick(&hist, 13, 1)
 	testing.expect_value(t, k, 6)
-	testing.expect_value(t, plain, true)
+	testing.expect_value(t, m, 0)
 	hist = {}
-	hist[0] = 9 // escape at 0: 7 + 9 + 14 = 30; plain at 1: 7 + 10 = 17
+	hist[0] = 9 // two widths at 0: 12 + 9 + 2 = 23; plain at 1: 7 + 10 = 17
 	hist[1] = 1
-	k, plain = width_pick(&hist, 13, 10)
+	k, m = width_pick(&hist, 13, 10)
 	testing.expect_value(t, k, 1)
-	testing.expect_value(t, plain, true)
+	testing.expect_value(t, m, 0)
 	hist = {}
 	hist[12] = 3 // the widest bucket is full: plain never picked
-	k, plain = width_pick(&hist, 12, 3)
+	k, m = width_pick(&hist, 12, 3)
 	testing.expect_value(t, k, -1)
+	hist = {}
+	hist[3] = 50 // two groups: 12 + 50 * 4 + 50 * 10 = 712, plain at 9 bits 907
+	hist[9] = 50
+	k, m = width_pick(&hist, 20, 100)
+	testing.expect_value(t, k, 3)
+	testing.expect_value(t, m, 9)
+	hist = {}
+	hist[0] = 3 // two widths at 0: 12 + 3 + 4 = 19 ties plain at 3: 7 + 12, and plain wins
+	hist[3] = 1
+	k, m = width_pick(&hist, 13, 4)
+	testing.expect_value(t, k, 3)
+	testing.expect_value(t, m, 0)
+	hist = {}
+	hist[2] = 90 // a delta longer than full: m stops at full
+	hist[7] = 9
+	hist[13] = 1
+	k, m = width_pick(&hist, 12, 100)
+	testing.expect_value(t, k, 2)
+	testing.expect_value(t, m, 12)
+	hist = {}
+	hist[1] = 90 // m = 32, the most the header's 5 bits hold
+	hist[32] = 1
+	k, m = width_pick(&hist, 32, 91)
+	testing.expect_value(t, k, 1)
+	testing.expect_value(t, m, 32)
 }
 
 @(test)
@@ -636,5 +661,142 @@ test_bits_id_sets_flip_forms :: proc(t: ^testing.T) {
 			check(t, bad[:n], m, got[:])
 		}
 		for cut in 0 ..< n { check(t, buf[:cut], m, got[:]) }
+	}
+}
+
+// The flags of a plane read back at every density around the words' edges, in the form a plain
+// recount says is the smallest; every cut to fewer bytes is refused; the scratch is
+// clear after each.
+@(test)
+test_bits_flags :: proc(t: ^testing.T) {
+	MAX :: 300
+	words, back: [(MAX + 63) / 64]u64
+	flags: [MAX]bool
+	buf: [MAX]u8
+	forms: [3]int // all the same, raw, gaps
+	state := rand.create(11)
+	context.random_generator = rand.default_random_generator(&state)
+	for n in ([?]int{1, 2, 5, 31, 32, 33, 63, 64, 65, 100, 127, 128, 129, 192, 299, MAX}) {
+		for percent in ([?]int{0, 1, 3, 10, 25, 32, 40, 50, 60, 75, 90, 98, 100}) {
+			for _ in 0 ..< 8 {
+				ones := 0
+				for &f, i in flags[:n] {
+					f = rand.int_max(100) < percent
+					ones += int(f)
+					words[i / 64] |= u64(f) << uint(i % 64)
+				}
+				// The size by a walk over the flags.
+				want := 2
+				if ones != 0 && ones != n {
+					rare := ones * 2 <= n
+					count := ones if rare else n - ones
+					k: uint
+					for (n - count) / count >> (k + 1) != 0 { k += 1 }
+					gaps := 1 + gamma_bits(u32(count)) + 5
+					prev := -1
+					for f, i in flags[:n] {
+						if f != rare { continue }
+						gaps += egk_bits(u32(i - prev - 1), k)
+						prev = i
+					}
+					form := 2 if gaps < n && count * 3 < n else 1
+					forms[form] += 1
+					want = 2 + (gaps if form == 2 else n)
+				} else {
+					forms[0] += 1
+				}
+				w := writer(buf[:])
+				flags_put(&w, words[:], n)
+				testing.expect_value(t, written(&w), want)
+				testing.expect_value(t, words, 0)
+				_, ok := finish(&w)
+				testing.expect(t, ok)
+				rd := reader(buf[:])
+				most, ok2 := flags_get(&rd, back[:], n)
+				testing.expect(t, ok2)
+				testing.expect_value(t, rd.pos, want)
+				set := 0
+				for f, i in flags[:n] {
+					bit := back[i / 64] >> uint(i % 64) & 1 == 1
+					set += int(bit)
+					testing.expectf(t, f == (bit != most), "flag %d of %d, %d%%", i, n, percent)
+				}
+				if most { testing.expect(t, set * 2 < n) }
+				back = 0
+				for end in 0 ..< (want + 7) / 8 {
+					rd = reader(buf[:end])
+					_, ok2 = flags_get(&rd, back[:], n)
+					testing.expectf(t, !ok2, "%d bytes of %d bits taken", end, want)
+					testing.expect_value(t, back, 0)
+				}
+			}
+		}
+	}
+	for n in forms { testing.expect(t, n > 100) }
+}
+
+// Gaps no writer makes: more of them than flags, one past the last flag, the longest an order
+// takes. Each is refused with the scratch clear; the last flag itself is taken.
+@(test)
+test_bits_flags_hostile :: proc(t: ^testing.T) {
+	N :: 70
+	Case :: struct { count: u32, k: uint, gap: u32, ok: bool }
+	for q in ([?]Case{
+		{1, 0, N - 1, true},
+		{1, 0, N, false},
+		{1, 31, 1 << 31 - 1, false},
+		{1, 31, 1 << 32 - 1, false},
+		{2, 0, N - 1, false},
+		{N, 0, 0, true},
+		{N + 1, 0, 0, false},
+		{1 << 31, 0, 0, false},
+	}) {
+		buf: [64]u8
+		words: [2]u64
+		w := writer(buf[:])
+		put(&w, 0b110, 3)
+		gamma_put(&w, q.count)
+		put(&w, u32(q.k), 5)
+		egk_put(&w, q.gap, q.k)
+		for _ in 1 ..< min(q.count, N + 1) { egk_put(&w, 0, q.k) }
+		_, fit := finish(&w)
+		testing.expect(t, fit)
+		rd := reader(buf[:])
+		most, ok := flags_get(&rd, words[:], N)
+		testing.expectf(t, ok == q.ok && !most, "%v", q)
+		if !ok { testing.expect_value(t, words, 0) }
+		if q.count == N { testing.expect_value(t, words, [2]u64{~u64(0), 1 << (N - 64) - 1}) }
+	}
+}
+
+// put_fast writes what put writes, at every width from every offset, in a buffer of the smallest
+// size room takes; a byte less and room refuses.
+@(test)
+test_bits_put_fast :: proc(t: ^testing.T) {
+	r := u32(1)
+	for start in uint(0) ..< 32 {
+		a, b: [256]u8
+		wa, wb := writer(a[:]), writer(b[:])
+		put(&wa, 0, start)
+		put(&wb, 0, start)
+		bound := 0
+		for n in uint(0) ..= 32 { bound += int(n) }
+		least := (int(start) + bound) / 8 + 8
+		wb.buf = b[:least - 1]
+		testing.expect(t, !room(&wb, bound))
+		wb.buf = b[:least]
+		testing.expect(t, room(&wb, bound))
+		for i in uint(0) ..= 32 {
+			n := i * 7 % 33
+			r = r * 1664525 + 1013904223
+			v := u32(u64(r) & (1 << n - 1))
+			put(&wa, v, n)
+			put_fast(&wb, v, n)
+			testing.expect_value(t, written(&wb), written(&wa))
+		}
+		na, _ := finish(&wa)
+		nb, fit := finish(&wb)
+		testing.expect(t, fit && na == nb)
+		testing.expect_value(t, a, b)
 	}
 }
