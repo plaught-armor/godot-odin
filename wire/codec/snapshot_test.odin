@@ -3784,3 +3784,391 @@ test_owned_marks_go :: proc(t: ^testing.T) {
 	testing.expect_value(t, peer_held(p, 0), 3)
 	testing.expect_value(t, errors, 0)
 }
+
+// A game with clients that come and go, over links that lose, delay and reorder: each case draws
+// its own history cap, flight list, workers and clients from its number. No packet may be
+// refused but as stale, what the server holds for a client is what the client has after every ack, and once
+// the game rests every client ends with exactly what it should see.
+SOAK_CASES :: 60
+SOAK_TICKS :: 1000 // of play, per case
+SOAK_REST  :: 200 // ticks a client may take to end up equal, on a clean link
+
+@(private = "file")
+SOAK_PEERS :: 6
+
+@(private = "file")
+Soak_Packet :: struct {
+	at:   int, // the tick it arrives
+	pkt:  []u8,
+	full: bool, // on the reliable channel: late, never lost
+}
+
+@(private = "file")
+Soak_Ack :: struct {
+	at:  int,
+	ack: Ack,
+}
+
+@(private = "file")
+Soak_Peer :: struct {
+	on:                  bool,
+	p:                   Peer,
+	c:                   Client,
+	ships:               #soa[]Test_Ship,
+	units:               #soa[]Test_Unit,
+	down:                [dynamic]Soak_Packet,
+	up:                  [dynamic]Soak_Ack,
+	rel:                 [2][dynamic]u32, // relevant ids, ascending
+	all:                 [2]bool, // no relevance set: every id
+	loss, delay, jitter: int, // percent, and ticks
+	mute, noack:         int, // nothing passes, and no ack leaves, before this tick
+	budget:              int,
+}
+
+// How often the cases took each path, so that a soak that stops taking one fails. No_Baseline has
+// no count: the server's deltas are against what the client acked, so none is expected.
+@(private = "file")
+Soak_Count :: struct { applied, stale, forced, budgets, owned, leaves: int }
+
+@(private = "file")
+Soak :: struct {
+	w:       World, // peer, client and the client's slots unused
+	peers:   []Soak_Peer,
+	live:    [SOAK_PEERS]^Peer, // this tick's clients, and their acks
+	acks:    [SOAK_PEERS]Ack,
+	workers: []Worker, // none: server_encode for each client in turn
+	threads: bool, // each worker's range on a thread of its own
+	seed:    int,
+	tick:    int,
+	count:   Soak_Count,
+}
+
+@(private = "file")
+soak_chance :: proc(so: ^Soak, one_in: int) -> bool { return rand.int_max(one_in, so.w.g) == 0 }
+
+@(private = "file")
+soak_pick :: proc(so: ^Soak, v: ..int) -> int { return v[rand.int_max(len(v), so.w.g)] }
+
+@(private = "file")
+soak_init :: proc(t: ^testing.T, so: ^Soak, seed: int) -> bool {
+	w := &so.w
+	so.seed = seed
+	w.codec, _ = test_codec()
+	w.ships, w.units = make(#soa[]Test_Ship, SHIPS), make(#soa[]Test_Unit, UNITS)
+	w.r = rand.create(u64(seed))
+	w.g = rand.default_random_generator(&w.r)
+	so.peers = make([]Soak_Peer, SOAK_PEERS)
+	for &q in so.peers { q.ships, q.units = make(#soa[]Test_Ship, SHIPS), make(#soa[]Test_Unit, UNITS) }
+	cap_bytes := soak_pick(so, 0, 0, 400_000)
+	s := &w.server
+	if !testing.expect(t, server_init(s, &w.codec, {SHIPS, UNITS}, {&w.ships, &w.units}, context.allocator, count_errors, true, cap_bytes)) { return false }
+	s.view.flight_slots = soak_pick(so, 0, 4, 64)
+	s.view.flight_table_only = soak_chance(so, 4)
+	so.workers = make([]Worker, seed % 4)
+	so.threads = seed % 8 >= 4
+	for &wk in so.workers { if !testing.expect(t, worker_init(s, &wk)) { return false } }
+	return true
+}
+
+@(private = "file")
+soak_destroy :: proc(so: ^Soak) {
+	for &q in so.peers {
+		if q.on { soak_leave(so, &q) }
+		delete(q.ships)
+		delete(q.units)
+		delete(q.down)
+		delete(q.up)
+		for r in q.rel { delete(r) }
+	}
+	delete(so.peers)
+	for &wk in so.workers { worker_destroy(&wk) }
+	delete(so.workers)
+	server_destroy(&so.w.server)
+	delete(so.w.ships)
+	delete(so.w.units)
+}
+
+@(private = "file")
+soak_leave :: proc(so: ^Soak, q: ^Soak_Peer) {
+	peer_destroy(&so.w.server, &q.p)
+	client_destroy(&q.c)
+	for d in q.down { delete(d.pkt) }
+	clear(&q.down)
+	clear(&q.up)
+	q.on = false
+	so.count.leaves += 1
+}
+
+// Another set of relevant ids for each kind, one that fits under the hold cap with the owned ids.
+@(private = "file")
+soak_look :: proc(so: ^Soak, q: ^Soak_Peer) {
+	g := so.w.g
+	for k in 0 ..< 2 {
+		clear(&q.rel[k])
+		reserve(&q.rel[k], 1) // an empty set, never a nil one
+		n, most, step := so.w.server.max_n[k], rand.int_max(min(120, q.p.kinds[k].cap - 3), g), 1 + rand.int_max(3, g)
+		for i := rand.int_max(n, g); i < n && len(q.rel[k]) < most; i += step { append(&q.rel[k], u32(i)) }
+	}
+}
+
+@(private = "file")
+soak_join :: proc(t: ^testing.T, so: ^Soak, q: ^Soak_Peer) -> bool {
+	w, g := &so.w, so.w.g
+	most := [2]int{soak_pick(so, SHIPS, 250, 160, 14), soak_pick(so, UNITS, 260, 400, 45)} // the last: sparse
+	q.budget = soak_pick(so, 0, 0, 1200 * 60, 400 * 60, 300 * 60)
+	if !testing.expect(t, peer_init(&w.server, &q.p, q.budget, 60, 0 if q.budget == 0 else 40, most[:])) { return false }
+	if !testing.expect(t, client_init(&q.c, &w.codec, {SHIPS, UNITS}, {&q.ships, &q.units}, context.allocator, count_errors)) {
+		peer_destroy(&w.server, &q.p)
+		return false
+	}
+	q.on = true
+	q.all = {most[0] == SHIPS && soak_chance(so, 3), most[1] == UNITS && soak_chance(so, 3)}
+	q.loss, q.delay, q.jitter = soak_pick(so, 0, 5, 20, 50), rand.int_max(12, g), 1 + rand.int_max(6, g)
+	q.mute, q.noack = 0, 0
+	soak_look(so, q)
+	return true
+}
+
+// A client's own changes this tick: its link, its budget, what is relevant to it, what it owns.
+@(private = "file")
+soak_change :: proc(t: ^testing.T, so: ^Soak, q: ^Soak_Peer) {
+	s, g := &so.w.server, so.w.g
+	if soak_chance(so, 400) { q.mute = so.tick + rand.int_max(120, g) }
+	if soak_chance(so, 400) { q.noack = so.tick + rand.int_max(120, g) }
+	if soak_chance(so, 12) { soak_look(so, q) }
+	if soak_chance(so, 200) {
+		q.budget = soak_pick(so, 0, 1200 * 60, 400 * 60, 5000 * 60)
+		_, _, ok := set_budget(s, &q.p, q.budget, 60, 40)
+		testing.expect(t, ok)
+		so.count.budgets += 1
+	}
+	if soak_chance(so, 300) {
+		_, _, _, forced := peer_free_held(s, &q.p, 40 + rand.int_max(60, g))
+		so.count.forced += int(forced)
+	}
+	for k in 0 ..< 2 {
+		pk := &q.p.kinds[k]
+		pk.relevant = nil if q.all[k] else q.rel[k][:]
+		for j := pk.n_owned - 1; j >= 0; j -= 1 {
+			if !id_has(s.ids[k].present, pk.owned[j]) || soak_chance(so, 200) { peer_own(s, &q.p, k, pk.owned[j], false) }
+		}
+		if !soak_chance(so, 30) || pk.n_owned >= 3 || pk.n + pk.n_owned >= pk.cap { continue }
+		id := u32(rand.int_max(s.max_n[k], g))
+		if id_has(s.ids[k].present, id) && peer_own(s, &q.p, k, id) { so.count.owned += 1 }
+	}
+}
+
+// The newest ack that has arrived. The server also takes the others, in the order they came, when
+// it runs without workers.
+@(private = "file")
+soak_acks :: proc(so: ^Soak, q: ^Soak_Peer) -> (newest: Ack) {
+	for j := 0; j < len(q.up); {
+		if q.up[j].at > so.tick { j += 1; continue }
+		a := q.up[j].ack
+		unordered_remove(&q.up, j)
+		if len(so.workers) == 0 { server_ack(&so.w.server, &q.p, a) }
+		if a.newest > newest.newest { newest = a }
+	}
+	return
+}
+
+// The server holds for the client what the client has, at the tick of the client's newest ack.
+@(private = "file")
+soak_held :: proc(t: ^testing.T, so: ^Soak, q: ^Soak_Peer) -> bool {
+	c, p, s := &q.c, &q.p, &so.w.server
+	if p.acked == 0 || p.acked != c.newest || ring_find(&s.ring, p.acked) == nil { return true }
+	cs := ring_find(&c.ring, c.newest)
+	for k in 0 ..< 2 {
+		kd, pk, n := &so.w.codec.kinds[k], &p.kinds[k], s.max_n[k]
+		sb := server_block_make(s, k)
+		defer delete(sb)
+		if !server_block(s, k, p.acked, sb) { continue }
+		for id in 0 ..< u32(n) {
+			flags := track_flags(pk, id)
+			held := flags & FL_H != 0
+			if id_has(cs.kinds[k].present, id) != held {
+				testing.expectf(t, false, "case %d tick %d kind %d id %d: held %v, the client has it %v", so.seed, so.tick, k, id, held, !held)
+				return false
+			}
+			if held && flags & FL_X == 0 && !slot_equal(kd, c.hist[k].cur, sb, n, id) {
+				testing.expectf(t, false, "case %d tick %d kind %d id %d: held, not marked stale, and not equal", so.seed, so.tick, k, id)
+				return false
+			}
+		}
+	}
+	return true
+}
+
+@(private = "file")
+soak_send :: proc(so: ^Soak, q: ^Soak_Peer, pkt: []u8, full: bool) {
+	g := so.w.g
+	if pkt == nil { return }
+	if !full && (so.tick < q.mute || rand.int_max(100, g) < q.loss) { return }
+	at := max(so.tick, q.mute) + q.delay + rand.int_max(q.jitter, g)
+	append(&q.down, Soak_Packet{at, slice.clone(pkt), full})
+}
+
+// The server's step for every client, by server_encode or by the workers' ranges.
+@(private = "file")
+soak_serve :: proc(t: ^testing.T, so: ^Soak) -> bool {
+	s := &so.w.server
+	who: [SOAK_PEERS]^Soak_Peer
+	n := 0
+	for &q in so.peers {
+		if !q.on { continue }
+		so.live[n], who[n], so.acks[n] = &q.p, &q, soak_acks(so, &q)
+		n += 1
+	}
+	if len(so.workers) == 0 {
+		for q in who[:n] {
+			if !soak_held(t, so, q) { return false }
+			pkt, full := server_encode(s, &q.p)
+			soak_send(so, q, pkt, full)
+		}
+		return true
+	}
+	jobs: [4]Range_Job
+	at := 0
+	for &wk, i in so.workers {
+		end := n if i == len(so.workers) - 1 else at + rand.int_max(n - at + 1, so.w.g)
+		jobs[i] = {s, so.live[at:end], so.acks[at:end], &wk, false}
+		at = end
+	}
+	run := jobs[:len(so.workers)]
+	if so.threads { range_run(run) } else { for &j in run { j.ok = server_step_range(j.s, j.peers, j.acks, j.wk) } }
+	for j in run { testing.expect(t, j.ok) }
+	for &wk in so.workers { worker_replay(s, &wk) }
+	for q in who[:n] {
+		if !soak_held(t, so, q) { return false }
+		soak_send(so, q, q.p.pkt, q.p.pkt_full)
+	}
+	return true
+}
+
+// The client takes what has arrived and acks it.
+@(private = "file")
+soak_receive :: proc(t: ^testing.T, so: ^Soak, q: ^Soak_Peer) -> bool {
+	g := so.w.g
+	for j := 0; j < len(q.down); {
+		if q.down[j].at > so.tick { j += 1; continue }
+		d := q.down[j]
+		unordered_remove(&q.down, j)
+		r := client_apply(&q.c, d.pkt)
+		delete(d.pkt)
+		switch r {
+		case .None: so.count.applied += 1
+		case .Stale: so.count.stale += 1
+		case .No_Baseline, .Malformed:
+			testing.expectf(t, false, "case %d tick %d: %v, full %v, faults %v", so.seed, so.tick, r, d.full, q.c.stats.faults)
+			return false
+		}
+	}
+	if q.c.newest == 0 || so.tick < max(q.noack, q.mute) || rand.int_max(100, g) < q.loss { return true }
+	append(&q.up, Soak_Ack{so.tick + 1 + q.delay + rand.int_max(q.jitter, g), client_ack(&q.c)})
+	return true
+}
+
+@(private = "file")
+soak_play :: proc(t: ^testing.T, so: ^Soak) -> bool {
+	s := &so.w.server
+	changes := [3]int{2, 30, 90} // percent of the entities, by turns
+	for so.tick = 0; so.tick < SOAK_TICKS; so.tick += 1 {
+		world_step(&so.w, true, change = changes[so.tick / 150 % 3])
+		if soak_chance(so, 150) {
+			for k in 0 ..< 2 { for id in 0 ..< u32(s.max_n[k]) { if id_has(s.ids[k].present, id) && soak_chance(so, 2) { server_despawn(s, k, id) } } }
+		}
+		if !testing.expect(t, server_capture(s)) { return false }
+		for &q in so.peers {
+			if q.on && soak_chance(so, 900) { soak_leave(so, &q); continue }
+			if !q.on && (!soak_chance(so, 20) || !soak_join(t, so, &q)) { continue }
+			soak_change(t, so, &q)
+		}
+		if !soak_serve(t, so) { return false }
+		for &q in so.peers { if q.on && !soak_receive(t, so, &q) { return false } }
+	}
+	return true
+}
+
+// The client has exactly what is present and relevant or owned, at the server's newest values;
+// why is empty then.
+@(private = "file")
+soak_equal :: proc(so: ^Soak, q: ^Soak_Peer) -> (kind: int, id: u32, why: string) {
+	s, c := &so.w.server, &q.c
+	if c.newest == 0 { return 0, 0, "nothing applied" }
+	for k in 0 ..< 2 {
+		pk, n := &q.p.kinds[k], s.max_n[k]
+		has := client_present(c, k)
+		sb := server_block_make(s, k)
+		defer delete(sb)
+		if !server_block(s, k, s.tick, sb) { return k, 0, "no server values" }
+		for i in 0 ..< u32(n) {
+			want := id_has(s.ids[k].present, i)
+			if want && !q.all[k] { want = slice.contains(q.rel[k][:], i) || slice.contains(pk.owned[:pk.n_owned], i) }
+			if want != id_has(has, i) { return k, i, "missing" if want else "one too many" }
+			if want && !slot_equal(&so.w.codec.kinds[k], c.hist[k].cur, sb, n, i) { return k, i, "not the newest value" }
+		}
+	}
+	return 0, 0, ""
+}
+
+// The game rests and the links are clean: every client ends up equal.
+@(private = "file")
+soak_rest :: proc(t: ^testing.T, so: ^Soak) {
+	s := &so.w.server
+	for &q in so.peers {
+		if !q.on { continue }
+		for d in q.down {
+			if d.full { testing.expect(t, client_apply(&q.c, d.pkt) != .Malformed) }
+			delete(d.pkt)
+		}
+		clear(&q.down)
+		clear(&q.up)
+		for k in 0 ..< 2 { q.p.kinds[k].relevant = nil if q.all[k] else q.rel[k][:] }
+	}
+	done: [SOAK_PEERS]bool
+	for tick in 1 ..= SOAK_REST {
+		testing.expect(t, server_capture(s))
+		for &q, i in so.peers {
+			if !q.on || done[i] { continue }
+			if q.c.newest != 0 { server_ack(s, &q.p, client_ack(&q.c)) }
+			pkt, _ := server_encode(s, &q.p)
+			if pkt != nil { testing.expect_value(t, client_apply(&q.c, pkt), Refusal.None) }
+			kind, id, why := soak_equal(so, &q)
+			done[i] = why == ""
+			testing.expectf(t, done[i] || tick < SOAK_REST, "case %d client %d after %d ticks of rest: kind %d id %d: %s", so.seed, i, tick, kind, id, why)
+		}
+	}
+}
+
+// With no client left nothing is held, and every id that is not present is free again.
+@(private = "file")
+soak_empty :: proc(t: ^testing.T, so: ^Soak) {
+	s := &so.w.server
+	for &q in so.peers { if q.on { soak_leave(so, &q) } }
+	for _ in 0 ..< SNAP_RING + 2 { testing.expect(t, server_capture(s)) }
+	for k in 0 ..< 2 {
+		held, waiting := 0, 0
+		for h in s.view.holds[k] { held += int(h != 0) }
+		for x in s.view.waiting[k] { waiting += int(x != 0) }
+		testing.expectf(t, held == 0 && waiting == 0, "case %d kind %d: with no client %d ids are held and %d words wait", so.seed, k, held, waiting)
+		n := words_count(s.ids[k].present)
+		testing.expectf(t, s.ids[k].nfree + n == s.max_n[k], "case %d kind %d: %d free and %d present, of %d", so.seed, k, s.ids[k].nfree, n, s.max_n[k])
+	}
+}
+
+@(test)
+test_soak :: proc(t: ^testing.T) {
+	errors = 0
+	sum: Soak_Count
+	for seed in 1 ..= SOAK_CASES {
+		so: Soak
+		defer soak_destroy(&so)
+		if !soak_init(t, &so, seed) || !soak_play(t, &so) { return }
+		soak_rest(t, &so)
+		soak_empty(t, &so)
+		a, b := transmute([6]int)sum, transmute([6]int)so.count
+		sum = transmute(Soak_Count)(a + b)
+	}
+	testing.expect_value(t, errors, 0)
+	for n, i in transmute([6]int)sum { testing.expectf(t, n >= SOAK_CASES / 2, "path %d of Soak_Count taken only %d times: %v", i, n, sum) }
+}
