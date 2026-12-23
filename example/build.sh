@@ -158,9 +158,10 @@ mkdir -p project/bin
 # wire's packages and their tests: the bit coding, the transport, the handshake, the channels
 # and the snapshots. wire/bench is a program, built by the bench step.
 # A failing run prints its whole report, which names the failing tests; a passing one, its summary.
+# A leak or a bad free in a test fails it; without the define it is only a warning nobody sees.
 wire_test() {
 	local test_out
-	if ! test_out=$(odin test "$@" -o:speed 2>&1); then
+	if ! test_out=$(odin test "$@" -o:speed -define:ODIN_TEST_FAIL_ON_BAD_MEMORY=true 2>&1); then
 		printf '%s\n' "$test_out" | tail -80
 		echo "wire tests: FAIL $*"
 		exit 1
