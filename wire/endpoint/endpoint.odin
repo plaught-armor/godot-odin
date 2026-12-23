@@ -485,6 +485,8 @@ Endpoint :: struct {
 	npending:   int, // server: conns in .Pending
 	nconfirmed: int, // server: conns in .Connected
 	now:        i64,
+	polling:    bool, // inside poll: close waits for its end
+	closing:    bool, // close was called in that poll: no more events
 	thread:     int,
 	offer:      crypto.Cipher, // .Encrypted: what a client offers, and what a server names in a refuse
 	takes:      bit_set[crypto.Cipher], // server, .Encrypted: offers it accepts
@@ -618,9 +620,12 @@ open :: proc(e: ^Endpoint, cfg: Config, allocator: mem.Allocator) -> bool {
 	return true
 }
 
-// Says goodbye to every connection, sends what is queued, and frees everything.
+// Says goodbye to every connection, sends what is queued, and frees everything. In an on_event
+// callback it takes effect when that poll ends, and no event follows it: keep e until poll returns,
+// and open it again only after. Closing twice does nothing.
 close :: proc(e: ^Endpoint, now_ns: i64) {
 	check_thread(e)
+	if e.polling { e.closing = true; return }
 	e.now = now_ns
 	for &c, i in e.conns {
 		if c.state == .Connected || c.state == .Pending { send_disconnect(e, i, .Closed) }
@@ -663,7 +668,7 @@ conn_of :: proc "contextless" (e: ^Endpoint, h: Conn_Handle) -> int {
 
 @(private)
 emit :: proc(e: ^Endpoint, ev: Event) {
-	if e.cfg.on_event != nil { e.cfg.on_event(e.cfg.user, e, ev) }
+	if e.cfg.on_event != nil && !e.closing { e.cfg.on_event(e.cfg.user, e, ev) }
 }
 
 @(private)
@@ -858,6 +863,7 @@ server :: proc(e: ^Endpoint) -> (Conn_Handle, bool) {
 poll :: proc(e: ^Endpoint, now_ns: i64) {
 	check_thread(e)
 	e.now = now_ns
+	e.polling = true
 	for _ in 0 ..< 64 {
 		rx := transport.recv_batch(&e.t, now_ns)
 		if e.t.rx_raw == 0 { break } // not len(rx) == 0: a batch of dropped datagrams is empty too
@@ -898,6 +904,11 @@ poll :: proc(e: ^Endpoint, now_ns: i64) {
 		}
 	}
 	tx_flush(e)
+	e.polling = false
+	if e.closing {
+		e.closing = false
+		close(e, now_ns)
+	}
 }
 
 // Sends what is queued without waiting for the next poll.

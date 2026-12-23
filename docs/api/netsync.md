@@ -182,6 +182,10 @@ one thread; a game that runs its network off the main thread opens the endpoint 
 A call from another thread panics under `-debug` and, in a release build, logs one error and
 does nothing.
 
+`endpoint.close` may be called in an `on_event` callback, on a "kicked" message for example. It takes
+effect when that `poll` returns, and no event follows it. Keep the `Endpoint` and what `user` points
+to until then, and open it again only after.
+
 `build_hash` goes in every hello and, when encrypted, into the Noise prologue. A server refuses a
 client whose hash differs, and both sides log an error naming both hashes. The codec's hash
 changes with every synced struct, tag and seed; a game that changes its channel list or anything
