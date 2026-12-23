@@ -2,6 +2,7 @@ package codec
 
 import "core:math/rand"
 import "core:testing"
+import "core:time"
 import "../transport"
 
 // A server ticking at 60 Hz and a client whose frames run at their own pace, over two delayed
@@ -47,6 +48,9 @@ Clock_Sim :: struct {
 	next_frame: i64,
 	upq, downq: [dynamic]Packet,
 	missing:    int, // the server's missing inputs since the last mark
+	loss:       f32, // the share of input packets and delta snapshots lost
+	last:       u32, // no tick after it on either side; 0 for no end
+	over:       int, // server ticks due since the last one
 	gen:        rand.Generator,
 	rs:         rand.Default_Random_State,
 }
@@ -103,6 +107,7 @@ csim_destroy :: proc(s: ^Clock_Sim) {
 
 @(private = "file")
 send :: proc(s: ^Clock_Sim, q: ^[dynamic]Packet, pkt: []u8, delay: i64) {
+	if s.loss > 0 && rand.float32(s.gen) < s.loss { return }
 	d := Packet{at = s.now + delay + (i64(rand.uint64(s.gen) % u64(s.jitter + 1)) if s.jitter > 0 else 0)}
 	append(&d.pkt, ..pkt)
 	append(q, d)
@@ -130,24 +135,38 @@ csim_run :: proc(t: ^testing.T, s: ^Clock_Sim, ms: int) -> bool {
 		s.now += MS
 		// Server: tick k at k periods.
 		if s.now < s.stall_to { s.lost += MS }
-		for i64(s.server.tick + 1) * s.clock.period <= s.now - s.lost {
+		for (i64(s.server.tick) + i64(s.over) + 1) * s.clock.period <= s.now - s.lost {
 			for recv(s, &s.upq, &buf) {
 				ack, ok := input_server_take(&s.isrv, buf[:], s.server.tick)
 				if ok { server_ack(&s.server, &s.peer, ack) }
+			}
+			if s.last != 0 && s.server.tick == s.last {
+				s.over += 1
+				if s.last == MAX { testing.expect(t, !server_capture(&s.server)) }
+				continue
 			}
 			if !inputs_for(&s.isrv, s.server.tick + 1, {&s.smove, &s.saim}) { s.missing += 1 }
 			s.ships.pos[0].x += 0.1
 			if !testing.expect(t, server_capture(&s.server)) { return false }
 			s.peer.slack = input_slack(&s.isrv, s.server.tick)
-			pkt, _ := server_encode(&s.server, &s.peer)
+			pkt, full := server_encode(&s.server, &s.peer)
+			loss := s.loss
+			if full { s.loss = 0 }
 			if len(pkt) > 0 { send(s, &s.downq, pkt, s.down) }
+			s.loss = loss
 		}
 		// Client: a frame.
 		if s.now < s.next_frame { continue }
 		s.next_frame = s.now + (s.hitch if s.hitch > 0 else s.frame)
 		s.hitch = 0
 		for recv(s, &s.downq, &buf) { client_apply(&s.client, buf[:]) }
-		n := client_clock(&s.clock, &s.client, s.now)
+		n := 0
+		if s.last == 0 || s.last == MAX || s.clock.tick < s.last { n = client_clock(&s.clock, &s.client, s.now) }
+		// A low last tick is no end to the clock: cut here as it cuts at MAX.
+		if s.last != 0 && s.clock.tick > s.last {
+			n = max(0, n - int(s.clock.tick - s.last))
+			s.clock.tick = s.last
+		}
 		for i in 0 ..< n {
 			tick := s.clock.tick - u32(n - 1 - i)
 			if !testing.expect(t, input_client_capture(&s.icl, tick, {&s.move, &s.aim})) { return false }
@@ -323,6 +342,41 @@ clock_limit :: proc(t: ^testing.T) {
 		testing.expect_value(t, client_clock(&cl, &c, 1 + 13 * cl.period), 1)
 		testing.expect_value(t, cl.fresh, start + PRED_RING - 1)
 		testing.expect_value(t, cl.stats.lagged, 9)
+	}
+}
+
+// The clock, the inputs and the acks over the last 200 ticks before MAX and 100 after, with loss
+// and jitter, beside a twin that ends as many ticks after a low start (limit_predict_twin).
+@(test)
+limit_clock_twin :: proc(t: ^testing.T) {
+	testing.set_fail_timeout(t, 60 * time.Second)
+	for seed in u64(90) ..< 93 {
+		hi, lo: Clock_Sim
+		defer csim_destroy(&hi)
+		defer csim_destroy(&lo)
+		starts := [2]u32{MAX - 200, (MAX - 200) % (1 << 16)}
+		for s, i in ([2]^Clock_Sim{&hi, &lo}) {
+			if !csim_init(t, s, seed, 40 * MS, 30 * MS, 20 * MS) { return }
+			server_start_at(&s.server, starts[i])
+			s.last = starts[i] + 200
+			s.loss = 0.2
+			s.now = i64(starts[i]) * s.clock.period
+			s.next_frame = s.now
+		}
+		for ms in 1 ..= 5000 {
+			if !csim_run(t, &hi, 1) || !csim_run(t, &lo, 1) { return }
+			ok := MAX - hi.clock.tick == lo.last - lo.clock.tick || hi.client.newest == 0
+			ok &&= MAX - hi.server.tick == lo.last - lo.server.tick && hi.over == lo.over
+			ok &&= hi.server.stats == lo.server.stats && hi.isrv.stats == lo.isrv.stats && hi.client.stats == lo.client.stats
+			ok &&= hi.missing == lo.missing && hi.got[0] == lo.got[0]
+			if hi.clock.tick < MAX { ok &&= hi.clock.stats == lo.clock.stats }
+			if !testing.expectf(t, ok, "seed %d, ms %d: the twins differ at ticks %d and %d", seed, ms, hi.clock.tick, lo.clock.tick) { return }
+		}
+		testing.expect_value(t, hi.server.tick, MAX)
+		testing.expect_value(t, hi.icl.newest, MAX)
+		testing.expect(t, hi.over >= 99)
+		testing.expect(t, hi.client.newest > MAX - 8)
+		testing.expect_value(t, cerrors, 2)
 	}
 }
 

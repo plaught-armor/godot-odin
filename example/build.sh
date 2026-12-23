@@ -203,8 +203,8 @@ done
 # example's own netsync codec, from Net_Unit in src/netsync.odin.
 "$scratch/codecgen" src --out "$scratch/codec/example_gen_codec.odin" --package example --prefix net_ --state Net_Unit --message Net_Buy --message Net_Say --seed 0x6e65 >/dev/null
 if ! diff -u src/gen_codec.odin "$scratch/codec/example_gen_codec.odin"; then echo "codec golden src/gen_codec.odin: FAIL rerun tools/codecgen"; exit 1; fi
-# and the predicted ship's, from Pred_Ship and Pred_Move in src/netsync_predict.odin.
-"$scratch/codecgen" src --out "$scratch/codec/example_gen_pred_codec.odin" --package example --prefix pship_ --state Pred_Ship --input Pred_Move --seed 0x7072 >/dev/null
+# and the predicted ship's, from Pred_Ship, Pred_Move and Pred_Note in src/netsync_predict.odin.
+"$scratch/codecgen" src --out "$scratch/codec/example_gen_pred_codec.odin" --package example --prefix pship_ --state Pred_Ship --input Pred_Move --message Pred_Note --seed 0x7072 >/dev/null
 if ! diff -u src/gen_pred_codec.odin "$scratch/codec/example_gen_pred_codec.odin"; then echo "codec golden src/gen_pred_codec.odin: FAIL rerun tools/codecgen"; exit 1; fi
 echo "codec golden: PASS"
 # Message types codecgen refuses: each case is the error it prints, then a package's source.

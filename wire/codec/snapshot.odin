@@ -22,8 +22,8 @@ package codec
 // masks per kind, plus each client's view (view.odin). No packet passes endpoint.MAX_MESSAGE or the
 // client's budget: what does not fit goes in later ticks. Absent slots are zero in every snapshot.
 //
-// Ticks: the first captured tick is 1; 0 means none. A u32 tick wraps after 2^32 ticks, about 2.2
-// years at 60 Hz: capture refuses to go past the last one instead of wrapping.
+// Ticks: the first captured tick is 1; 0 means none. They do not wrap: the last one is 2^32 - 1,
+// about 2.2 years at 60 Hz, and capture refuses to go past it.
 //
 // Server to client, a bit stream (bits.odin), no magic, version or schema hash: the hello's build
 // check (BUILD_HASH) already refused a peer with another codec.

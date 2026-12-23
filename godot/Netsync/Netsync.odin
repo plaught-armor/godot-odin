@@ -423,7 +423,7 @@ cut_conn :: proc(s: ^Server, e: ^endpoint.Endpoint, i: int, now_ns: i64) {
 // Captures the game's state as the next tick (s.snap.tick) and queues it for every connected
 // client, then sends each client's queued messages. A client whose acks fell ACK_LIMIT_S behind
 // is dropped, and on_event gets its Disconnected from inside this call (cut_silent). False when
-// the capture was refused (logged).
+// the capture was refused (logged), and always once the last tick, max(u32), was captured.
 server_tick :: proc(s: ^Server, e: ^endpoint.Endpoint, now_ns: i64) -> bool {
 	for live, i in s.is_live {
 		if live { msg_send_queued(&s.msgs[i], e, now_ns) }
