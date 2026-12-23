@@ -491,6 +491,7 @@ mismatch:
 | `pod string bad` | `tools/odin_podgen.py` must refuse a `string` field, naming it and pointing at `godot.Text_Column`. Runs even without an engine path. |
 | `pod padding bad` | A `// pod` struct that Odin pads past the sum of its fields must fail to build, naming the struct. Runs even without an engine path. |
 | `pod stale bad` | A `// pod` struct changed without rerunning `tools/odin_podgen.py` must fail to build with `rerun it`. Runs even without an engine path. |
+| `docgen golden` | `example/golden/docgen.txt`: the help XML `tools/odin_docgen.py` writes for a small class with a signal, an enum and a two-paragraph comment. Runs even without an engine path. |
 | `classdb golden` | `example/golden/classdb.txt`: every class, property (with type, hint and usage), method, signal, enum and constant the example registers, written by `example/project/golden_classdb.gd`. |
 | `trace golden` | `example/golden/trace.txt`: the result of setting every property and calling every method with arguments made from its registered types, written by `example/project/golden_trace.gd`. |
 | `release-trace golden` | `example/golden/release-trace.txt`: the lines of `trace.txt` that differ in a game exported in release with an `-o:speed` library. Needs the engine's release template, beside the engine or installed for its version; without one the run prints `release export: SKIP`. |
