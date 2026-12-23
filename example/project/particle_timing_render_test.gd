@@ -8,7 +8,7 @@ extends SceneTree
 # - the first's box must not have moved since the shift;
 # - the second's must have gone about 3 times as far as the fourth's since then;
 # - the third's must be about 6 units, 3 seconds at 2 units a second, ahead of the fourth's.
-# A node-drawn control system that does not read back makes it print SKIP instead.
+# A node-drawn control system that does not read back makes it print FAIL.
 
 const Verdict: GDScript = preload("res://render_verdict.gd")
 
@@ -78,7 +78,7 @@ func _process(_delta: float) -> bool:
 		var img: Image = view.get_texture().get_image()
 		if is_nan(_red_x(img, CONTROL_ROW)):
 			b.particle_timing_done()
-			print("particle timing render: SKIP no readback")
+			print("particle timing render: FAIL no readback")
 			return true
 		for z: float in ROWS:
 			at_shift.append(_red_x(img, z))

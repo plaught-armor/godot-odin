@@ -13,7 +13,7 @@ extends SceneTree
 #   on a renderer with trails, the third's tube must stretch over 2.5 to 4.5 units of its path:
 #   the 4 units its particle covers in a second, less the rounding of the tube's ends. Bind poses
 #   that put the tube's sections in the wrong places stretch it past 5.
-# A node-drawn control system that does not read back makes it print SKIP instead.
+# A node-drawn control system that does not read back makes it print FAIL.
 
 const Verdict: GDScript = preload("res://render_verdict.gd")
 
@@ -103,7 +103,7 @@ func _process(_delta: float) -> bool:
 		var img: Image = view.get_texture().get_image()
 		if not _lit(_at(img, 6, -6), Color(1, 0, 0)):
 			b.particle_draw_done()
-			print("particle draw render: SKIP no readback")
+			print("particle draw render: FAIL no readback")
 			return true
 		running_bad += _check("first emitter, its red box", _at(img, -6, -6), Color(1, 0, 0))
 		running_bad += _check(

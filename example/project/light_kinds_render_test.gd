@@ -11,7 +11,7 @@ extends SceneTree
 #   up not at all.
 # - Directional canvas lights, over a white rectangle that a CanvasModulate turns black: the red
 #   one must light it red, the green one, turned off, not at all.
-# A node-drawn control light in the spot view that does not read back makes it print SKIP instead.
+# A node-drawn control light in the spot view that does not read back makes it print FAIL.
 
 const Verdict: GDScript = preload("res://render_verdict.gd")
 
@@ -93,7 +93,7 @@ func _process(_delta: float) -> bool:
 	var spots: Image = spot_view.get_texture().get_image()
 	if not _lit(_at(spots, 0, 6), Color(1, 0, 0)):
 		b.light_kinds_done()
-		print("light kinds render: SKIP no readback")
+		print("light kinds render: FAIL no readback")
 		return true
 	var suns: Image = sun_view.get_texture().get_image()
 	var canvas: Image = canvas_view.get_texture().get_image()

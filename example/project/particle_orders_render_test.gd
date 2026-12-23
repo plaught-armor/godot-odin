@@ -17,7 +17,7 @@ extends SceneTree
 #   reverse lifetime, newest first, green; by view depth, farthest first, the nearer, green.
 # - About 2.5 seconds in the first has been emitted again, red, and the second is the older,
 #   green: drawn by index, the second must show, green, but by lifetime still the newer, red.
-# A node-drawn control system that does not read back makes it print SKIP instead.
+# A node-drawn control system that does not read back makes it print FAIL.
 
 const Verdict: GDScript = preload("res://render_verdict.gd")
 
@@ -122,7 +122,7 @@ func _process(_delta: float) -> bool:
 		var img: Image = view.get_texture().get_image()
 		if not _lit(_at(img, 8, 6), Color(1, 0, 0)):
 			b.particle_orders_done()
-			print("particle orders render: SKIP no readback")
+			print("particle orders render: FAIL no readback")
 			return true
 		running_bad += _check_bar("emitter aligned y to velocity", img, -8, true)
 		running_bad += _check_bar("local billboard keeping x", img, -2, false)

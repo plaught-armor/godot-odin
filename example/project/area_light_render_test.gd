@@ -9,7 +9,7 @@ extends SceneTree
 # - The bare 4 by 4 one over 3, not normalized, must light its floor more out near the edge.
 # - The bare 4 by 4 one over 9, normalized, must light its floor less in the middle than the one
 #   over 3 does.
-# A control floor left dark makes it print SKIP instead.
+# A control floor left dark makes it print FAIL.
 
 const Verdict: GDScript = preload("res://render_verdict.gd")
 
@@ -91,7 +91,7 @@ func _process(_delta: float) -> bool:
 		lit.append_array([_at(img, x + MIDDLE), _at(img, x + EDGE)])
 	if lit[0] < 0.05:
 		b.area_light_done()
-		print("area light render: SKIP no readback")
+		print("area light render: FAIL no readback")
 		return true
 	var bad: int = 0
 	if absf(lit[2] - lit[0]) > 0.03 or absf(lit[3] - lit[1]) > 0.03:

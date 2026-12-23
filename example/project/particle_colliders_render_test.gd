@@ -8,7 +8,7 @@ extends SceneTree
 #   small sphere and a small box beside them, and the third, with none, must draw red.
 # - Once Bag.particle_colliders_shift has moved the first box over the third emitter and grown the
 #   sphere and the second box to reach theirs, only the first emitter must draw red.
-# A node-drawn control system that does not read back makes it print SKIP instead.
+# A node-drawn control system that does not read back makes it print FAIL.
 
 const Verdict: GDScript = preload("res://render_verdict.gd")
 
@@ -69,7 +69,7 @@ func _process(_delta: float) -> bool:
 		var img: Image = view.get_texture().get_image()
 		if not _lit(_at(img, 0, 6), Color(1, 0, 0)):
 			b.particle_colliders_done()
-			print("particle colliders render: SKIP no readback")
+			print("particle colliders render: FAIL no readback")
 			return true
 		running_bad += _check("first emitter under the first box", _at(img, -6, 0), Color(0, 0, 0))
 		running_bad += _check("second emitter beside the small sphere", _at(img, 0, 0), Color(1, 0, 0))

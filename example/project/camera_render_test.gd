@@ -7,7 +7,7 @@ extends SceneTree
 # exposure dims where it leaves unshaded boxes as they are, on black. Each of Bag.CAMERAS setups has two 320 by 240 views of that world: one through a Camera3D
 # node, one through a bare camera attached to the view, and the two must draw the same. Each setup
 # must also draw other than setup 0, or its check proves nothing. A view through setup 0's node
-# that shows no red where the red box stands makes it print SKIP instead.
+# that shows no red where the red box stands makes it print FAIL.
 
 const Verdict: GDScript = preload("res://render_verdict.gd")
 
@@ -131,7 +131,7 @@ func _process(_delta: float) -> bool:
 	var red: Color = first.get_pixel(int(160.0 - 120.0 / (9.0 * tan(deg_to_rad(20.0)))), 120)
 	if red.r < 0.5 or red.g > 0.1:
 		b.camera_done()
-		print("camera render: SKIP no readback")
+		print("camera render: FAIL no readback")
 		return true
 	var bad: int = 0
 	for i: int in CAMERAS:

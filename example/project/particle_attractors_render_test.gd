@@ -11,7 +11,7 @@ extends SceneTree
 #   2 units +x; the second's, pushed along -Z by its sphere's directionality of 1, must have left
 #   it and not stayed at that sphere's center, on the emitter; the third's, under a box whose
 #   attenuation of 30 all but zeroes its pull 2 units out, must have stayed.
-# A node-drawn control system that does not read back makes it print SKIP instead.
+# A node-drawn control system that does not read back makes it print FAIL.
 
 const Verdict: GDScript = preload("res://render_verdict.gd")
 
@@ -75,7 +75,7 @@ func _process(_delta: float) -> bool:
 		var img: Image = view.get_texture().get_image()
 		if not _lit(_at(img, 0, 6), Color(1, 0, 0)):
 			b.particle_attractors_done()
-			print("particle attractors render: SKIP no readback")
+			print("particle attractors render: FAIL no readback")
 			return true
 		running_bad += _check("first emitter, its sphere at strength 0", _at(img, -6, 0), Color(1, 0, 0))
 		running_bad += _check("second emitter, its sphere at strength 0", _at(img, 0, 0), Color(1, 0, 0))

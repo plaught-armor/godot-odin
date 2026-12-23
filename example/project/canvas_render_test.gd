@@ -5,7 +5,7 @@ extends SceneTree
 # SubViewport through godot/canvas_items.odin, each a white 4-pixel square, moves, tints, hides and
 # shows them; a few frames on, each shown item's tint must be at its spot, each hidden one's spot the
 # clear color, and the far spot every item first went to empty. A node-drawn control square that does
-# not read back makes it print SKIP instead.
+# not read back makes it print FAIL.
 
 const Verdict: GDScript = preload("res://render_verdict.gd")
 
@@ -43,7 +43,7 @@ func _process(_delta: float) -> bool:
 	var clear: Color = img.get_pixel(5, 5)
 	if not _near(img.get_pixel(604, 444), Color(1, 0, 0)):
 		b.canvas_done()
-		print("canvas render: SKIP no readback")
+		print("canvas render: FAIL no readback")
 		return true
 	var bad: int = 0
 	for i: int in ITEMS:

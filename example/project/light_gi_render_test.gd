@@ -12,7 +12,7 @@ extends SceneTree
 #   and nothing voxelizes them again while the test runs. The control spot light, turned down
 #   with it, takes its bounce frame by frame and must leave the ceiling black.
 # A node-drawn control spot light, which bounces into every cascade, that does not light the
-# ceiling at first makes it print SKIP instead.
+# ceiling at first makes it print FAIL.
 
 const Verdict: GDScript = preload("res://render_verdict.gd")
 
@@ -120,7 +120,7 @@ func _process(_delta: float) -> bool:
 func _check_settled() -> bool:
 	if _ceiling(control_view) < 0.1:
 		b.light_gi_done()
-		print("light gi render: SKIP no readback")
+		print("light gi render: FAIL no readback")
 		return true
 	bad += _check_black("spot light with no global illumination", _ceiling(disabled_view))
 	bad += _check_black("spot light bouncing into cascade 0 only", _ceiling(cascade_view))

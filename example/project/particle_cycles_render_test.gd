@@ -14,7 +14,7 @@ extends SceneTree
 #   0 must still draw nothing.
 # The random emitter's third particle comes out at 2.57 seconds, not 2: the shader's hash of its
 # index puts it 0.57 of its third of the cycle late.
-# A node-drawn control system that does not read back makes it print SKIP instead.
+# A node-drawn control system that does not read back makes it print FAIL.
 
 const Verdict: GDScript = preload("res://render_verdict.gd")
 
@@ -96,7 +96,7 @@ func _process(_delta: float) -> bool:
 		var img: Image = view.get_texture().get_image()
 		if not _lit(_at(img, Vector2(8, 6)), Color(1, 0, 0)):
 			b.particle_cycles_done()
-			print("particle cycles render: SKIP no readback")
+			print("particle cycles render: FAIL no readback")
 			return true
 		running_bad += _check("one-shot emitter, its first box", img, 0, 0.5, Color(1, 0, 0))
 		running_bad += _check("amount ratio 0 emitter, at first", img, 1, 0.5, Color(0, 0, 0))

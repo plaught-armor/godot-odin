@@ -15,9 +15,8 @@ extends SceneTree
 #   new ones, and the second's kept. The first must draw nothing and the third's boxes must have
 #   been pushed 1 unit left of it, but the second must still draw nothing, its system still
 #   reading the kept texture. A freed texture the first still read would draw red, as no texture.
-# A node-drawn control system that does not read back makes it print SKIP instead, as the
-# Compatibility renderer, which has neither SDF colliders nor vector fields, does before running
-# them.
+# A node-drawn control system that does not read back makes it print FAIL. The Compatibility
+# renderer has neither SDF colliders nor vector fields, so there it prints SKIP before running them.
 
 const Verdict: GDScript = preload("res://render_verdict.gd")
 
@@ -117,7 +116,7 @@ func _process(_delta: float) -> bool:
 		var img: Image = view.get_texture().get_image()
 		if not _lit(_at(img, 8, 6), Color(1, 0, 0)):
 			b.particle_fields_done()
-			print("particle fields render: SKIP no readback")
+			print("particle fields render: FAIL no readback")
 			return true
 		running_bad += _check("first emitter, out of its SDF", _at(img, -8, -4), Color(1, 0, 0))
 		running_bad += _check("second emitter, inside its SDF", _at(img, 0, -4), Color(0, 0, 0))

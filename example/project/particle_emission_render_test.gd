@@ -9,7 +9,7 @@ extends SceneTree
 #   coordinates, must have gone with its emitter.
 # - The third's box, its emitter given a velocity of 2 units a second along +x, must have left the
 #   emitter going right; the fourth's, its emitter still, must have stayed on it.
-# A node-drawn control system that does not read back makes it print SKIP instead.
+# A node-drawn control system that does not read back makes it print FAIL.
 
 const Verdict: GDScript = preload("res://render_verdict.gd")
 
@@ -72,7 +72,7 @@ func _process(_delta: float) -> bool:
 			return false
 		if not _lit(_at(view.get_texture().get_image(), 6, 6), Color(1, 0, 0)):
 			b.particle_emission_done()
-			print("particle emission render: SKIP no readback")
+			print("particle emission render: FAIL no readback")
 			return true
 		b.particle_emission_move()
 		moved_ms = now

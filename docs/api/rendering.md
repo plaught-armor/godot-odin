@@ -317,8 +317,8 @@ Render tests, which example/build.sh runs per rendering method when a display is
 
 - `example/project/canvas_render_test.gd` makes 29 items through `Bag.canvas_place`, moves, tints,
   hides and shows them, and reads each spot back from a SubViewport. A node-drawn control square
-  that does not read back makes it print SKIP: on this host's Mesa with Wayland, the Compatibility
-  renderer hands back an empty image for every viewport.
+  that does not read back makes it fail: on this host's Mesa with Wayland, the Compatibility
+  renderer hands back an empty image for every viewport, but not under `tools/hidden_display.sh`.
 - `example/project/canvas_notifier_render_test.gd` gives four items notifiers, three in a viewport
   and one out of it. The three must each call their enter callback once and none its exit callback.
   Then one item's notifier is cleared, and it and another move out of view: only the other may call

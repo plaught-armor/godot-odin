@@ -13,7 +13,7 @@ extends SceneTree
 #   must draw nothing, and the second, at the 0.01 a system starts at, red.
 # - Two more sit each in the middle of a sphere: the first's sphere acts on no render layer, so it
 #   must draw red, and the second's on every one, so it must draw nothing.
-# A node-drawn control system that does not read back makes it print SKIP instead.
+# A node-drawn control system that does not read back makes it print FAIL.
 
 const Verdict: GDScript = preload("res://render_verdict.gd")
 
@@ -94,7 +94,7 @@ func _process(_delta: float) -> bool:
 	var img: Image = view.get_texture().get_image()
 	if not _lit(_at(img, 8, 6), Color(1, 0, 0)):
 		b.particle_queries_done()
-		print("particle queries render: SKIP no readback")
+		print("particle queries render: FAIL no readback")
 		return true
 	var got: PackedFloat32Array = b.particle_queries_read()
 	var bad: int = 0

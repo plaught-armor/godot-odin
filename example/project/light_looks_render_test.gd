@@ -10,7 +10,7 @@ extends SceneTree
 #   leave the plane black.
 # - In a view of its own, a blue directional light shining down that lights the sky only must
 #   leave the plane black.
-# A node-drawn control light that does not read back makes it print SKIP instead.
+# A node-drawn control light that does not read back makes it print FAIL.
 
 const Verdict: GDScript = preload("res://render_verdict.gd")
 
@@ -77,7 +77,7 @@ func _process(_delta: float) -> bool:
 	var img: Image = view.get_texture().get_image()
 	if not _lit(_at(img, 0, 6), Color(1, 0, 0)):
 		b.light_looks_done()
-		print("light looks render: SKIP no readback")
+		print("light looks render: FAIL no readback")
 		return true
 	var suns: Image = sun_view.get_texture().get_image()
 	var bad: int = 0
