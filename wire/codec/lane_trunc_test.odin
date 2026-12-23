@@ -44,10 +44,17 @@ lane_get_ref :: proc "contextless" (r: ^bits.Reader, blk: []$T, s_ids, c_ids: []
 			}
 			return ok
 		}
-		for id in c_ids {
+		flags: u64
+		for id, i in c_ids {
+			if i % 64 == 0 {
+				// Up to 32 flags a read, as lane_vals: a cut read gives 0 for all of them.
+				n := min(len(c_ids) - i, 64)
+				flags = u64(bits.get(r, uint(min(n, 32))))
+				if n > 32 { flags |= u64(bits.get(r, uint(n - 32))) << 32 }
+			}
 			v: u32
 			good: bool
-			if bits.get(r, 1) == 0 {
+			if flags >> uint(i % 64) & 1 == 0 {
 				v, good = lane_unzz(u32(blk[id]), bits.get(r, k) ~ (XOR & km), STEPS, CODE)
 			} else if m < BITS {
 				v, good = lane_unzz(u32(blk[id]), bits.get(r, m) ~ (XOR & (u32(1) << m - 1)), STEPS, CODE)
@@ -126,7 +133,7 @@ lane_get_truncation :: proc(t: ^testing.T) {
 		bits.put(&w, 19, 5) // k
 		bits.put(&w, 19, 5) // m - 1: 20 bits, absolute
 		for i in 0 ..< n {
-			bits.put(&w, 1, 1)
+			if i % 64 == 0 { bits.put_wide(&w, ~u64(0) >> uint(64 - min(n - i, 64)), uint(min(n - i, 64))) }
 			bits.put(&w, u32(i * 8191 % 819201), 20)
 		}
 		testing.expect(t, trunc_cuts(t, &w, buf[:], base[:], ids[:], 0, pre, 819201, 20, .Delta))
@@ -184,5 +191,35 @@ lane_get_fits_edge :: proc(t: ^testing.T) {
 		testing.expect(t, !r.bad)
 		testing.expect_value(t, r.pos, pre + bound)
 		testing.expect_value(t, got, cur)
+	}
+}
+
+// lane_put in a buffer of every length up to past the lane's size, with bytes after it that must
+// stay as they were: a lane that does not fit is refused by finish, one that does is the same bits.
+@(test)
+lane_put_room :: proc(t: ^testing.T) {
+	N :: 150
+	LEN :: 600
+	base, cur, ids: [N]u32
+	for i in 0 ..< N { ids[i] = u32(i); base[i] = 400000 + u32(i * 977) }
+	for far in ([?]u32{900, 300000}) { // long deltas, then absolute values
+		for i in 0 ..< N { cur[i] = base[i] + (u32(i % 4) if i % 3 != 0 else far + u32(i)) }
+		want: [LEN]u8
+		w := bits.writer(want[:])
+		lane_put(&w, cur[:], base[:], nil, ids[:], 20, 819201, 0, 0x15, .Delta)
+		testing.expect(t, want[0] & 3 == 0) // two widths
+		size, ok := bits.finish(&w)
+		if !testing.expect(t, ok && size + 16 < LEN) { return }
+		for n in 0 ..= size + 12 {
+			buf: [LEN]u8
+			for &b in buf[n:] { b = 0xaa }
+			w = bits.writer(buf[:n])
+			lane_put(&w, cur[:], base[:], nil, ids[:], 20, 819201, 0, 0x15, .Delta)
+			got, fit := bits.finish(&w)
+			for b in buf[n:] { if !testing.expectf(t, b == 0xaa, "%d bytes: wrote past them", n) { return } }
+			testing.expectf(t, !fit || got == size, "%d bytes: %d written, want %d", n, got, size)
+			testing.expectf(t, fit == (n >= size), "%d bytes of %d: fit %v", n, size, fit)
+			if fit { testing.expect(t, string(buf[:size]) == string(want[:size])) }
+		}
 	}
 }

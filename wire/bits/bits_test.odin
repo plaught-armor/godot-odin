@@ -768,3 +768,35 @@ test_bits_flags_hostile :: proc(t: ^testing.T) {
 		if q.count == N { testing.expect_value(t, words, [2]u64{~u64(0), 1 << (N - 64) - 1}) }
 	}
 }
+
+// put_fast writes what put writes, at every width from every offset, in a buffer of the smallest
+// size room takes; a byte less and room refuses.
+@(test)
+test_bits_put_fast :: proc(t: ^testing.T) {
+	r := u32(1)
+	for start in uint(0) ..< 32 {
+		a, b: [256]u8
+		wa, wb := writer(a[:]), writer(b[:])
+		put(&wa, 0, start)
+		put(&wb, 0, start)
+		bound := 0
+		for n in uint(0) ..= 32 { bound += int(n) }
+		least := (int(start) + bound) / 8 + 8
+		wb.buf = b[:least - 1]
+		testing.expect(t, !room(&wb, bound))
+		wb.buf = b[:least]
+		testing.expect(t, room(&wb, bound))
+		for i in uint(0) ..= 32 {
+			n := i * 7 % 33
+			r = r * 1664525 + 1013904223
+			v := u32(u64(r) & (1 << n - 1))
+			put(&wa, v, n)
+			put_fast(&wb, v, n)
+			testing.expect_value(t, written(&wb), written(&wa))
+		}
+		na, _ := finish(&wa)
+		nb, fit := finish(&wb)
+		testing.expect(t, fit && na == nb)
+		testing.expect_value(t, a, b)
+	}
+}

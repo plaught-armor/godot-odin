@@ -390,7 +390,8 @@ lane_forms_flip :: proc(t: ^testing.T) {
 
 // lane_put keeps the zigzag differences of up to ZZB values between its two walks and computes
 // them again for a longer lane: at ZZB - 1, ZZB and ZZB + 1 values, in the plain, two-width
-// (the long values deltas, then absolute) and full-width forms, its bits match the walk that always computes them, and decode.
+// (the long values deltas, then absolute) and full-width forms, its bits match the walk that always
+// computes them, and decode.
 @(test)
 lane_zz_buffer_edges :: proc(t: ^testing.T) {
 	ref_put :: proc(w: ^bits.Writer, cur, base: []u32, c_ids: []u32) {
@@ -406,17 +407,18 @@ lane_zz_buffer_edges :: proc(t: ^testing.T) {
 		bits.put(w, u32(k) << 2 | u32(plain) << 1, 7)
 		if !plain { bits.put(w, u32(m - 1), 5) }
 		km := u32(u64(1) << uint(k) - 1)
-		for id in c_ids {
+		for id, i in c_ids {
+			if !plain && i % 64 == 0 {
+				for f in c_ids[i:min(i + 64, len(c_ids))] {
+					bits.put(w, u32(lane_zz(cur[f], base[f], 819201, .Delta) > km), 1)
+				}
+			}
 			z := lane_zz(cur[id], base[id], 819201, .Delta)
-			if plain {
+			if plain || z <= km {
 				bits.put(w, z, uint(k))
-			} else if z <= km {
-				bits.put(w, z << 1, uint(k) + 1)
 			} else if m < 20 {
-				bits.put(w, 1, 1)
 				bits.put(w, z, uint(m))
 			} else {
-				bits.put(w, 1, 1)
 				bits.put(w, abs_enc(cur[id], 819201, 0), 20)
 			}
 		}

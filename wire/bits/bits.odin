@@ -71,6 +71,23 @@ put_wide :: #force_inline proc "contextless" (w: ^Writer, v: u64, n: uint) #no_b
 	w.n = total & 31
 }
 
+// room reports whether the next bound bits can be written with put_fast: one check stands for a
+// whole loop of writes.
+room :: #force_inline proc "contextless" (w: ^Writer, bound: int) -> bool {
+	return w.at + (int(w.n) + bound) / 8 + 8 <= len(w.buf)
+}
+
+// put_fast is put without the end check or the branch on a full word, for writes a room check has
+// covered: widths that differ from value to value cost no mispredicted branch.
+put_fast :: #force_inline proc "contextless" (w: ^Writer, v: u32, n: uint) #no_bounds_check {
+	w.acc |= u64(v) << (w.n & 31)
+	intrinsics.unaligned_store((^u64le)(&raw_data(w.buf)[w.at]), u64le(w.acc))
+	total := w.n + n
+	w.at += int(total >> 5) * 4
+	w.acc >>= total & 32
+	w.n = total & 31
+}
+
 // append writes the first n bits of src, as another writer stored them (finish included). src
 // holds at least 3 bytes past them, so the last word reads whole.
 append :: proc "contextless" (w: ^Writer, src: []u8, n: int) #no_bounds_check {
@@ -269,8 +286,9 @@ egk_get :: #force_inline proc "contextless" (r: ^Reader, k: uint) -> u32 {
 
 // A lane block of n values that are each `full` bits wide goes out in one of three forms, chosen
 // by size: 1 bit 1, then every value at full width; or 1 bit 0, 1 mode bit, 5 bits k, then
-// - mode 0 (two widths): 5 bits m - 1, then per value 1 bit 0 and k bits when it fits k bits, else
-//   1 bit 1 and m bits, where m is the bit length of the longest value, and at most full;
+// - mode 0 (two widths): 5 bits m - 1, then for every 64 values a flag each, then the values: k
+//   bits for a flag of 0, whose value fits k bits, m for a 1, where m is the bit length of the
+//   longest value, and at most full;
 // - mode 1 (plain): every value in exactly k bits, where every value fits k bits.
 // hist[b] counts the values of bit length b. width_pick returns k, or -1 for the full-width form,
 // and m, or 0 for the plain form; k < m <= full in the form with two widths. On a tie the

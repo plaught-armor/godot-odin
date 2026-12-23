@@ -53,7 +53,7 @@ pred_math :: proc(t: ^testing.T, $T: typeid, $STEPS: u64, $BITS: uint, $CODE: La
 	N :: 256
 	g := rand.create(STEPS)
 	gen := rand.default_random_generator(&g)
-	base, prev, cur, dst: [N]T
+	base, prev, cur: [N]T
 	edges := [?]u64{0, 1, STEPS / 2 - 1, STEPS / 2, STEPS / 2 + 1, STEPS - 2, STEPS - 1}
 	for i in 0 ..< N {
 		if i < len(edges) * len(edges) {
@@ -75,6 +75,7 @@ pred_math :: proc(t: ^testing.T, $T: typeid, $STEPS: u64, $BITS: uint, $CODE: La
 			}
 		}
 		when STEPS <= SWEEP_STEPS {
+			dst: [N]T
 			lane_sweep_pred(&dst[0], base[:], prev[:], i32(whole), STEPS, CODE)
 			for i in 0 ..< N {
 				if u32(dst[i]) != pred_ref(u32(base[i]), u32(prev[i]), whole << 16, STEPS, CODE) { bad += 1 }
@@ -170,8 +171,15 @@ pred_get_ref :: proc(r: ^bits.Reader, blk: []$T, s_ids, c_ids: []u32, prev: []T,
 			if h.m <= h.k || h.m > BITS { return h, false }
 		}
 	}
-	for id in c_ids {
-		long := !h.abs && !h.plain && bits.get(r, 1) == 1
+	flags: u64
+	for id, i in c_ids {
+		if !h.abs && !h.plain && i % 64 == 0 {
+			// Up to 32 flags a read, as lane_vals: a cut read gives 0 for all of them.
+			n := min(len(c_ids) - i, 64)
+			flags = u64(bits.get(r, uint(min(n, 32))))
+			if n > 32 { flags |= u64(bits.get(r, uint(n - 32))) << 32 }
+		}
+		long := flags >> uint(i % 64) & 1 != 0
 		if h.abs || long && h.m == BITS {
 			v := bits.get(r, BITS)
 			ok &= u64(v) < STEPS
