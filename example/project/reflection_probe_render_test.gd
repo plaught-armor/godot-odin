@@ -30,7 +30,7 @@ extends SceneTree
 # under a lit white ceiling, the mirror that casts its shadow onto it reflects it dark only from the
 # probe that captures shadows.
 # A ReflectionProbe node, the control, that does not reflect makes it print SKIP instead, as on the
-# Compatibility renderer, which draws no reflection probes.
+# Compatibility renderer, where a probe in a SubViewport reflects black.
 
 const Verdict: GDScript = preload("res://render_verdict.gd")
 

@@ -7241,6 +7241,33 @@ func _check_array_orders_case(b2: Bag, a: Array, values: Array) -> int:
 	return 0
 
 
+# `n` numbers in an order the engine's quicksort cuts so badly that it changes to its heapsort,
+# found as McIlroy's "A Killer Adversary for Quicksort" does: values are given out while the sort
+# compares. Each four in a row become one value, some as ints, some as floats, so the places of
+# equal elements show which steps ran: a wrong heapsort still ends in order.
+func _slow_to_sort(n: int) -> Array:
+	var values: Array[float] = []
+	values.resize(n)
+	values.fill(INF)
+	var given: Array[int] = [0]
+	var candidate: Array[int] = [0]
+	var ids: Array = range(n)
+	ids.sort_custom(func(x: int, y: int) -> bool:
+		if values[x] == INF and values[y] == INF:
+			values[x if x == candidate[0] else y] = given[0]
+			given[0] += 1
+		if values[x] == INF:
+			candidate[0] = x
+		elif values[y] == INF:
+			candidate[0] = y
+		return values[x] < values[y])
+	var out: Array = []
+	for v: float in values:
+		var x: int = int(minf(v, n)) >> 2
+		out.append(x if out.size() % 2 == 0 else float(x))
+	return out
+
+
 # The Array min, max, sort and bsearch that godot/array.odin answers, on the Arrays and values of
 # _check_replaced_array: ints, floats and Strings at every size the sorts switch at, mixed ints and
 # floats, floats holding NaNs of both signs and -0, alone and mixed with ints, which the bindings sort in
@@ -7292,6 +7319,36 @@ func _check_replaced_array_orders(b2: Bag, arrays: Array, pool: Array) -> int:
 			var bent: Array = (texts if odd is String or odd is StringName else floats).duplicate()
 			bent.insert(bent.size() >> 1, odd)
 			failures += _check_array_orders_case(b2, bent, values)
+	# Bools, vectors, texts of both kinds, nested Arrays, and elements of many types at once. They draw
+	# from a generator of their own, so the cases after them stay as they were.
+	var draw: RandomNumberGenerator = RandomNumberGenerator.new()
+	draw.seed = 20261223
+	for n: int in [17, 40, 400]:
+		for kind: int in 9:
+			var mix: Array = []
+			for i: int in n:
+				var x: int = draw.randi() % 3 - 1
+				var y: int = draw.randi() % 5
+				match kind:
+					0: mix.append(x > 0)
+					1: mix.append(Vector2(x, -0.0 if y == 0 else NAN if y == 1 else 0.0))
+					2: mix.append(Vector3(x, x, y))
+					3: mix.append(Vector4(1, x, 0, y))
+					4: mix.append(Vector2i(x, y))
+					5: mix.append(Vector3i(x, 1, y) if i % 9 != 0 else Vector2i(x, y))
+					6: mix.append(Vector4i(1, 2, x, y))
+					7: mix.append(str(y * x) if i % 3 != 0 else StringName(str(y)))
+					8: mix.append([x, y] if i % 2 == 0 else pool[draw.randi() % pool.size()])
+			failures += _check_array_orders_case(b2, mix, [])
+	failures += _check_array_orders_case(b2, _slow_to_sort(2000), [])
+	# Two nulls among ints: the engine's last pass walks past the first element.
+	draw.seed = 119
+	var broken: Array = []
+	for i: int in 33:
+		broken.append(draw.randi() % 1000)
+	broken[draw.randi() % 33] = null
+	broken[draw.randi() % 33] = null
+	failures += _check_array_orders_case(b2, broken, [])
 	var read_only: Array = [3, 1, 2]
 	read_only.make_read_only()
 	failures += _check_array_orders_case(b2, read_only, [2, 0.5])

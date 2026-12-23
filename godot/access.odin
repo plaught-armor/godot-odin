@@ -4588,6 +4588,7 @@ string_write :: proc "contextless" (s: ^String) -> []rune {
 // another String, or one character. `s` must be a String you own.
 string_append :: proc {string_append_text, string_append_string, string_append_rune}
 
+@(private)
 string_append_text :: proc "contextless" (s: ^String, text: string) {
 	// Parsed by the engine, as `string_of` is, so malformed bytes become what any other String
 	// made from them holds.
@@ -4597,11 +4598,13 @@ string_append_text :: proc "contextless" (s: ^String, text: string) {
 	gde.string_operator_plus_eq_string(s, &t)
 }
 
+@(private)
 string_append_string :: proc "contextless" (s: ^String, b: String) {
 	b := b
 	gde.string_operator_plus_eq_string(s, &b)
 }
 
+@(private)
 string_append_rune :: proc "contextless" (s: ^String, r: rune) {
 	gde.string_operator_plus_eq_char(s, r)
 }

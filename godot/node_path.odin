@@ -65,16 +65,19 @@ node_path_stored_list :: #force_inline proc "contextless" (p: ^NodePath, offset:
 }
 
 // The node name count of `p`, read from its storage. Only when `node_path_layout_known`.
+@(private)
 node_path_stored_name_count :: #force_inline proc "contextless" (p: ^NodePath) -> i64 {
 	return i64(len(node_path_stored_list(p, NODE_PATH_NAMES_OFFSET)))
 }
 
 // The subname (property) count of `p`, read from its storage. Only when `node_path_layout_known`.
+@(private)
 node_path_stored_subname_count :: #force_inline proc "contextless" (p: ^NodePath) -> i64 {
 	return i64(len(node_path_stored_list(p, NODE_PATH_SUBNAMES_OFFSET)))
 }
 
 // Whether `p` starts at the root, false for the empty path. Only when `node_path_layout_known`.
+@(private)
 node_path_stored_absolute :: #force_inline proc "contextless" (p: ^NodePath) -> bool {
 	data := (^rawptr)(p)^
 	return data != nil && (^u8)(uintptr(data) + NODE_PATH_ABSOLUTE_OFFSET)^ != 0
@@ -82,6 +85,7 @@ node_path_stored_absolute :: #force_inline proc "contextless" (p: ^NodePath) -> 
 
 // The hash of `p` as NodePath::hash gives it: 0 for the empty path, else the cached hash. False
 // when the cache is not filled yet, which the engine call fills. Only when `node_path_layout_known`.
+@(private)
 node_path_stored_hash :: #force_inline proc "contextless" (p: ^NodePath) -> (u32, bool) {
 	data := (^rawptr)(p)^
 	if data == nil { return 0, true }

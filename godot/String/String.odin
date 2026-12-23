@@ -11,9 +11,6 @@ String :: godot.String
 new                         :: godot.string_new
 
 append                      :: godot.string_append
-append_rune                 :: godot.string_append_rune
-append_string               :: godot.string_append_string
-append_text                 :: godot.string_append_text
 begins_with                 :: godot.string_begins_with
 begins_with_text            :: godot.string_begins_with_text
 begins_with_text_nocase     :: godot.string_begins_with_text_nocase

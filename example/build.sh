@@ -24,6 +24,7 @@ golden() {
 # What CI's first job checks: no unused or shadowed name in any package, and strict style.
 ../tools/check_vet.sh
 ../tools/check_strict.sh
+python3 ../tools/check_library_keys.py
 # The bindings regenerated from the committed API dumps match the committed gen_ files.
 python3 ../tools/odin_bindgen.py ../api "$scratch/bindgen" >/dev/null
 for f in gdextension/gen_interface.odin godot/gen_types.odin godot/gen_builtins.odin \
@@ -156,6 +157,50 @@ if bad_out=$(odin check "$bad" -no-entry-point 2>&1); then rm -rf "$bad"; echo "
 rm -rf "$bad"
 if ! grep -q "Bad: odin_podgen.py read 2 fields: rerun it" <<<"$bad_out"; then printf '%s\n' "$bad_out" | head -5; echo "pod stale bad: FAIL wrong error"; exit 1; fi
 echo "pod stale bad: PASS"
+# What the help pages take from the comments: a class's first sentence apart from the rest, fields
+# declared together, a last enum value without a comma, and a signal by the variable that keeps it.
+mkdir "$scratch/docgen"
+cat >"$scratch/docgen/lamp.odin" <<'ODIN'
+package lamp
+
+// A lamp, e.g. one on a desk. It burns for `hours`. WHY: not in the help.
+// Then it goes out.
+Lamp :: struct {
+	// Where it stands.
+	x, y: f32,
+	// How long it burns.
+	hours: f32,
+	// Its owner's.
+	secret: rawptr `godot:"-"`,
+}
+
+// What a lamp gives.
+Glow :: enum {
+	// Yellow.
+	WARM = 1,
+	// Blue.
+	COLD
+}
+
+// Emitted when it goes out.
+went_out: godot.TypedSignal(proc())
+// Emitted when it moves.
+moved: godot.TypedSignal(proc(x, y: f32))
+
+// Lights it.
+lamp_light :: proc(self: ^Lamp) {}
+
+register_lamp :: proc() {
+	c := godot.class(Lamp, "Lamp", "Node")
+	godot.enumerate(c, "Glow", Glow)
+	godot.fields(c)
+	godot.method(c, "light", lamp_light)
+	went_out = godot.signal(c, "went_out", proc())
+	moved = godot.signal(c, "moved", proc(x, y: f32))
+}
+ODIN
+python3 ../tools/odin_docgen.py "$scratch/docgen" >/dev/null
+golden docgen "$scratch/docgen/doc_classes.gen.xml"
 python3 ../tools/odin_docgen.py src
 mkdir -p project/bin
 # wire's packages and their tests: the bit coding, the transport, the handshake, the channels
@@ -185,6 +230,8 @@ wire_test ../wire/endpoint -debug -define:ODIN_TEST_NAMES=endpoint.test_other_th
 # The generated codecs are current: tools/codecgen makes each one again, byte for byte. The flags
 # are the ones wire/codec/codec_test.odin and wire/bench/bench.odin document.
 odin build ../tools/codecgen -out:"$scratch/codecgen" -vet
+# Every Odin block of README.md and docs/ compiles.
+python3 ../tools/check_docs.py "$scratch/codecgen"
 mkdir -p "$scratch/codec"
 codecs=(
 	"bench/codec_on.odin|../wire/bench --package wire_bench --prefix on_ --state Bench_Unit --seed 0xbe4c --wire ../"
@@ -872,7 +919,7 @@ while c.recv(65536): pass
 			verdict=$(grep '^decal render:\|^FAIL' <<<"$run" || true)
 			[ -n "$verdict" ] || no_verdict "$method decal render"
 			echo "$method $verdict"
-			# Only the Compatibility renderer may draw no decals, as on 4.7-stable.
+			# Only the Compatibility renderer may draw no decals, as before 4.8.
 			ok='decal render: PASS'
 			[ "$method" = gl_compatibility ] && ok="$ok\|decal render: SKIP no decals"
 			grep -qx "$ok" <<<"$verdict" || exit 1
@@ -886,7 +933,7 @@ while c.recv(65536): pass
 			verdict=$(grep '^reflection probe render:\|^FAIL' <<<"$run" || true)
 			[ -n "$verdict" ] || no_verdict "$method reflection probe render"
 			echo "$method $verdict"
-			# Only the Compatibility renderer may draw no reflection probes.
+			# Only the Compatibility renderer may reflect nothing: a probe in a SubViewport is black there.
 			ok='reflection probe render: PASS'
 			[ "$method" = gl_compatibility ] && ok="$ok\|reflection probe render: SKIP no probes"
 			grep -qx "$ok" <<<"$verdict" || exit 1
