@@ -47,7 +47,7 @@ register_saveload :: proc() {
 }
 
 saveload_notification :: proc(self: ^Saveload, what: i64) {
-	if what == PREDELETE { saveload_free(self) }
+	if what == godot.Object_NOTIFICATION_PREDELETE { saveload_free(self) }
 }
 
 saveload_free :: proc(self: ^Saveload) {

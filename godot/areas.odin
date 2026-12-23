@@ -66,7 +66,7 @@ physics_areas_make_3d :: proc(space, shape: RID, at: []Transform3D, log: ^Area_L
 	assert(len(at) == len(out), "physics_areas_make_3d: lengths differ")
 	assert(log != nil, "physics_areas_make_3d: no log")
 	ps := physics_server3d_singleton()
-	origin := Transform3D{basis = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}}
+	origin := Transform3D{basis = Basis_IDENTITY}
 	for &a, i in out {
 		a = physics_server3d_area_create(ps)
 		physics_server3d_area_add_shape(ps, a, shape, origin, false)

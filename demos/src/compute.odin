@@ -49,7 +49,7 @@ register_compute :: proc() {
 }
 
 compute_notification :: proc(self: ^Compute_Particles, what: i64) {
-	if what == PREDELETE { compute_free(self) }
+	if what == godot.Object_NOTIFICATION_PREDELETE { compute_free(self) }
 }
 
 // Frees the shader, buffer and particles. The device is the caller's.

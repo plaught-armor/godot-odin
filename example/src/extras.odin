@@ -186,8 +186,7 @@ wired_gone :: proc() -> i64 {
 }
 
 wired_notification :: proc(self: ^Wired, what: i64) {
-	NOTIFICATION_READY :: 13
-	if what != NOTIFICATION_READY { return }
+	if what != godot.Node_NOTIFICATION_READY { return }
 	self.seen = wired_found(self)
 }
 
@@ -1026,7 +1025,7 @@ bag_instance_mismatches :: proc(self: ^Bag, mesh, scenario: godot.RID) -> (bad: 
 		// A headless run's mesh storage gives every mesh an empty AABB, which no cull finds.
 		RenderingServer.instance_set_custom_aabb(rs, r, {position = {-0.5, -0.5, -0.5}, size = {1, 1, 1}})
 		// Far from the origin, where every instance was made, and 10 apart, so no two boxes meet.
-		ts[i] = {basis = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}, origin = {1000 + 10 * f32(i), -500, 7}}
+		ts[i] = {basis = godot.Basis_IDENTITY, origin = {1000 + 10 * f32(i), -500, 7}}
 	}
 	godot.instances_set_transforms(rids[:], ts[:])
 	// Which ids a 2-unit box around each spot culls to: only that instance's while `shown`, none
@@ -4031,7 +4030,7 @@ light_test_lights, light_test_instances: [LIGHTS]godot.RID
 bag_light_place :: proc(self: ^Bag, scenario: godot.RID) {
 	lights, instances := light_test_lights[:], light_test_instances[:]
 	godot.lights_make(.LIGHT_OMNI, scenario, lights, instances)
-	far := godot.Transform3D{basis = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}, origin = {100, 0.5, 0}}
+	far := godot.Transform3D{basis = godot.Basis_IDENTITY, origin = {100, 0.5, 0}}
 	ts := [LIGHTS]godot.Transform3D{far, far, far, far, far}
 	godot.instances_set_transforms(instances, ts[:])
 	for &t, i in ts { t.origin = {-8 + 4 * f32(i), 0.5, 0} }
@@ -4196,7 +4195,7 @@ bag_light_shadows_place :: proc(self: ^Bag, scenario, omni_scenario, split2_scen
 	omnis := shadows_omnis[:]
 	godot.lights_make(.LIGHT_OMNI, scenario, omnis[:4], shadows_omni_instances[:4])
 	godot.lights_make(.LIGHT_OMNI, omni_scenario, omnis[4:], shadows_omni_instances[4:])
-	ident := godot.Basis{{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}
+	ident := godot.Basis_IDENTITY
 	omni_ts := [5]godot.Transform3D{{ident, {-6, 1.5, -4}}, {ident, {0, 1.5, -4}}, {ident, {6, 1.5, -4}}, {ident, {6, 1.5, 4}}, {ident, {0, 1, 0}}}
 	godot.instances_set_transforms(shadows_omni_instances[:], omni_ts[:])
 	ranges := [5]f32{3, 3, 3, 3, 12}
@@ -4328,7 +4327,7 @@ bag_decal_place :: proc(self: ^Bag, scenario, dark_scenario, red, white, blue: g
 	sizes: [DECALS]godot.Vector3
 	for &s in sizes { s = {3, 2, 3} }
 	godot.decals_set_sizes(decals, sizes[:])
-	flat := godot.Basis{{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}
+	flat := godot.Basis_IDENTITY
 	tilted := godot.Basis{{1, 0, 0}, {0, 0.5, -0.8660254}, {0, 0.8660254, 0.5}}
 	ts := [DECALS]godot.Transform3D{
 		{flat, {-8, 0, -4}}, {flat, {-4, 0, -4}}, {flat, {0, 0, -4}}, {flat, {4, 0, -4}}, {flat, {8, 0, -4}},
@@ -4397,7 +4396,7 @@ bag_reflection_probe_place :: proc(self: ^Bag, scenario, green_scenario, lit_sce
 		{-4, 2, 0}, {4, 2, 0},
 	}
 	ts: [PROBES]godot.Transform3D
-	for &t, i in ts { t = {{{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}, origins[i]} }
+	for &t, i in ts { t = {godot.Basis_IDENTITY, origins[i]} }
 	godot.instances_set_transforms(probe_test_instances[:], ts[:])
 	modes: [PROBES]godot.RenderingServer_ReflectionProbeUpdateMode
 	for &m in modes { m = .REFLECTION_PROBE_UPDATE_ALWAYS }
@@ -4444,7 +4443,7 @@ fog_test_volumes, fog_test_instances: [FOG_VOLUMES]godot.RID
 bag_fog_volume_place :: proc(self: ^Bag, scenario, red, blue: godot.RID) {
 	volumes := fog_test_volumes[:]
 	godot.fog_volumes_make(scenario, volumes, fog_test_instances[:])
-	flat := godot.Basis{{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}
+	flat := godot.Basis_IDENTITY
 	ts := [FOG_VOLUMES]godot.Transform3D{{flat, {-7, 0, 0}}, {flat, {0, 0, 0}}, {flat, {7, 0, 0}}}
 	godot.instances_set_transforms(fog_test_instances[:], ts[:])
 	sizes := [2]godot.Vector3{{5, 2, 5}, {5, 2, 5}}
@@ -4470,7 +4469,7 @@ occluder_test_occluders, occluder_test_instances: [OCCLUDERS_3D]godot.RID
 bag_occluder_place :: proc(self: ^Bag, scenario: godot.RID) {
 	occluders := occluder_test_occluders[:]
 	godot.occluders_make(scenario, occluders, occluder_test_instances[:])
-	flat := godot.Basis{{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}
+	flat := godot.Basis_IDENTITY
 	ts := [OCCLUDERS_3D]godot.Transform3D{{flat, {-6, 2, 0}}, {flat, {0, 2, 0}}, {flat, {6, 2, 0}}}
 	godot.instances_set_transforms(occluder_test_instances[:], ts[:])
 	square := [6]i32{0, 1, 2, 0, 2, 3}
@@ -4504,7 +4503,7 @@ bag_voxel_gi_place :: proc(self: ^Bag, scenario, second_scenario, source: godot.
 	godot.voxel_gis_make(second_scenario, gis[5:], voxel_gi_test_instances[5:])
 	ts: [VOXEL_GIS]godot.Transform3D
 	for &t, i in ts {
-		t.basis = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}
+		t.basis = godot.Basis_IDENTITY
 		t.origin = {i % 2 == 0 ? -4 : 4, 1.5, -12 + 6 * f32(i / 2)}
 	}
 	godot.instances_set_transforms(voxel_gi_test_instances[:], ts[:])
@@ -4691,7 +4690,7 @@ bag_camera_place :: proc(self: ^Bag, viewports: godot.Array, env, attributes: go
 	cams := camera_test_cameras[:]
 	godot.cameras_make(cams)
 	ts: [CAMERAS]godot.Transform3D
-	for &t in ts { t = {basis = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}, origin = {1, 0.5, 10}} }
+	for &t in ts { t = {basis = godot.Basis_IDENTITY, origin = {1, 0.5, 10}} }
 	godot.cameras_set_transforms(cams, ts[:])
 	persp := [5]int{0, 3, 4, 5, 6}
 	for c in persp {
@@ -7815,7 +7814,7 @@ bag_server_skeleton_mismatches :: proc(self: ^Bag) -> (bad: i64) {
 	for &t, i in back {
 		if t != RenderingServer.skeleton_bone_get_transform(rs, bare, i64(i)) { bad += 1 }
 	}
-	moved := [2]godot.Transform3D{{basis = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}, origin = {7, 7, 7}}, {basis = {{2, 0, 0}, {0, 2, 0}, {0, 0, 2}}}}
+	moved := [2]godot.Transform3D{{basis = godot.Basis_IDENTITY, origin = {7, 7, 7}}, {basis = {{2, 0, 0}, {0, 2, 0}, {0, 0, 2}}}}
 	godot.server_skeleton_set_bones(bare, 1, moved[:])
 	godot.server_skeleton_get_bones(bare, 0, back[:])
 	if back != {ts[0], moved[0], moved[1], ts[3], ts[4]} { bad += 1 }
@@ -8193,7 +8192,7 @@ bag_particles_place :: proc(self: ^Bag, scenario, process_material, mesh: godot.
 	godot.particles_make(scenario, process_material, mesh, 1, systems, instances)
 	ts: [PARTICLE_EMITTERS]godot.Transform3D
 	places := [PARTICLE_EMITTERS]godot.Vector3{{-6, 0.5, 0}, {0, 0.5, 0}, {6, 0.5, 0}, {-6, 0.5, 6}}
-	for &t, i in ts { t = {basis = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}, origin = places[i]} }
+	for &t, i in ts { t = {basis = godot.Basis_IDENTITY, origin = places[i]} }
 	godot.instances_set_transforms(instances, ts[:])
 	amounts := [PARTICLE_EMITTERS]i32{4, 4, 4, 4}
 	godot.particles_set_amounts(systems, amounts[:])
@@ -8233,7 +8232,7 @@ bag_particle_colliders_place :: proc(self: ^Bag, scenario, process_material, mes
 	godot.particles_make(scenario, process_material, mesh, 8, collider_test_systems[:], collider_test_instances[:])
 	places := [4]godot.Vector3{{-6, 0.5, 0}, {0, 0.5, 0}, {6, 0.5, 0}, {-6, 0.5, 6}}
 	ts: [4]godot.Transform3D
-	for &t, i in ts { t = {basis = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}, origin = places[i]} }
+	for &t, i in ts { t = {basis = godot.Basis_IDENTITY, origin = places[i]} }
 	godot.instances_set_transforms(collider_test_instances[:], ts[:])
 	emitting := [4]bool{true, true, true, true}
 	godot.particles_set_emitting(collider_test_systems[:], emitting[:])
@@ -8255,7 +8254,7 @@ bag_particle_colliders_place :: proc(self: ^Bag, scenario, process_material, mes
 // of 1.5 and the second box to half extents of 1.5, so each reaches its emitter, through
 // sub-slices.
 bag_particle_colliders_shift :: proc(self: ^Bag) {
-	over := [1]godot.Transform3D{{basis = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}, origin = {6, 0.5, 0}}}
+	over := [1]godot.Transform3D{{basis = godot.Basis_IDENTITY, origin = {6, 0.5, 0}}}
 	godot.instances_set_transforms(collider_test_box_instances[0:1], over[:])
 	big := [1]godot.Vector3{{1.5, 1.5, 1.5}}
 	godot.particle_colliders_set_box_extents(collider_test_boxes[1:], big[:])
@@ -8284,7 +8283,7 @@ bag_particle_height_fields_place :: proc(self: ^Bag, scenario, process_material,
 	godot.particles_make(scenario, process_material, mesh, 8, height_field_test_systems[:], height_field_test_instances[:])
 	places := [4]godot.Vector3{{-8, 0.5, -4}, {0, 0.5, -4}, {8, 0.5, -4}, {-8, 0.5, 4}}
 	ts: [4]godot.Transform3D
-	for &t, i in ts { t = {basis = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}, origin = places[i]} }
+	for &t, i in ts { t = {basis = godot.Basis_IDENTITY, origin = places[i]} }
 	godot.instances_set_transforms(height_field_test_instances[:], ts[:])
 	emitting := [4]bool{true, true, true, true}
 	godot.particles_set_emitting(height_field_test_systems[:], emitting[:])
@@ -8329,7 +8328,7 @@ bag_particle_fields_place :: proc(self: ^Bag, scenario, process_material, mesh, 
 	godot.particles_make(scenario, process_material, mesh, 8, field_test_systems[:], field_test_instances[:])
 	places := [3]godot.Vector3{{-8, 0.5, -4}, {0, 0.5, -4}, {-8, 0.5, 4}}
 	ts: [3]godot.Transform3D
-	for &t, i in ts { t = {basis = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}, origin = places[i]} }
+	for &t, i in ts { t = {basis = godot.Basis_IDENTITY, origin = places[i]} }
 	godot.instances_set_transforms(field_test_instances[:], ts[:])
 	emitting := [3]bool{true, true, true}
 	godot.particles_set_emitting(field_test_systems[:], emitting[:])
@@ -8380,7 +8379,7 @@ bag_particle_cycles_place :: proc(self: ^Bag, scenario, process_material, mesh: 
 	godot.particles_make(scenario, process_material, mesh, 1, cycle_test_systems[:], cycle_test_instances[:])
 	places := [5]godot.Vector3{{-10, 0.5, -6}, {-10, 0.5, 0}, {-6, 0.5, -6}, {-6, 0.5, 0}, {-6, 0.5, 6}}
 	ts: [5]godot.Transform3D
-	for &t, i in ts { t = {basis = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}, origin = places[i]} }
+	for &t, i in ts { t = {basis = godot.Basis_IDENTITY, origin = places[i]} }
 	godot.instances_set_transforms(cycle_test_instances[:], ts[:])
 	amounts := [5]i32{1, 1, 1, 2, 3}
 	godot.particles_set_amounts(cycle_test_systems[:], amounts[:])
@@ -8423,7 +8422,7 @@ bag_particle_steps_place :: proc(self: ^Bag, scenario, process_material, shrinki
 	godot.particles_make(scenario, shrinking_material, mesh, 1, step_test_ending[:], step_test_ending_instances[:])
 	places := [4]godot.Vector3{{-10, 0.5, -6}, {-10, 0.5, -2}, {-10, 0.5, 2}, {-10, 0.5, 6}}
 	ts: [4]godot.Transform3D
-	for &t, i in ts { t = {basis = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}, origin = places[i]} }
+	for &t, i in ts { t = {basis = godot.Basis_IDENTITY, origin = places[i]} }
 	godot.instances_set_transforms(step_test_instances[:], ts[:3])
 	godot.instances_set_transforms(step_test_ending_instances[:], ts[3:])
 	amounts := [3]i32{1, 1, 4}
@@ -8468,7 +8467,7 @@ bag_particle_orders_place :: proc(self: ^Bag, scenario, turned_material, rising_
 	godot.particles_make(scenario, rising_material, cube, 2, order_test_ordered[:], order_test_ordered_instances[:])
 	places := [7]godot.Vector3{{-8, 0.5, -6}, {-2, 0.5, -6}, {4, 0.5, -6}, {-9, 0.5, 2}, {-4, 0.5, 2}, {1, 0.5, 2}, {6, 0.5, 2}}
 	ts: [7]godot.Transform3D
-	for &t, i in ts { t = {basis = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}, origin = places[i]} }
+	for &t, i in ts { t = {basis = godot.Basis_IDENTITY, origin = places[i]} }
 	godot.instances_set_transforms(order_test_aligned_instances[:], ts[:3])
 	godot.instances_set_transforms(order_test_ordered_instances[:], ts[3:])
 	aligned_lifetimes := [3]f32{100, 100, 100}
@@ -8519,7 +8518,7 @@ bag_particle_queries_place :: proc(self: ^Bag, scenario, still_material, moving_
 	godot.particle_colliders_make(.PARTICLES_COLLISION_TYPE_SPHERE_COLLIDE, scenario, query_test_spheres[:], query_test_sphere_instances[:])
 	places := [11]godot.Vector3{{-8, 0.5, -6}, {-2, 0.5, -6}, {100, 0.5, 0}, {-8, 0.5, 2}, {-2, 0.5, 2}, {-8, 0.5, 6}, {-2, 0.5, 6}, {-6.5, 0.5, 2}, {-0.5, 0.5, 2}, {-8, 0.5, 6}, {-2, 0.5, 6}}
 	ts: [11]godot.Transform3D
-	for &t, i in ts { t = {basis = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}, origin = places[i]} }
+	for &t, i in ts { t = {basis = godot.Basis_IDENTITY, origin = places[i]} }
 	godot.instances_set_transforms(query_test_asked_instances[:], ts[0:2])
 	godot.instances_set_transforms(query_test_far_instances[:], ts[2:3])
 	godot.instances_set_transforms(query_test_touching_instances[:], ts[3:7])
@@ -8580,7 +8579,7 @@ bag_particle_attractors_place :: proc(self: ^Bag, scenario, process_material, me
 	godot.particles_make(scenario, process_material, mesh, 4, attractor_test_systems[:], attractor_test_instances[:])
 	places := [4]godot.Vector3{{-6, 0.5, 0}, {0, 0.5, 0}, {6, 0.5, 0}, {-6, 0.5, 6}}
 	ts: [4]godot.Transform3D
-	for &t, i in ts { t = {basis = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}, origin = places[i]} }
+	for &t, i in ts { t = {basis = godot.Basis_IDENTITY, origin = places[i]} }
 	godot.instances_set_transforms(attractor_test_instances[:], ts[:])
 	lifetimes := [4]f32{100, 100, 100, 100}
 	godot.particles_set_lifetimes(attractor_test_systems[:], lifetimes[:])
@@ -8631,7 +8630,7 @@ timing_test_systems, timing_test_instances: [4]godot.RID
 bag_particle_timing_place :: proc(self: ^Bag, scenario, process_material, mesh: godot.RID) {
 	godot.particles_make(scenario, process_material, mesh, 4, timing_test_systems[:], timing_test_instances[:])
 	ts: [4]godot.Transform3D
-	for &t, i in ts { t = {basis = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}, origin = {-10, 0.5, -6 + 4 * f32(i)}} }
+	for &t, i in ts { t = {basis = godot.Basis_IDENTITY, origin = {-10, 0.5, -6 + 4 * f32(i)}} }
 	godot.instances_set_transforms(timing_test_instances[:], ts[:])
 	lifetimes := [4]f32{100, 100, 100, 100}
 	godot.particles_set_lifetimes(timing_test_systems[:], lifetimes[:])
@@ -8664,7 +8663,7 @@ emission_test_systems, emission_test_instances: [4]godot.RID
 bag_particle_emission_place :: proc(self: ^Bag, scenario, process_material, mesh: godot.RID) {
 	godot.particles_make(scenario, process_material, mesh, 4, emission_test_systems[:], emission_test_instances[:])
 	ts: [4]godot.Transform3D
-	for &t, i in ts { t = {basis = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}, origin = {-6, 0.5, -6 + 4 * f32(i)}} }
+	for &t, i in ts { t = {basis = godot.Basis_IDENTITY, origin = {-6, 0.5, -6 + 4 * f32(i)}} }
 	godot.instances_set_transforms(emission_test_instances[:], ts[:])
 	lifetimes := [4]f32{100, 100, 100, 100}
 	godot.particles_set_lifetimes(emission_test_systems[:], lifetimes[:])
@@ -8679,7 +8678,7 @@ bag_particle_emission_place :: proc(self: ^Bag, scenario, process_material, mesh
 // Moves the first two emitters 6 units along +x.
 bag_particle_emission_move :: proc(self: ^Bag) {
 	ts: [2]godot.Transform3D
-	for &t, i in ts { t = {basis = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}, origin = {0, 0.5, -6 + 4 * f32(i)}} }
+	for &t, i in ts { t = {basis = godot.Basis_IDENTITY, origin = {0, 0.5, -6 + 4 * f32(i)}} }
 	godot.instances_set_transforms(emission_test_instances[0:2], ts[:])
 }
 
@@ -8702,9 +8701,9 @@ bag_particle_draw_place :: proc(self: ^Bag, scenario, still_material, moving_mat
 	godot.particles_make(scenario, still_material, box, 4, draw_test_systems[0:2], draw_test_instances[0:2])
 	godot.particles_make(scenario, moving_material, tube, 4, draw_test_systems[2:3], draw_test_instances[2:3])
 	ts := [3]godot.Transform3D{
-		{basis = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}, origin = {-6, 0.5, -6}},
-		{basis = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}, origin = {-6, 0.5, -2}},
-		{basis = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}, origin = {-10, 0.5, 2}},
+		{basis = godot.Basis_IDENTITY, origin = {-6, 0.5, -6}},
+		{basis = godot.Basis_IDENTITY, origin = {-6, 0.5, -2}},
+		{basis = godot.Basis_IDENTITY, origin = {-10, 0.5, 2}},
 	}
 	godot.instances_set_transforms(draw_test_instances[:], ts[:])
 	lifetimes := [3]f32{100, 100, 100}
@@ -8755,7 +8754,7 @@ bag_particle_subemit_place :: proc(self: ^Bag, scenario, parent_material, child_
 	godot.particles_make(scenario, child_material, green_box, 32, subemit_test_children[:], subemit_test_child_instances[:])
 	godot.particles_make(scenario, still_material, red_box, 4, subemit_test_emitted[:], subemit_test_emitted_instances[:])
 	ts: [2]godot.Transform3D
-	for &t, i in ts { t = {basis = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}, origin = {-8, 0.5, -6 + 4 * f32(i)}} }
+	for &t, i in ts { t = {basis = godot.Basis_IDENTITY, origin = {-8, 0.5, -6 + 4 * f32(i)}} }
 	godot.instances_set_transforms(subemit_test_parent_instances[:], ts[:])
 	godot.instances_set_transforms(subemit_test_child_instances[:], ts[:])
 	for &t, i in ts { t.origin = {-20, 0.5, 2 + 4 * f32(i)} }
@@ -8777,7 +8776,7 @@ bag_particle_subemit_place :: proc(self: ^Bag, scenario, parent_material, child_
 bag_particle_subemit_fire :: proc(self: ^Bag) {
 	subs := [2]godot.RID{subemit_test_children[0], {}}
 	godot.particles_set_subemitters(subemit_test_parents[:], subs[:])
-	at := [1]godot.Transform3D{{basis = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}, origin = {2, 0.5, 2}}}
+	at := [1]godot.Transform3D{{basis = godot.Basis_IDENTITY, origin = {2, 0.5, 2}}}
 	godot.particles_emit(subemit_test_emitted[0:1], {.POSITION}, at[:], nil, nil, nil)
 	at[0].origin = {-4, 0.5, 6}
 	velocity := [1]godot.Vector3{{4, 0, 0}}

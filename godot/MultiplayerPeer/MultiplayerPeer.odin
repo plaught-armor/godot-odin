@@ -7,6 +7,9 @@ import "../../godot"
 
 MultiplayerPeer :: godot.MultiplayerPeer
 
+TARGET_PEER_BROADCAST :: godot.MultiplayerPeer_TARGET_PEER_BROADCAST
+TARGET_PEER_SERVER    :: godot.MultiplayerPeer_TARGET_PEER_SERVER
+
 close                       :: godot.multiplayer_peer_close
 disconnect_peer             :: godot.multiplayer_peer_disconnect_peer
 generate_unique_id          :: godot.multiplayer_peer_generate_unique_id

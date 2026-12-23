@@ -7,6 +7,8 @@ import "../../godot"
 
 GPUParticles3D :: godot.GPUParticles3D
 
+MAX_DRAW_PASSES :: godot.GPUParticles3D_MAX_DRAW_PASSES
+
 capture_aabb                       :: godot.gpu_particles3d_capture_aabb
 convert_from_particles             :: godot.gpu_particles3d_convert_from_particles
 emit_particle                      :: godot.gpu_particles3d_emit_particle

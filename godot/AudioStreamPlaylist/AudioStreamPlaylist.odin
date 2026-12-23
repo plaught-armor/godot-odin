@@ -7,6 +7,8 @@ import "../../godot"
 
 AudioStreamPlaylist :: godot.AudioStreamPlaylist
 
+MAX_STREAMS :: godot.AudioStreamPlaylist_MAX_STREAMS
+
 get_bpm          :: godot.audio_stream_playlist_get_bpm
 get_fade_time    :: godot.audio_stream_playlist_get_fade_time
 get_list_stream  :: godot.audio_stream_playlist_get_list_stream

@@ -500,6 +500,7 @@ mismatch:
 | `bindgen golden` | The bindings `tools/odin_bindgen.py` generates from `api/` with the committed `gen_` files. Runs even without an engine path. |
 | `alias golden` | The alias packages `tools/odin_aliasgen.py` generates from the committed `godot/*.odin` with the committed `godot/*/` packages. Runs even without an engine path. |
 | `bench golden` | The bench pairs `tools/bench_gen.py` generates with the committed `bench/src/gen_replaced.odin`. Runs even without an engine path. |
+| `api check golden` | The tables `tools/api_check_gen.py` generates from `api/` with the committed `example/src/gen_api_check.odin`, and the page it writes with `docs/api/defaults.md`. Runs even without an engine path. |
 | `scene golden` | The Scene_Path constants `tools/odin_scenegen.py` generates from the example's scenes with the committed `example/src/gen_scene_*.odin`. Runs even without an engine path. |
 | `scene cases` | `tools/scenegen_test.py`: the constants and refusals for small scenes written as the editor writes them. Runs even without an engine path. |
 | `scene typo` | A package that uses a mistyped scene path constant must fail to build with `Undeclared name`. Runs even without an engine path. |
@@ -541,7 +542,8 @@ After a change that is meant to alter one of them, check the diff, then rewrite 
 with `example/build.sh --update /path/to/godot`, once with each engine version for the errors
 files, and commit them with the change. For the
 bindings, run `tools/odin_bindgen.py` instead, then `tools/odin_aliasgen.py` to regenerate the
-alias packages from the new bindings.
+alias packages from the new bindings, and `tools/api_check_gen.py` for the tables of the check that
+compares every constant and default argument with the engine's own, and for `docs/api/defaults.md`.
 
 ## Another engine version
 
@@ -553,6 +555,7 @@ tools/dump_api.sh /path/to/godot
 ```
 
 This dumps `api/` from that binary and regenerates `gdextension/` and every `godot/gen_*` file.
+Then run `tools/odin_aliasgen.py` and `tools/api_check_gen.py`.
 The generated code is plain, so the diff shows what changed in the engine's API.
 `godot/gen_skipped.txt` lists anything the generator could not bind. It is empty now.
 

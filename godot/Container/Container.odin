@@ -7,6 +7,9 @@ import "../../godot"
 
 Container :: godot.Container
 
+NOTIFICATION_PRE_SORT_CHILDREN :: godot.Container_NOTIFICATION_PRE_SORT_CHILDREN
+NOTIFICATION_SORT_CHILDREN     :: godot.Container_NOTIFICATION_SORT_CHILDREN
+
 fit_child_in_rect        :: godot.container_fit_child_in_rect
 is_accessibility_region  :: godot.container_is_accessibility_region
 queue_sort               :: godot.container_queue_sort

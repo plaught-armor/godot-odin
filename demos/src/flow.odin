@@ -51,7 +51,7 @@ register_flow :: proc() {
 }
 
 flow_notification :: proc(self: ^Flow, what: i64) {
-	if what == PREDELETE { flow_free(self) }
+	if what == godot.Object_NOTIFICATION_PREDELETE { flow_free(self) }
 }
 
 flow_free :: proc(self: ^Flow) {

@@ -7,6 +7,9 @@ import "../../godot"
 
 IP :: godot.IP
 
+RESOLVER_MAX_QUERIES :: godot.IP_RESOLVER_MAX_QUERIES
+RESOLVER_INVALID_ID  :: godot.IP_RESOLVER_INVALID_ID
+
 singleton                   :: godot.ip_singleton
 
 clear_cache                 :: godot.ip_clear_cache

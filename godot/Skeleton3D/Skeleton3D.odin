@@ -7,6 +7,8 @@ import "../../godot"
 
 Skeleton3D :: godot.Skeleton3D
 
+NOTIFICATION_UPDATE_SKELETON :: godot.Skeleton3D_NOTIFICATION_UPDATE_SKELETON
+
 add_bone                                  :: godot.skeleton3d_add_bone
 advance                                   :: godot.skeleton3d_advance
 clear_bones                               :: godot.skeleton3d_clear_bones

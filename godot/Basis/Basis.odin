@@ -7,6 +7,11 @@ import "../../godot"
 
 Basis :: godot.Basis
 
+IDENTITY :: godot.Basis_IDENTITY
+FLIP_X   :: godot.Basis_FLIP_X
+FLIP_Y   :: godot.Basis_FLIP_Y
+FLIP_Z   :: godot.Basis_FLIP_Z
+
 // The constructors, picked by the argument types: (), (Basis), (Quaternion), (axis: Vector3, angle: float) or (x, y, z: Vector3).
 new                     :: godot.basis_new
 

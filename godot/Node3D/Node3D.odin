@@ -7,6 +7,12 @@ import "../../godot"
 
 Node3D :: godot.Node3D
 
+NOTIFICATION_TRANSFORM_CHANGED       :: godot.Node3D_NOTIFICATION_TRANSFORM_CHANGED
+NOTIFICATION_ENTER_WORLD             :: godot.Node3D_NOTIFICATION_ENTER_WORLD
+NOTIFICATION_EXIT_WORLD              :: godot.Node3D_NOTIFICATION_EXIT_WORLD
+NOTIFICATION_VISIBILITY_CHANGED      :: godot.Node3D_NOTIFICATION_VISIBILITY_CHANGED
+NOTIFICATION_LOCAL_TRANSFORM_CHANGED :: godot.Node3D_NOTIFICATION_LOCAL_TRANSFORM_CHANGED
+
 add_gizmo                               :: godot.node3d_add_gizmo
 clear_gizmos                            :: godot.node3d_clear_gizmos
 clear_subgizmo_selection                :: godot.node3d_clear_subgizmo_selection

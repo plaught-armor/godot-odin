@@ -7,6 +7,16 @@ import "../../godot"
 
 DisplayServer :: godot.DisplayServer
 
+INVALID_SCREEN             :: godot.DisplayServer_INVALID_SCREEN
+SCREEN_WITH_MOUSE_FOCUS    :: godot.DisplayServer_SCREEN_WITH_MOUSE_FOCUS
+SCREEN_WITH_KEYBOARD_FOCUS :: godot.DisplayServer_SCREEN_WITH_KEYBOARD_FOCUS
+SCREEN_PRIMARY             :: godot.DisplayServer_SCREEN_PRIMARY
+SCREEN_OF_MAIN_WINDOW      :: godot.DisplayServer_SCREEN_OF_MAIN_WINDOW
+MAIN_WINDOW_ID             :: godot.DisplayServer_MAIN_WINDOW_ID
+INVALID_WINDOW_ID          :: godot.DisplayServer_INVALID_WINDOW_ID
+INVALID_INDICATOR_ID       :: godot.DisplayServer_INVALID_INDICATOR_ID
+INVALID_NOTIFICATION_ID    :: godot.DisplayServer_INVALID_NOTIFICATION_ID
+
 singleton                                         :: godot.display_server_singleton
 
 accessibility_create_element                      :: godot.display_server_accessibility_create_element

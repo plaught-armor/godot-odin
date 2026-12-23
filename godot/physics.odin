@@ -16,7 +16,7 @@ package godot
 physics_bodies_make_3d :: proc "contextless" (space, shape: RID, mode: PhysicsServer3D_BodyMode, at: []Transform3D, out: []RID) {
 	assert_contextless(len(at) == len(out), "physics_bodies_make_3d: lengths differ")
 	ps := physics_server3d_singleton()
-	origin := Transform3D{basis = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}}
+	origin := Transform3D{basis = Basis_IDENTITY}
 	for &b, i in out {
 		b = physics_server3d_body_create(ps)
 		physics_server3d_body_set_mode(ps, b, mode)

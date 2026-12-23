@@ -1715,38 +1715,38 @@ packed_bsearch :: proc "contextless" (xs: []$E, v: ^E, before: bool) -> i64 {
 
 packed_byte_array_get :: proc "contextless" (self: ^PackedByteArray, index: i64) -> i64 { v, _ := packed_at(packed_read(self), index); return i64(v) }
 packed_byte_array_has :: proc "contextless" (self: ^PackedByteArray, value: i64) -> bool { v := u8(value); return packed_find(packed_read(self), &v, 0) != -1 }
-packed_byte_array_find :: proc "contextless" (self: ^PackedByteArray, value: i64, from: i64) -> i64 { v := u8(value); return packed_find(packed_read(self), &v, from) }
-packed_byte_array_rfind :: proc "contextless" (self: ^PackedByteArray, value: i64, from: i64) -> i64 { v := u8(value); return packed_rfind(packed_read(self), &v, from) }
+packed_byte_array_find :: proc "contextless" (self: ^PackedByteArray, value: i64, from: i64 = 0) -> i64 { v := u8(value); return packed_find(packed_read(self), &v, from) }
+packed_byte_array_rfind :: proc "contextless" (self: ^PackedByteArray, value: i64, from: i64 = -1) -> i64 { v := u8(value); return packed_rfind(packed_read(self), &v, from) }
 packed_byte_array_count :: proc "contextless" (self: ^PackedByteArray, value: i64) -> i64 { v := u8(value); return packed_count(packed_read(self), &v) }
-packed_byte_array_bsearch :: proc "contextless" (self: ^PackedByteArray, value: i64, before: bool) -> i64 { v := u8(value); return packed_bsearch(packed_read(self), &v, before) }
+packed_byte_array_bsearch :: proc "contextless" (self: ^PackedByteArray, value: i64, before: bool = true) -> i64 { v := u8(value); return packed_bsearch(packed_read(self), &v, before) }
 
 packed_int32_array_get :: proc "contextless" (self: ^PackedInt32Array, index: i64) -> i64 { v, _ := packed_at(packed_read(self), index); return i64(v) }
 packed_int32_array_has :: proc "contextless" (self: ^PackedInt32Array, value: i64) -> bool { v := i32(value); return packed_find(packed_read(self), &v, 0) != -1 }
-packed_int32_array_find :: proc "contextless" (self: ^PackedInt32Array, value: i64, from: i64) -> i64 { v := i32(value); return packed_find(packed_read(self), &v, from) }
-packed_int32_array_rfind :: proc "contextless" (self: ^PackedInt32Array, value: i64, from: i64) -> i64 { v := i32(value); return packed_rfind(packed_read(self), &v, from) }
+packed_int32_array_find :: proc "contextless" (self: ^PackedInt32Array, value: i64, from: i64 = 0) -> i64 { v := i32(value); return packed_find(packed_read(self), &v, from) }
+packed_int32_array_rfind :: proc "contextless" (self: ^PackedInt32Array, value: i64, from: i64 = -1) -> i64 { v := i32(value); return packed_rfind(packed_read(self), &v, from) }
 packed_int32_array_count :: proc "contextless" (self: ^PackedInt32Array, value: i64) -> i64 { v := i32(value); return packed_count(packed_read(self), &v) }
-packed_int32_array_bsearch :: proc "contextless" (self: ^PackedInt32Array, value: i64, before: bool) -> i64 { v := i32(value); return packed_bsearch(packed_read(self), &v, before) }
+packed_int32_array_bsearch :: proc "contextless" (self: ^PackedInt32Array, value: i64, before: bool = true) -> i64 { v := i32(value); return packed_bsearch(packed_read(self), &v, before) }
 
 packed_int64_array_get :: proc "contextless" (self: ^PackedInt64Array, index: i64) -> i64 { v, _ := packed_at(packed_read(self), index); return v }
 packed_int64_array_has :: proc "contextless" (self: ^PackedInt64Array, value: i64) -> bool { v := value; return packed_find(packed_read(self), &v, 0) != -1 }
-packed_int64_array_find :: proc "contextless" (self: ^PackedInt64Array, value: i64, from: i64) -> i64 { v := value; return packed_find(packed_read(self), &v, from) }
-packed_int64_array_rfind :: proc "contextless" (self: ^PackedInt64Array, value: i64, from: i64) -> i64 { v := value; return packed_rfind(packed_read(self), &v, from) }
+packed_int64_array_find :: proc "contextless" (self: ^PackedInt64Array, value: i64, from: i64 = 0) -> i64 { v := value; return packed_find(packed_read(self), &v, from) }
+packed_int64_array_rfind :: proc "contextless" (self: ^PackedInt64Array, value: i64, from: i64 = -1) -> i64 { v := value; return packed_rfind(packed_read(self), &v, from) }
 packed_int64_array_count :: proc "contextless" (self: ^PackedInt64Array, value: i64) -> i64 { v := value; return packed_count(packed_read(self), &v) }
-packed_int64_array_bsearch :: proc "contextless" (self: ^PackedInt64Array, value: i64, before: bool) -> i64 { v := value; return packed_bsearch(packed_read(self), &v, before) }
+packed_int64_array_bsearch :: proc "contextless" (self: ^PackedInt64Array, value: i64, before: bool = true) -> i64 { v := value; return packed_bsearch(packed_read(self), &v, before) }
 
 packed_float32_array_get :: proc "contextless" (self: ^PackedFloat32Array, index: i64) -> f64 { v, _ := packed_at(packed_read(self), index); return f64(v) }
 packed_float32_array_has :: proc "contextless" (self: ^PackedFloat32Array, value: f64) -> bool { v := f32(value); return packed_find(packed_read(self), &v, 0) != -1 }
-packed_float32_array_find :: proc "contextless" (self: ^PackedFloat32Array, value: f64, from: i64) -> i64 { v := f32(value); return packed_find(packed_read(self), &v, from) }
-packed_float32_array_rfind :: proc "contextless" (self: ^PackedFloat32Array, value: f64, from: i64) -> i64 { v := f32(value); return packed_rfind(packed_read(self), &v, from) }
+packed_float32_array_find :: proc "contextless" (self: ^PackedFloat32Array, value: f64, from: i64 = 0) -> i64 { v := f32(value); return packed_find(packed_read(self), &v, from) }
+packed_float32_array_rfind :: proc "contextless" (self: ^PackedFloat32Array, value: f64, from: i64 = -1) -> i64 { v := f32(value); return packed_rfind(packed_read(self), &v, from) }
 packed_float32_array_count :: proc "contextless" (self: ^PackedFloat32Array, value: f64) -> i64 { v := f32(value); return packed_count(packed_read(self), &v) }
-packed_float32_array_bsearch :: proc "contextless" (self: ^PackedFloat32Array, value: f64, before: bool) -> i64 { v := f32(value); return packed_bsearch(packed_read(self), &v, before) }
+packed_float32_array_bsearch :: proc "contextless" (self: ^PackedFloat32Array, value: f64, before: bool = true) -> i64 { v := f32(value); return packed_bsearch(packed_read(self), &v, before) }
 
 packed_float64_array_get :: proc "contextless" (self: ^PackedFloat64Array, index: i64) -> f64 { v, _ := packed_at(packed_read(self), index); return v }
 packed_float64_array_has :: proc "contextless" (self: ^PackedFloat64Array, value: f64) -> bool { v := value; return packed_find(packed_read(self), &v, 0) != -1 }
-packed_float64_array_find :: proc "contextless" (self: ^PackedFloat64Array, value: f64, from: i64) -> i64 { v := value; return packed_find(packed_read(self), &v, from) }
-packed_float64_array_rfind :: proc "contextless" (self: ^PackedFloat64Array, value: f64, from: i64) -> i64 { v := value; return packed_rfind(packed_read(self), &v, from) }
+packed_float64_array_find :: proc "contextless" (self: ^PackedFloat64Array, value: f64, from: i64 = 0) -> i64 { v := value; return packed_find(packed_read(self), &v, from) }
+packed_float64_array_rfind :: proc "contextless" (self: ^PackedFloat64Array, value: f64, from: i64 = -1) -> i64 { v := value; return packed_rfind(packed_read(self), &v, from) }
 packed_float64_array_count :: proc "contextless" (self: ^PackedFloat64Array, value: f64) -> i64 { v := value; return packed_count(packed_read(self), &v) }
-packed_float64_array_bsearch :: proc "contextless" (self: ^PackedFloat64Array, value: f64, before: bool) -> i64 { v := value; return packed_bsearch(packed_read(self), &v, before) }
+packed_float64_array_bsearch :: proc "contextless" (self: ^PackedFloat64Array, value: f64, before: bool = true) -> i64 { v := value; return packed_bsearch(packed_read(self), &v, before) }
 
 // Owns what it answers: destroy it. Out of bounds, an empty String.
 packed_string_array_get :: proc "contextless" (self: ^PackedStringArray, index: i64) -> String {
@@ -1755,31 +1755,31 @@ packed_string_array_get :: proc "contextless" (self: ^PackedStringArray, index: 
 	return string_copy(&v)
 }
 packed_string_array_has :: proc "contextless" (self: ^PackedStringArray, value: String) -> bool { v := value; return packed_find(packed_read(self), &v, 0) != -1 }
-packed_string_array_find :: proc "contextless" (self: ^PackedStringArray, value: String, from: i64) -> i64 { v := value; return packed_find(packed_read(self), &v, from) }
-packed_string_array_rfind :: proc "contextless" (self: ^PackedStringArray, value: String, from: i64) -> i64 { v := value; return packed_rfind(packed_read(self), &v, from) }
+packed_string_array_find :: proc "contextless" (self: ^PackedStringArray, value: String, from: i64 = 0) -> i64 { v := value; return packed_find(packed_read(self), &v, from) }
+packed_string_array_rfind :: proc "contextless" (self: ^PackedStringArray, value: String, from: i64 = -1) -> i64 { v := value; return packed_rfind(packed_read(self), &v, from) }
 packed_string_array_count :: proc "contextless" (self: ^PackedStringArray, value: String) -> i64 { v := value; return packed_count(packed_read(self), &v) }
-packed_string_array_bsearch :: proc "contextless" (self: ^PackedStringArray, value: String, before: bool) -> i64 { v := value; return packed_bsearch(packed_read(self), &v, before) }
+packed_string_array_bsearch :: proc "contextless" (self: ^PackedStringArray, value: String, before: bool = true) -> i64 { v := value; return packed_bsearch(packed_read(self), &v, before) }
 
 packed_vector2_array_get :: proc "contextless" (self: ^PackedVector2Array, index: i64) -> Vector2 { v, _ := packed_at(packed_read(self), index); return v }
 packed_vector2_array_has :: proc "contextless" (self: ^PackedVector2Array, value: Vector2) -> bool { v := value; return packed_find(packed_read(self), &v, 0) != -1 }
-packed_vector2_array_find :: proc "contextless" (self: ^PackedVector2Array, value: Vector2, from: i64) -> i64 { v := value; return packed_find(packed_read(self), &v, from) }
-packed_vector2_array_rfind :: proc "contextless" (self: ^PackedVector2Array, value: Vector2, from: i64) -> i64 { v := value; return packed_rfind(packed_read(self), &v, from) }
+packed_vector2_array_find :: proc "contextless" (self: ^PackedVector2Array, value: Vector2, from: i64 = 0) -> i64 { v := value; return packed_find(packed_read(self), &v, from) }
+packed_vector2_array_rfind :: proc "contextless" (self: ^PackedVector2Array, value: Vector2, from: i64 = -1) -> i64 { v := value; return packed_rfind(packed_read(self), &v, from) }
 packed_vector2_array_count :: proc "contextless" (self: ^PackedVector2Array, value: Vector2) -> i64 { v := value; return packed_count(packed_read(self), &v) }
-packed_vector2_array_bsearch :: proc "contextless" (self: ^PackedVector2Array, value: Vector2, before: bool) -> i64 { v := value; return packed_bsearch(packed_read(self), &v, before) }
+packed_vector2_array_bsearch :: proc "contextless" (self: ^PackedVector2Array, value: Vector2, before: bool = true) -> i64 { v := value; return packed_bsearch(packed_read(self), &v, before) }
 
 packed_vector3_array_get :: proc "contextless" (self: ^PackedVector3Array, index: i64) -> Vector3 { v, _ := packed_at(packed_read(self), index); return v }
 packed_vector3_array_has :: proc "contextless" (self: ^PackedVector3Array, value: Vector3) -> bool { v := value; return packed_find(packed_read(self), &v, 0) != -1 }
-packed_vector3_array_find :: proc "contextless" (self: ^PackedVector3Array, value: Vector3, from: i64) -> i64 { v := value; return packed_find(packed_read(self), &v, from) }
-packed_vector3_array_rfind :: proc "contextless" (self: ^PackedVector3Array, value: Vector3, from: i64) -> i64 { v := value; return packed_rfind(packed_read(self), &v, from) }
+packed_vector3_array_find :: proc "contextless" (self: ^PackedVector3Array, value: Vector3, from: i64 = 0) -> i64 { v := value; return packed_find(packed_read(self), &v, from) }
+packed_vector3_array_rfind :: proc "contextless" (self: ^PackedVector3Array, value: Vector3, from: i64 = -1) -> i64 { v := value; return packed_rfind(packed_read(self), &v, from) }
 packed_vector3_array_count :: proc "contextless" (self: ^PackedVector3Array, value: Vector3) -> i64 { v := value; return packed_count(packed_read(self), &v) }
-packed_vector3_array_bsearch :: proc "contextless" (self: ^PackedVector3Array, value: Vector3, before: bool) -> i64 { v := value; return packed_bsearch(packed_read(self), &v, before) }
+packed_vector3_array_bsearch :: proc "contextless" (self: ^PackedVector3Array, value: Vector3, before: bool = true) -> i64 { v := value; return packed_bsearch(packed_read(self), &v, before) }
 
 packed_vector4_array_get :: proc "contextless" (self: ^PackedVector4Array, index: i64) -> Vector4 { v, _ := packed_at(packed_read(self), index); return v }
 packed_vector4_array_has :: proc "contextless" (self: ^PackedVector4Array, value: Vector4) -> bool { v := value; return packed_find(packed_read(self), &v, 0) != -1 }
-packed_vector4_array_find :: proc "contextless" (self: ^PackedVector4Array, value: Vector4, from: i64) -> i64 { v := value; return packed_find(packed_read(self), &v, from) }
-packed_vector4_array_rfind :: proc "contextless" (self: ^PackedVector4Array, value: Vector4, from: i64) -> i64 { v := value; return packed_rfind(packed_read(self), &v, from) }
+packed_vector4_array_find :: proc "contextless" (self: ^PackedVector4Array, value: Vector4, from: i64 = 0) -> i64 { v := value; return packed_find(packed_read(self), &v, from) }
+packed_vector4_array_rfind :: proc "contextless" (self: ^PackedVector4Array, value: Vector4, from: i64 = -1) -> i64 { v := value; return packed_rfind(packed_read(self), &v, from) }
 packed_vector4_array_count :: proc "contextless" (self: ^PackedVector4Array, value: Vector4) -> i64 { v := value; return packed_count(packed_read(self), &v) }
-packed_vector4_array_bsearch :: proc "contextless" (self: ^PackedVector4Array, value: Vector4, before: bool) -> i64 { v := value; return packed_bsearch(packed_read(self), &v, before) }
+packed_vector4_array_bsearch :: proc "contextless" (self: ^PackedVector4Array, value: Vector4, before: bool = true) -> i64 { v := value; return packed_bsearch(packed_read(self), &v, before) }
 
 // Out of range, the engine returns Color(), which is opaque black, not zero.
 packed_color_array_get :: proc "contextless" (self: ^PackedColorArray, index: i64) -> Color {
@@ -1787,10 +1787,10 @@ packed_color_array_get :: proc "contextless" (self: ^PackedColorArray, index: i6
 	return v if ok else Color{0, 0, 0, 1}
 }
 packed_color_array_has :: proc "contextless" (self: ^PackedColorArray, value: Color) -> bool { v := value; return packed_find(packed_read(self), &v, 0) != -1 }
-packed_color_array_find :: proc "contextless" (self: ^PackedColorArray, value: Color, from: i64) -> i64 { v := value; return packed_find(packed_read(self), &v, from) }
-packed_color_array_rfind :: proc "contextless" (self: ^PackedColorArray, value: Color, from: i64) -> i64 { v := value; return packed_rfind(packed_read(self), &v, from) }
+packed_color_array_find :: proc "contextless" (self: ^PackedColorArray, value: Color, from: i64 = 0) -> i64 { v := value; return packed_find(packed_read(self), &v, from) }
+packed_color_array_rfind :: proc "contextless" (self: ^PackedColorArray, value: Color, from: i64 = -1) -> i64 { v := value; return packed_rfind(packed_read(self), &v, from) }
 packed_color_array_count :: proc "contextless" (self: ^PackedColorArray, value: Color) -> i64 { v := value; return packed_count(packed_read(self), &v) }
-packed_color_array_bsearch :: proc "contextless" (self: ^PackedColorArray, value: Color, before: bool) -> i64 { v := value; return packed_bsearch(packed_read(self), &v, before) }
+packed_color_array_bsearch :: proc "contextless" (self: ^PackedColorArray, value: Color, before: bool = true) -> i64 { v := value; return packed_bsearch(packed_read(self), &v, before) }
 
 // The `decode_*` reads take the bytes as stored, least significant first, which is the engine's
 // order on every target.

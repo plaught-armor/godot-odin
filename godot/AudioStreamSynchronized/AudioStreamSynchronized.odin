@@ -7,6 +7,8 @@ import "../../godot"
 
 AudioStreamSynchronized :: godot.AudioStreamSynchronized
 
+MAX_STREAMS :: godot.AudioStreamSynchronized_MAX_STREAMS
+
 get_stream_count       :: godot.audio_stream_synchronized_get_stream_count
 get_sync_stream        :: godot.audio_stream_synchronized_get_sync_stream
 get_sync_stream_volume :: godot.audio_stream_synchronized_get_sync_stream_volume

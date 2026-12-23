@@ -7,6 +7,12 @@ import "../../godot"
 
 ENetPacketPeer :: godot.ENetPacketPeer
 
+PACKET_LOSS_SCALE        :: godot.ENetPacketPeer_PACKET_LOSS_SCALE
+PACKET_THROTTLE_SCALE    :: godot.ENetPacketPeer_PACKET_THROTTLE_SCALE
+FLAG_RELIABLE            :: godot.ENetPacketPeer_FLAG_RELIABLE
+FLAG_UNSEQUENCED         :: godot.ENetPacketPeer_FLAG_UNSEQUENCED
+FLAG_UNRELIABLE_FRAGMENT :: godot.ENetPacketPeer_FLAG_UNRELIABLE_FRAGMENT
+
 get_channels          :: godot.e_net_packet_peer_get_channels
 get_packet_flags      :: godot.e_net_packet_peer_get_packet_flags
 get_remote_address    :: godot.e_net_packet_peer_get_remote_address

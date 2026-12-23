@@ -7,6 +7,10 @@ import "../../godot"
 
 Plane :: godot.Plane
 
+PLANE_YZ :: godot.Plane_PLANE_YZ
+PLANE_XZ :: godot.Plane_PLANE_XZ
+PLANE_XY :: godot.Plane_PLANE_XY
+
 // The constructors, picked by the argument types: (), (Plane), (normal: Vector3), (normal, d), (normal, point), (a, b, c: Vector3) or (a, b, c, d: float).
 new                :: godot.plane_new
 

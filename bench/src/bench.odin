@@ -585,7 +585,7 @@ multimesh_ns :: proc(self: ^Bench, multimesh: godot.RID, count: i64, fast: bool,
 	start := time.tick_now()
 	for r in 0 ..< n {
 		for i in 0 ..< int(count) {
-			t := godot.Transform3D{basis = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}, origin = {f32(i), f32(r), 0}}
+			t := godot.Transform3D{basis = godot.Basis_IDENTITY, origin = {f32(i), f32(r), 0}}
 			if fast { godot.multimesh_put_transform(&b, i, t) } else { RenderingServer.multimesh_instance_set_transform(rs, multimesh, i64(i), t) }
 		}
 		if fast { godot.multimesh_batch_send(&b) }
@@ -685,7 +685,7 @@ parallel_for_ns :: proc(self: ^Bench, parallel: bool, n: i64) -> f64 {
 instance_at :: #force_inline proc "contextless" (i: int, t: f32) -> godot.Transform3D {
 	x := f32(i % 100) * 2
 	z := f32(i / 100) * 2
-	return {basis = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}, origin = {x, 0.5 + 0.25 * f32(i % 7) * t, z}}
+	return {basis = godot.Basis_IDENTITY, origin = {x, 0.5 + 0.25 * f32(i % 7) * t, z}}
 }
 
 // Takes every child of `parent` as a node `instance_move` moves through set_global_transform.
@@ -1231,7 +1231,7 @@ shape_query_ns :: proc(self: ^Bench, space: godot.RID, batch: bool, n: i64) -> f
 	defer delete(counts)
 	for i in 0 ..< count {
 		from, to := ray_ends(i)
-		at[i] = {basis = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}, origin = (from + to) / 2}
+		at[i] = {basis = godot.Basis_IDENTITY, origin = (from + to) / 2}
 	}
 	query := godot.construct(godot.PhysicsShapeQueryParameters3D)
 	defer godot.release(query)

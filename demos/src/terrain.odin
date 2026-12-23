@@ -26,7 +26,7 @@ register_terrain :: proc() {
 }
 
 terrain_notification :: proc(self: ^Terrain, what: i64) {
-	if what == PREDELETE {
+	if what == godot.Object_NOTIFICATION_PREDELETE {
 		delete(self.heights)
 		self.heights = nil
 	}

@@ -7,6 +7,18 @@ import "../../godot"
 
 Control :: godot.Control
 
+NOTIFICATION_RESIZED                  :: godot.Control_NOTIFICATION_RESIZED
+NOTIFICATION_MOUSE_ENTER              :: godot.Control_NOTIFICATION_MOUSE_ENTER
+NOTIFICATION_MOUSE_EXIT               :: godot.Control_NOTIFICATION_MOUSE_EXIT
+NOTIFICATION_MOUSE_ENTER_SELF         :: godot.Control_NOTIFICATION_MOUSE_ENTER_SELF
+NOTIFICATION_MOUSE_EXIT_SELF          :: godot.Control_NOTIFICATION_MOUSE_EXIT_SELF
+NOTIFICATION_FOCUS_ENTER              :: godot.Control_NOTIFICATION_FOCUS_ENTER
+NOTIFICATION_FOCUS_EXIT               :: godot.Control_NOTIFICATION_FOCUS_EXIT
+NOTIFICATION_THEME_CHANGED            :: godot.Control_NOTIFICATION_THEME_CHANGED
+NOTIFICATION_SCROLL_BEGIN             :: godot.Control_NOTIFICATION_SCROLL_BEGIN
+NOTIFICATION_SCROLL_END               :: godot.Control_NOTIFICATION_SCROLL_END
+NOTIFICATION_LAYOUT_DIRECTION_CHANGED :: godot.Control_NOTIFICATION_LAYOUT_DIRECTION_CHANGED
+
 accept_event                         :: godot.control_accept_event
 accessibility_drag                   :: godot.control_accessibility_drag
 accessibility_drop                   :: godot.control_accessibility_drop

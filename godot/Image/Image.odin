@@ -7,6 +7,9 @@ import "../../godot"
 
 Image :: godot.Image
 
+MAX_WIDTH  :: godot.Image_MAX_WIDTH
+MAX_HEIGHT :: godot.Image_MAX_HEIGHT
+
 adjust_bcs             :: godot.image_adjust_bcs
 blend_rect             :: godot.image_blend_rect
 blend_rect_mask        :: godot.image_blend_rect_mask

@@ -7,6 +7,10 @@ import "../../godot"
 
 InputEvent :: godot.InputEvent
 
+DEVICE_ID_EMULATION :: godot.InputEvent_DEVICE_ID_EMULATION
+DEVICE_ID_KEYBOARD  :: godot.InputEvent_DEVICE_ID_KEYBOARD
+DEVICE_ID_MOUSE     :: godot.InputEvent_DEVICE_ID_MOUSE
+
 accumulate          :: godot.input_event_accumulate
 as_text             :: godot.input_event_as_text
 get_action_strength :: godot.input_event_get_action_strength

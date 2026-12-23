@@ -28,7 +28,7 @@ python3 ../tools/check_library_keys.py
 # The bindings regenerated from the committed API dumps match the committed gen_ files.
 python3 ../tools/odin_bindgen.py ../api "$scratch/bindgen" >/dev/null
 for f in gdextension/gen_interface.odin godot/gen_types.odin godot/gen_builtins.odin \
-	godot/gen_classes.odin godot/gen_utility.odin godot/gen_virtuals.odin godot/gen_calls.odin godot/gen_await.odin \
+	godot/gen_classes.odin godot/gen_constants.odin godot/gen_utility.odin godot/gen_virtuals.odin godot/gen_calls.odin godot/gen_await.odin \
 	godot/gen_skipped.txt; do
 	if ! diff -u "../$f" "$scratch/bindgen/$f"; then echo "bindgen golden: FAIL $f"; exit 1; fi
 done
@@ -46,6 +46,11 @@ echo "alias golden: PASS"
 python3 ../tools/bench_gen.py "$scratch/benchgen"
 if ! diff -u ../bench/src/gen_replaced.odin "$scratch/benchgen/bench/src/gen_replaced.odin"; then echo "bench golden: FAIL"; exit 1; fi
 echo "bench golden: PASS"
+# The tables that the api check reads, regenerated from the committed API dump, match the committed ones.
+python3 ../tools/api_check_gen.py "$scratch/apicheck"
+if ! diff -u src/gen_api_check.odin "$scratch/apicheck/gen_api_check.odin"; then echo "api check golden: FAIL"; exit 1; fi
+if ! diff -u ../docs/api/defaults.md "$scratch/apicheck/defaults.md"; then echo "api check golden: FAIL defaults.md"; exit 1; fi
+echo "api check golden: PASS"
 # The node path constants regenerated from the example's scenes match the committed gen_scene files.
 mkdir "$scratch/scenegen"
 python3 ../tools/odin_scenegen.py --package example --classes src --import ../../godot project "$scratch/scenegen"
@@ -529,6 +534,12 @@ if [ $# -gt 0 ]; then
 	errors walk "$walk"
 	grep '^walk:' <<<"$walk"
 	grep -q '^walk: PASS' <<<"$walk" || exit 1
+	# Every constant and default argument of the bindings against the engine's own, and a call that
+	# leaves an argument out for each kind of default.
+	api=$("$1" --headless --path project -s api_test.gd 2>&1) || { printf '%s\n' "$api"; echo "api: FAIL exit"; exit 1; }
+	grep '^api:' <<<"$api"
+	clean api "$api"
+	grep -q '^api: PASS' <<<"$api" || exit 1
 	# Netsync over wire: the Ring link with loss, duplication and reordering, the fuzz, and UDP over
 	# 127.0.0.1 encrypted and plaintext. No engine errors.
 	netsync=$("$1" --headless --path project -s netsync_test.gd 2>&1) || { printf '%s\n' "$netsync"; echo "netsync: FAIL exit"; exit 1; }

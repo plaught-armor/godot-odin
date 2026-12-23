@@ -7,6 +7,9 @@ import "../../godot"
 
 RenderingDevice :: godot.RenderingDevice
 
+INVALID_ID        :: godot.RenderingDevice_INVALID_ID
+INVALID_FORMAT_ID :: godot.RenderingDevice_INVALID_FORMAT_ID
+
 barrier                                  :: godot.rendering_device_barrier
 blas_build                               :: godot.rendering_device_blas_build
 blas_create                              :: godot.rendering_device_blas_create

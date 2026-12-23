@@ -7,6 +7,9 @@ import "../../godot"
 
 Projection :: godot.Projection
 
+IDENTITY :: godot.Projection_IDENTITY
+ZERO     :: godot.Projection_ZERO
+
 // The constructors, picked by the argument types: (), (Projection), (Transform3D) or (x, y, z, w: Vector4).
 new                        :: godot.projection_new
 
