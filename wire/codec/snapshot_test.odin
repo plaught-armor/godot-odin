@@ -1,5 +1,6 @@
 package codec
 
+import "base:intrinsics"
 import "base:runtime"
 import "core:log"
 import "core:math"
@@ -1507,6 +1508,41 @@ snap_budget_floor :: proc(t: ^testing.T) {
 	}
 	testing.expect(t, settled)
 	testing.expect(t, world_check(t, &w))
+	testing.expect_value(t, errors, 0)
+}
+
+// A rate far under the floor still brings every entity: the peer saves its credit up for an op,
+// and does not spend it on empty packets. 60 ids at a floor a second are here within 60 seconds.
+@(test)
+snap_budget_under_floor :: proc(t: ^testing.T) {
+	w: World
+	testing.expect(t, world_init(t, &w, 83))
+	defer world_destroy(&w)
+	s := &w.server
+	for _ in 0 ..< 30 {
+		id, _ := server_spawn(s, 0)
+		new_ship(&w, id)
+		id, _ = server_spawn(s, 1)
+		new_unit(&w, id)
+	}
+	rate := packet_floor(s, 17) / 8
+	_, clamped, ok := set_budget(s, &w.peer, rate, 60, 17)
+	testing.expect(t, ok && clamped)
+	bits := 0
+	for _ in 0 ..< 60 * 60 {
+		testing.expect(t, server_capture(s))
+		pkt, _ := server_encode(s, &w.peer)
+		if pkt != nil {
+			bits += (len(pkt) + 17) * 8
+			if !testing.expect(t, world_apply(t, &w, pkt)) { return }
+		}
+		testing.expect(t, server_ack(s, &w.peer, client_ack(&w.client)))
+	}
+	held := 0
+	for k in 0 ..< 2 { for word in client_present(&w.client, k) { held += int(intrinsics.count_ones(word)) } }
+	testing.expectf(t, held == 60, "the client holds %d of 60 after a minute at %d bytes a second", held, rate)
+	testing.expect(t, world_check(t, &w))
+	testing.expectf(t, bits <= rate * 8 * 60 + 2 * w.peer.cap, "%d bits sent in a minute at %d a second", bits, rate * 8)
 	testing.expect_value(t, errors, 0)
 }
 

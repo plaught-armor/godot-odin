@@ -1559,6 +1559,9 @@ encode_one :: proc(s: ^Server, wk: ^Worker, p: ^Peer) -> (pkt: []u8, full: bool)
 	avail := endpoint.MAX_MESSAGE * 8
 	if p.rate != 0 { avail = min(avail, p.credit / p.rate - p.overhead, p.cap - p.overhead) }
 	empty := SNAP_HEADER_BITS + len(p.kinds) + 7
+	// Under the floor a tick's credit pays for an empty packet or less. The peer saves it up until
+	// one op of any size fits, else empty packets would spend it all and nothing would ever arrive.
+	if p.rate != 0 && p.credit < packet_floor(s, p.overhead / 8) * p.rate { avail = min(avail, empty - 1) }
 	// Owned ids go even past the budget (peer_own).
 	owns := false
 	for &pk in p.kinds { owns |= pk.n_owned > 0 }
