@@ -1,5 +1,6 @@
 package codec
 
+import "core:mem"
 import "core:testing"
 import "core:time"
 
@@ -89,4 +90,84 @@ ack_to_max :: proc(t: ^testing.T, dense: bool) {
 		testing.expect_value(t, p.acked, w.s.tick)
 	}
 	testing.expect_value(t, w.s.tick, MAX)
+}
+
+// The rows at an older tick, rebuilt at tick MAX, for ids that did not change since: no record up
+// to MAX holds them, so the walk runs to its end.
+@(test)
+limit_gather :: proc(t: ^testing.T) {
+	testing.set_fail_timeout(t, 20 * time.Second)
+	N :: 256
+	w: Filter_World
+	if !world_make(t, &w, N, 8, false) { return }
+	defer world_free(&w)
+	for i in 0 ..< N {
+		id, ok := server_spawn(&w.s, 0)
+		if !testing.expect(t, ok) { return }
+		ship_set(&w, id, f32(i) * 0.25)
+	}
+	server_start_at(&w.s, MAX - 6)
+	refs: [6][]u8
+	for &r, i in refs {
+		r = server_block_make(&w.s, 0)
+		ship_set(&w, 7, f32(i) * 3.5)
+		if !testing.expect(t, server_capture(&w.s)) { return }
+		copy(r, w.s.hist[0].cur)
+	}
+	defer for r in refs { delete(r) }
+	testing.expect_value(t, w.s.tick, MAX)
+	got := server_block_make(&w.s, 0)
+	defer delete(got)
+	for r, i in refs {
+		testing.expect(t, server_block(&w.s, 0, MAX - 5 + u32(i), got))
+		testing.expectf(t, mem.compare(got, r) == 0, "the block of tick MAX - %d differs", 5 - i)
+	}
+}
+
+// The client's form of the same, at a newest tick MAX: rows as they were at an older tick, among
+// them one that no record since holds.
+@(test)
+limit_gather_lists :: proc(t: ^testing.T) {
+	testing.set_fail_timeout(t, 20 * time.Second)
+	N :: 256
+	w: Filter_World
+	if !world_make(t, &w, N, 8, false) { return }
+	defer world_free(&w)
+	ships := make(#soa[]Test_Ship, N)
+	defer delete(ships)
+	units := make(#soa[]Test_Unit, 8)
+	defer delete(units)
+	c: Client
+	if !testing.expect(t, client_init(&c, &w.codec, {N, 8}, {&ships, &units}, context.allocator)) { return }
+	defer client_destroy(&c)
+	p: Peer
+	if !testing.expect(t, peer_init(&w.s, &p)) { return }
+	defer peer_destroy(&w.s, &p)
+	for i in 0 ..< N {
+		id, ok := server_spawn(&w.s, 0)
+		if !testing.expect(t, ok) { return }
+		ship_set(&w, id, f32(i) * 0.25)
+	}
+	server_start_at(&w.s, MAX - 6)
+	h := &c.hist[0]
+	refs: [6][]u8
+	defer for r in refs { delete(r) }
+	for &r, i in refs {
+		ship_set(&w, 7, f32(i) * 3.5)
+		if !testing.expect(t, server_capture(&w.s)) { return }
+		pkt, _ := server_encode(&w.s, &p)
+		if !testing.expect_value(t, client_apply(&c, pkt), Refusal.None) { return }
+		testing.expect(t, server_ack(&w.s, &p, client_ack(&c)))
+		r = make([]u8, len(h.cur))
+		copy(r, h.cur)
+	}
+	testing.expect_value(t, c.newest, MAX)
+	set := make([]u64, N / 64)
+	defer delete(set)
+	for back in 1 ..= 5 {
+		set[0] = 1 << 3 | 1 << 7
+		history_gather_lists(h, &w.codec.kinds[0], N, {3, 7}, set, MAX - u32(back), MAX)
+		testing.expectf(t, mem.compare(h.cur, refs[5 - back]) == 0, "the rows of tick MAX - %d differ", back)
+		testing.expect_value(t, set[0], 0)
+	}
 }
