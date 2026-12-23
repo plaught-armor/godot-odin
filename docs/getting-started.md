@@ -307,6 +307,10 @@ what:
   `godot.destroy[.STRING](&s)` and the like, unless you hand it on.
 - **`emit` and `call_script` destroy the Variants you give them.** The vararg engine methods
   (`object_call`, `callable_call`) do not: you keep yours and destroy them.
+- **Free a node with `queue_free`**, as in GDScript: it goes at the end of the frame, once nothing
+  is running on it. `gde.object_destroy` frees at once. Never call it on the object whose method
+  or signal handler is running: GDScript's `free()` refuses that with "Object is locked", and this
+  call does not check, so the rest of the method works on freed memory.
 - **RefCounted objects.** `godot.construct(T)` and `godot.make_instance(T)` give you one
   reference. Drop it with `godot.release(obj)`, or return it from a method to hand it over. Use
   `godot.share(self)` or `godot.share_object(obj)` to return an object you are keeping.
