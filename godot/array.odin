@@ -1642,7 +1642,7 @@ array_stored_extreme :: proc "contextless" (a: ^Array, $MAX: bool) -> (out: Vari
 // engine's order. NAN when every one is a float and one is a NaN, by `nan_less` as packed float
 // arrays with a NaN sort, and MIXED_NAN when they are ints and floats and one is a NaN, by
 // `mixed_less`: the engine's `<` cannot order a NaN, and a release build's introsort may then run
-// past the array. False for any other mix, sorted then by the engine's steps.
+// past the array. False for any other mix, which `variants_sort` takes.
 @(private)
 Array_Sort_Kind :: enum u8 {
 	INT,
@@ -1682,27 +1682,27 @@ array_sort_kind :: proc "contextless" (xs: []Variant) -> (Array_Sort_Kind, bool)
 	return .INT, false
 }
 
-// Array.sort in place for the elements `array_sort_kind` takes, and for any one or none, storage
-// that a duplicate shares forked first (`array_stored_own`). The values, 8 bytes each, or 16 with
+// Array.sort in place, storage that a duplicate shares forked first (`array_stored_own`). A mix
+// `array_sort_kind` refuses goes to `variants_sort`. Of the others the values, 8 bytes each, or 16 with
 // their tags for MIXED_NAN, are gathered to the front of the storage, sorted there by `sort_keys`,
 // and spread back to their Variants: each write lands on words already read, so no other storage
-// is needed but the radix scratch. False with the order as it was for what the engine sorts:
-// another mix of elements, a read-only Array, where it prints its error, and a failed allocation.
+// is needed but the radix scratch. False with the order as it was for what the engine sorts: a
+// read-only Array, where it prints its error, and a failed allocation.
 // The generated `sort` tries this first (tools/odin_bindgen.py IN_PLACE).
 array_stored_sort :: proc "contextless" (a: ^Array) -> bool {
 	if !array_layout_known { return false }
 	xs := array_stored(a)
 	n := len(xs)
 	if n >= 1 << 32 { return false }
-	kind := Array_Sort_Kind.INT
-	if n >= 2 {
-		k, ok := array_sort_kind(xs)
-		if !ok { return false }
-		kind = k
-	}
+	kind, uniform := Array_Sort_Kind.INT, true
+	if n >= 2 { kind, uniform = array_sort_kind(xs) }
 	ys, ok := array_stored_own(a)
 	if !ok { return false }
 	if n < 2 { return true }
+	if !uniform {
+		variants_sort(ys)
+		return true
+	}
 	words := ([^]u64)(raw_data(ys))
 	if kind == .MIXED_NAN {
 		#no_bounds_check for i in 0 ..< n { words[2 * i], words[2 * i + 1] = words[3 * i] & 0xffff_ffff, words[3 * i + 1] }
