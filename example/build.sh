@@ -330,7 +330,7 @@ unicode() {
 clean() {
 	leaks "$1" "$2"
 	unicode "$1" "$2"
-	if grep -E '^(ERROR|WARNING|SCRIPT ERROR):' <<<"$2" | head -20 | grep .; then echo "$1: FAIL errors"; exit 1; fi
+	if grep -E '^(ERROR|WARNING|SCRIPT ERROR|SHADER ERROR):' <<<"$2" | head -20 | grep .; then echo "$1: FAIL errors"; exit 1; fi
 }
 # render GODOT SCRIPT: runs a render test under the renderer $method, with its output in $run. One
 # that exits with a status other than 0 stops the run, whatever it printed before. It runs with
@@ -370,7 +370,7 @@ errors() {
 			sub(/ after( [0-9a-f]+)+ *$/, " after", m); sub(/ +$/, "", m)
 			n[tag " " m]++; next
 		}
-		/^(ERROR|WARNING|SCRIPT ERROR):/ { flush(); kind = $0; sub(/:.*/, "", kind); next }
+		/^(ERROR|WARNING|SCRIPT ERROR|SHADER ERROR):/ { flush(); kind = $0; sub(/:.*/, "", kind); next }
 		kind != "" && /^ +at: / {
 			src = $0; sub(/^ +at: /, "", src); sub(/:[0-9]+\)$/, ")", src)
 			i = index(src, root); if (i) src = substr(src, 1, i - 1) substr(src, i + length(root))
@@ -1002,7 +1002,7 @@ while c.recv(65536): pass
 	leaks editor "$editor"
 	shown='^ERROR: a game this editor ran stopped on a fatal signal'
 	if ! grep -q "$shown" <<<"$editor" || [ -e "$report" ]; then echo "editor: FAIL no crash report"; tail -40 <<<"$editor"; exit 1; fi
-	if grep -E '^(ERROR|WARNING|SCRIPT ERROR):' <<<"$editor" | grep -v "$shown"; then echo "editor: FAIL errors"; tail -40 <<<"$editor"; exit 1; fi
+	if grep -E '^(ERROR|WARNING|SCRIPT ERROR|SHADER ERROR):' <<<"$editor" | grep -v "$shown"; then echo "editor: FAIL errors"; tail -40 <<<"$editor"; exit 1; fi
 	unicode editor "$editor"
 	echo "editor: PASS"
 	# The reload_test addon, run without --reload-test, reads AbstractShape's [icons] icon back.
