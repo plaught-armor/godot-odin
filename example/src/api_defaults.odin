@@ -103,9 +103,12 @@ api_default_containers :: proc(all: ^godot.Dictionary) {
 	server := godot.navigation_server2d_singleton()
 	ask := godot.construct(godot.NavigationPathQueryParameters2D)
 	defer godot.release(ask)
-	world := godot.navigation_server2d_map_create(server)
-	defer godot.navigation_server2d_free_rid(server, world)
-	godot.navigation_path_query_parameters2d_set_map(ask, world)
+	// The window's own map: the server keeps the free of a new one queued until the frame ends, which
+	// golden_trace.gd --growth would count as growth.
+	tree := godot.SceneTree(godot.engine_get_main_loop(godot.engine_singleton()))
+	world := godot.viewport_find_world_2d(godot.Viewport(godot.scene_tree_get_root(tree)))
+	defer godot.release(world)
+	godot.navigation_path_query_parameters2d_set_map(ask, godot.world2d_get_navigation_map(world))
 	found := [2]godot.NavigationPathQueryResult2D{godot.construct(godot.NavigationPathQueryResult2D), godot.construct(godot.NavigationPathQueryResult2D)}
 	defer for r in found { godot.release(r) }
 	godot.navigation_server2d_query_path(server, ask, found[0])

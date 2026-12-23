@@ -146,10 +146,9 @@ func _own_calls() -> Dictionary:
 	own["Dictionary"] = DPITexture.create_from_string('<svg width="4" height="4" xmlns="http://www.w3.org/2000/svg"/>').get_color_map()
 	var path: NavigationPathQueryResult2D = NavigationPathQueryResult2D.new()
 	var ask: NavigationPathQueryParameters2D = NavigationPathQueryParameters2D.new()
-	ask.map = NavigationServer2D.map_create()
+	ask.map = root.find_world_2d().navigation_map
 	NavigationServer2D.query_path(ask, path)
 	own["Callable"] = path.path
-	NavigationServer2D.free_rid(ask.map)
 	var block: PackedByteArray = []
 	block.resize(16)
 	block.fill(7)
