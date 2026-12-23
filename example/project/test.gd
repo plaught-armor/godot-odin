@@ -7790,6 +7790,7 @@ func _process(_delta: float) -> bool:
 		print("FAIL: classes_used %s names an extension class" % used)
 		_failures += 1
 	_failures += _check_reports()
+	_failures += _check_refused_calls()
 	_failures += _check_abstract_end()
 	_failures += _check_variant_ops()
 	_failures += _check_encodings()
@@ -8024,6 +8025,45 @@ func _check_abstract_end() -> int:
 	var got: int = _abstract_log.seen().size()
 	if _abstract_step != 2 or got != 3 or _square.area() != 9.0:
 		print("FAIL: the abstract checks reached step %d with %d errors and area %s, not 2, 3 and 9" % [_abstract_step, got, _square.area()])
+		return 1
+	return 0
+
+
+func _takes_text(text: String) -> int:
+	return text.length()
+
+
+func _takes_nothing() -> int:
+	return 1
+
+
+# A call through a vararg wrapper that the engine refuses says which method and why, and answers
+# nothing of use; one it takes logs nothing.
+func _check_refused_calls() -> int:
+	var logger: ReportLogger = ReportLogger.new()
+	var freed: Node = Node.new()
+	var on_freed: Callable = freed.get_name
+	freed.free()
+	OS.add_logger(logger)
+	WalkMath.call_float(self, &"nope", 1.0)
+	WalkMath.call_float(self, &"_takes_nothing", 1.0)
+	WalkMath.call_float(self, &"_takes_text", 1.0)
+	var few: Variant = WalkMath.co_call(_takes_text)
+	var gone: Variant = WalkMath.co_call(on_freed)
+	var fine: Variant = WalkMath.co_call(_takes_nothing)
+	OS.remove_logger(logger)
+	var want: Array[Array] = [
+		["Object.call", "Can't call 'nope': there is no such method."],
+		["Object.call", "Can't call '_takes_nothing': too many arguments, it takes 0."],
+		["Object.call", "Can't call '_takes_text': argument 1 can't be converted to String."],
+		["Callable.call", "Can't call '%s': too few arguments, it takes 1." % _takes_text],
+		["Callable.call", "Can't call '%s': its object is null or freed." % on_freed],
+	]
+	var got: Array[Array] = []
+	for e: Array in logger.seen:
+		got.append([e[1], e[4]])
+	if got != want or few or gone != null or fine != 1:
+		print("FAIL: refused calls logged %s and answered %s, %s, %s, not %s" % [got, few, gone, fine, want])
 		return 1
 	return 0
 

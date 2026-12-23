@@ -18337,6 +18337,7 @@ class_db_class_call_static :: proc "contextless" (self: ClassDB, class: StringNa
 	if len(rest) > 30 { fail("odin: too many arguments", "ClassDB.class_call_static") }
 	for i in 0 ..< len(rest) { __args[2 + i] = &rest[i] }
 	gde.object_method_bind_call(__mb, rawptr(self), auto_cast &__args[0], gde.Int(2 + len(rest)), &__ret, &__err)
+	if __err.error != .OK { call_failed("ClassDB.class_call_static", &__v_method, &__err) }
 	gde.variant_destroy(&__v_class)
 	gde.variant_destroy(&__v_method)
 	return __ret
@@ -31428,6 +31429,7 @@ editor_undo_redo_manager_add_do_method :: proc "contextless" (self: EditorUndoRe
 	if len(rest) > 30 { fail("odin: too many arguments", "EditorUndoRedoManager.add_do_method") }
 	for i in 0 ..< len(rest) { __args[2 + i] = &rest[i] }
 	gde.object_method_bind_call(__mb, rawptr(self), auto_cast &__args[0], gde.Int(2 + len(rest)), &__ret, &__err)
+	if __err.error != .OK { call_failed("EditorUndoRedoManager.add_do_method", &__v_method, &__err) }
 	gde.variant_destroy(&__v_object)
 	gde.variant_destroy(&__v_method)
 	gde.variant_destroy(&__ret)
@@ -31445,6 +31447,7 @@ editor_undo_redo_manager_add_undo_method :: proc "contextless" (self: EditorUndo
 	if len(rest) > 30 { fail("odin: too many arguments", "EditorUndoRedoManager.add_undo_method") }
 	for i in 0 ..< len(rest) { __args[2 + i] = &rest[i] }
 	gde.object_method_bind_call(__mb, rawptr(self), auto_cast &__args[0], gde.Int(2 + len(rest)), &__ret, &__err)
+	if __err.error != .OK { call_failed("EditorUndoRedoManager.add_undo_method", &__v_method, &__err) }
 	gde.variant_destroy(&__v_object)
 	gde.variant_destroy(&__v_method)
 	gde.variant_destroy(&__ret)
@@ -36888,6 +36891,7 @@ gd_script_new :: proc "contextless" (self: GDScript, rest: ..Variant) -> Variant
 	if len(rest) > 32 { fail("odin: too many arguments", "GDScript.new") }
 	for i in 0 ..< len(rest) { __args[0 + i] = &rest[i] }
 	gde.object_method_bind_call(__mb, rawptr(self), auto_cast &__args[0], gde.Int(0 + len(rest)), &__ret, &__err)
+	if __err.error != .OK { call_failed("GDScript.new", nil, &__err) }
 	return __ret
 }
 // Owns a reference: release it.
@@ -48645,6 +48649,7 @@ java_script_bridge_create_object :: proc "contextless" (self: JavaScriptBridge, 
 	if len(rest) > 31 { fail("odin: too many arguments", "JavaScriptBridge.create_object") }
 	for i in 0 ..< len(rest) { __args[1 + i] = &rest[i] }
 	gde.object_method_bind_call(__mb, rawptr(self), auto_cast &__args[0], gde.Int(1 + len(rest)), &__ret, &__err)
+	if __err.error != .OK { call_failed("JavaScriptBridge.create_object", nil, &__err) }
 	gde.variant_destroy(&__v_object)
 	return __ret
 }
@@ -63103,6 +63108,7 @@ node_rpc :: proc "contextless" (self: Node, method: StringName, rest: ..Variant)
 	if len(rest) > 31 { fail("odin: too many arguments", "Node.rpc") }
 	for i in 0 ..< len(rest) { __args[1 + i] = &rest[i] }
 	gde.object_method_bind_call(__mb, rawptr(self), auto_cast &__args[0], gde.Int(1 + len(rest)), &__ret, &__err)
+	if __err.error != .OK { call_failed("Node.rpc", &__v_method, &__err) }
 	gde.variant_destroy(&__v_method)
 	defer gde.variant_destroy(&__ret)
 	return from_variant(Error, &__ret)
@@ -63120,6 +63126,7 @@ node_rpc_id :: proc "contextless" (self: Node, peer_id: i64, method: StringName,
 	if len(rest) > 30 { fail("odin: too many arguments", "Node.rpc_id") }
 	for i in 0 ..< len(rest) { __args[2 + i] = &rest[i] }
 	gde.object_method_bind_call(__mb, rawptr(self), auto_cast &__args[0], gde.Int(2 + len(rest)), &__ret, &__err)
+	if __err.error != .OK { call_failed("Node.rpc_id", &__v_method, &__err) }
 	gde.variant_destroy(&__v_peer_id)
 	gde.variant_destroy(&__v_method)
 	defer gde.variant_destroy(&__ret)
@@ -63142,6 +63149,7 @@ node_call_deferred_thread_group :: proc "contextless" (self: Node, method: Strin
 	if len(rest) > 31 { fail("odin: too many arguments", "Node.call_deferred_thread_group") }
 	for i in 0 ..< len(rest) { __args[1 + i] = &rest[i] }
 	gde.object_method_bind_call(__mb, rawptr(self), auto_cast &__args[0], gde.Int(1 + len(rest)), &__ret, &__err)
+	if __err.error != .OK { call_failed("Node.call_deferred_thread_group", &__v_method, &__err) }
 	gde.variant_destroy(&__v_method)
 	return __ret
 }
@@ -63172,6 +63180,7 @@ node_call_thread_safe :: proc "contextless" (self: Node, method: StringName, res
 	if len(rest) > 31 { fail("odin: too many arguments", "Node.call_thread_safe") }
 	for i in 0 ..< len(rest) { __args[1 + i] = &rest[i] }
 	gde.object_method_bind_call(__mb, rawptr(self), auto_cast &__args[0], gde.Int(1 + len(rest)), &__ret, &__err)
+	if __err.error != .OK { call_failed("Node.call_thread_safe", &__v_method, &__err) }
 	gde.variant_destroy(&__v_method)
 	return __ret
 }
@@ -65193,6 +65202,7 @@ object_emit_signal :: proc "contextless" (self: Object, signal: StringName, rest
 	if len(rest) > 31 { fail("odin: too many arguments", "Object.emit_signal") }
 	for i in 0 ..< len(rest) { __args[1 + i] = &rest[i] }
 	gde.object_method_bind_call(__mb, rawptr(self), auto_cast &__args[0], gde.Int(1 + len(rest)), &__ret, &__err)
+	if __err.error != .OK { call_failed("Object.emit_signal", &__v_signal, &__err) }
 	gde.variant_destroy(&__v_signal)
 	defer gde.variant_destroy(&__ret)
 	return from_variant(Error, &__ret)
@@ -65209,6 +65219,7 @@ object_call :: proc "contextless" (self: Object, method: StringName, rest: ..Var
 	if len(rest) > 31 { fail("odin: too many arguments", "Object.call") }
 	for i in 0 ..< len(rest) { __args[1 + i] = &rest[i] }
 	gde.object_method_bind_call(__mb, rawptr(self), auto_cast &__args[0], gde.Int(1 + len(rest)), &__ret, &__err)
+	if __err.error != .OK { call_failed("Object.call", &__v_method, &__err) }
 	gde.variant_destroy(&__v_method)
 	return __ret
 }
@@ -65224,6 +65235,7 @@ object_call_deferred :: proc "contextless" (self: Object, method: StringName, re
 	if len(rest) > 31 { fail("odin: too many arguments", "Object.call_deferred") }
 	for i in 0 ..< len(rest) { __args[1 + i] = &rest[i] }
 	gde.object_method_bind_call(__mb, rawptr(self), auto_cast &__args[0], gde.Int(1 + len(rest)), &__ret, &__err)
+	if __err.error != .OK { call_failed("Object.call_deferred", &__v_method, &__err) }
 	gde.variant_destroy(&__v_method)
 	return __ret
 }
@@ -92713,6 +92725,7 @@ scene_tree_call_group_flags :: proc "contextless" (self: SceneTree, flags: i64, 
 	if len(rest) > 29 { fail("odin: too many arguments", "SceneTree.call_group_flags") }
 	for i in 0 ..< len(rest) { __args[3 + i] = &rest[i] }
 	gde.object_method_bind_call(__mb, rawptr(self), auto_cast &__args[0], gde.Int(3 + len(rest)), &__ret, &__err)
+	if __err.error != .OK { call_failed("SceneTree.call_group_flags", &__v_method, &__err) }
 	gde.variant_destroy(&__v_flags)
 	gde.variant_destroy(&__v_group)
 	gde.variant_destroy(&__v_method)
@@ -92750,6 +92763,7 @@ scene_tree_call_group :: proc "contextless" (self: SceneTree, group: StringName,
 	if len(rest) > 30 { fail("odin: too many arguments", "SceneTree.call_group") }
 	for i in 0 ..< len(rest) { __args[2 + i] = &rest[i] }
 	gde.object_method_bind_call(__mb, rawptr(self), auto_cast &__args[0], gde.Int(2 + len(rest)), &__ret, &__err)
+	if __err.error != .OK { call_failed("SceneTree.call_group", &__v_method, &__err) }
 	gde.variant_destroy(&__v_group)
 	gde.variant_destroy(&__v_method)
 	gde.variant_destroy(&__ret)
@@ -114833,6 +114847,7 @@ tree_item_call_recursive :: proc "contextless" (self: TreeItem, method: StringNa
 	if len(rest) > 31 { fail("odin: too many arguments", "TreeItem.call_recursive") }
 	for i in 0 ..< len(rest) { __args[1 + i] = &rest[i] }
 	gde.object_method_bind_call(__mb, rawptr(self), auto_cast &__args[0], gde.Int(1 + len(rest)), &__ret, &__err)
+	if __err.error != .OK { call_failed("TreeItem.call_recursive", &__v_method, &__err) }
 	gde.variant_destroy(&__v_method)
 	gde.variant_destroy(&__ret)
 }

@@ -885,16 +885,18 @@ class Api:
                     out.append(self.emit_override(name, m))
         return "".join(out)
 
-    def vararg_body(self, arguments, label, call):
+    def vararg_body(self, arguments, label, call, called):
         """The body of a vararg wrapper: every argument, fixed ones first, crosses as a Variant
-        pointer. The fixed ones are converted here; `rest` is borrowed from the caller."""
+        pointer. The fixed ones are converted here; `rest` is borrowed from the caller. A call the
+        engine refuses is logged with `called`, a pointer to the Variant that says what was called."""
         fixed = len(arguments)
         body = [f"\t__v_{ident(a['name'])} := variant({ident(a['name'])})\n" for a in arguments]
         body.append(f"\t__args: [{MOST_VARARGS}]rawptr = ---\n")
         body += [f"\t__args[{i}] = &__v_{ident(a['name'])}\n" for i, a in enumerate(arguments)]
         body.append(f"\tif len(rest) > {MOST_VARARGS - fixed} {{ fail(\"odin: too many arguments\", \"{label}\") }}\n"
                     f"\tfor i in 0 ..< len(rest) {{ __args[{fixed} + i] = &rest[i] }}\n")
-        body.append(f"\t{call.format(args='auto_cast &__args[0]', count=f'{fixed} + len(rest)')}\n")
+        body.append(f"\t{call.format(args='auto_cast &__args[0]', count=f'{fixed} + len(rest)')}\n"
+                    f"\tif __err.error != .OK {{ call_failed(\"{label}\", {called}, &__err) }}\n")
         body += [f"\tgde.variant_destroy(&__v_{ident(a['name'])})\n" for a in arguments]
         return "".join(body)
 
@@ -910,7 +912,8 @@ class Api:
             params.insert(0, f"self: {cls}")
         obj = "nil" if m.get("is_static") else "rawptr(self)"
         call = f"gde.object_method_bind_call(__mb, {obj}, {{args}}, gde.Int({{count}}), &__ret, &__err)"
-        body = "\t__ret: Variant\n\t__err: gde.CallError\n" + self.vararg_body(m.get("arguments", []), f"{cls}.{m['name']}", call)
+        called = next((f"&__v_{ident(a['name'])}" for a in m.get("arguments", []) if a["name"] in ("method", "signal")), "nil")
+        body = "\t__ret: Variant\n\t__err: gde.CallError\n" + self.vararg_body(m.get("arguments", []), f"{cls}.{m['name']}", call, called)
         if not ret:
             body += "\tgde.variant_destroy(&__ret)\n"
         elif ret == "Variant":
@@ -961,7 +964,7 @@ class Api:
         call = "gde.variant_call(&__self, &__name, {args}, gde.Int({count}), &__ret, &__err)"
         body = (f"\t__name := intern(\"{m['name']}\")\n"
                 f"\t__self := borrowed(.{snake(bname).upper()}, self)\n\t__ret: Variant\n\t__err: gde.CallError\n")
-        body += self.vararg_body(m.get("arguments", []), f"{bname}.{m['name']}", call)
+        body += self.vararg_body(m.get("arguments", []), f"{bname}.{m['name']}", call, "&__self")
         if not ret:
             body += "\tgde.variant_destroy(&__ret)\n"
         elif ret == "Variant":

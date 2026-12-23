@@ -664,6 +664,52 @@ raw_error_with_message_checked :: proc "contextless" (description, message, func
 	gde.print_error_with_message(description, message, function, file, line, notify)
 }
 
+// Logs why the engine refused a call made with Variants: the text GDScript stops with. `label` is
+// the wrapper, as "Object.call", and `called` the method's name or the Callable, or nil. Out of
+// line, as only a failed call comes here.
+@(private)
+call_failed :: #force_no_inline proc "contextless" (label: cstring, called: ^Variant, err: ^gde.CallError) {
+	if realtime_refused() { return }
+	context = runtime.default_context()
+	name_buf, type_buf: [128]u8 = ---, ---
+	name: string
+	if called != nil {
+		s: String
+		gde.variant_stringify(called, &s)
+		name = text_into(name_buf[:], &s)
+	}
+	text: [512]u8 = ---
+	why: string
+	#partial switch err.error {
+	case .ERROR_INVALID_METHOD:
+		why = fmt.bprintf(text[:], "Can't call '%s': there is no such method.%c", name, 0)
+	case .ERROR_INVALID_ARGUMENT:
+		s: String
+		gde.variant_get_type_name(gde.VariantType(err.expected), &s)
+		type := text_into(type_buf[:], &s)
+		why = fmt.bprintf(text[:], "Can't call '%s': argument %d can't be converted to %s.%c", name, err.argument + 1, type, 0)
+	case .ERROR_TOO_MANY_ARGUMENTS:
+		why = fmt.bprintf(text[:], "Can't call '%s': too many arguments, it takes %d.%c", name, err.expected, 0)
+	case .ERROR_TOO_FEW_ARGUMENTS:
+		why = fmt.bprintf(text[:], "Can't call '%s': too few arguments, it takes %d.%c", name, err.expected, 0)
+	case .ERROR_INSTANCE_IS_NULL:
+		why = fmt.bprintf(text[:], "Can't call '%s': its object is null or freed.%c", name, 0)
+	case .ERROR_METHOD_NOT_CONST:
+		why = fmt.bprintf(text[:], "Can't call '%s': it is not const, and the object is read-only.%c", name, 0)
+	case:
+		why = fmt.bprintf(text[:], "Can't call '%s': error %d.%c", name, i32(err.error), 0)
+	}
+	raw_error(cstring(raw_data(why)), label, #file, #line, 1)
+}
+
+// `s` as UTF-8 in `buf`, cut to what fits. Destroys `s`.
+@(private)
+text_into :: proc "contextless" (buf: []u8, s: ^String) -> string {
+	n := int(gde.string_to_utf8_chars(s, cstring(raw_data(buf)), gde.Int(len(buf))))
+	destroy[.STRING](s)
+	return string(buf[:clamp(n, 0, len(buf))])
+}
+
 // The main thread's record.
 @(private)
 main_call: Call_Thread

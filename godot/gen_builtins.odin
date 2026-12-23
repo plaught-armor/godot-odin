@@ -1760,6 +1760,7 @@ callable_call :: proc "contextless" (self: ^Callable, rest: ..Variant) -> Varian
 	if len(rest) > 32 { fail("odin: too many arguments", "Callable.call") }
 	for i in 0 ..< len(rest) { __args[0 + i] = &rest[i] }
 	gde.variant_call(&__self, &__name, auto_cast &__args[0], gde.Int(0 + len(rest)), &__ret, &__err)
+	if __err.error != .OK { call_failed("Callable.call", &__self, &__err) }
 	return __ret
 }
 callable_call_deferred :: proc "contextless" (self: ^Callable, rest: ..Variant) {
@@ -1771,6 +1772,7 @@ callable_call_deferred :: proc "contextless" (self: ^Callable, rest: ..Variant) 
 	if len(rest) > 32 { fail("odin: too many arguments", "Callable.call_deferred") }
 	for i in 0 ..< len(rest) { __args[0 + i] = &rest[i] }
 	gde.variant_call(&__self, &__name, auto_cast &__args[0], gde.Int(0 + len(rest)), &__ret, &__err)
+	if __err.error != .OK { call_failed("Callable.call_deferred", &__self, &__err) }
 	gde.variant_destroy(&__ret)
 }
 callable_rpc :: proc "contextless" (self: ^Callable, rest: ..Variant) {
@@ -1782,6 +1784,7 @@ callable_rpc :: proc "contextless" (self: ^Callable, rest: ..Variant) {
 	if len(rest) > 32 { fail("odin: too many arguments", "Callable.rpc") }
 	for i in 0 ..< len(rest) { __args[0 + i] = &rest[i] }
 	gde.variant_call(&__self, &__name, auto_cast &__args[0], gde.Int(0 + len(rest)), &__ret, &__err)
+	if __err.error != .OK { call_failed("Callable.rpc", &__self, &__err) }
 	gde.variant_destroy(&__ret)
 }
 callable_rpc_id :: proc "contextless" (self: ^Callable, peer_id: i64, rest: ..Variant) {
@@ -1795,6 +1798,7 @@ callable_rpc_id :: proc "contextless" (self: ^Callable, peer_id: i64, rest: ..Va
 	if len(rest) > 31 { fail("odin: too many arguments", "Callable.rpc_id") }
 	for i in 0 ..< len(rest) { __args[1 + i] = &rest[i] }
 	gde.variant_call(&__self, &__name, auto_cast &__args[0], gde.Int(1 + len(rest)), &__ret, &__err)
+	if __err.error != .OK { call_failed("Callable.rpc_id", &__self, &__err) }
 	gde.variant_destroy(&__v_peer_id)
 	gde.variant_destroy(&__ret)
 }
@@ -1808,6 +1812,7 @@ callable_bind :: proc "contextless" (self: ^Callable, rest: ..Variant) -> Callab
 	if len(rest) > 32 { fail("odin: too many arguments", "Callable.bind") }
 	for i in 0 ..< len(rest) { __args[0 + i] = &rest[i] }
 	gde.variant_call(&__self, &__name, auto_cast &__args[0], gde.Int(0 + len(rest)), &__ret, &__err)
+	if __err.error != .OK { call_failed("Callable.bind", &__self, &__err) }
 	defer gde.variant_destroy(&__ret)
 	__out: Callable
 	to_type[variant_type(Callable)](&__out, &__ret)
@@ -1922,6 +1927,7 @@ signal_emit :: proc "contextless" (self: ^Signal, rest: ..Variant) {
 	if len(rest) > 32 { fail("odin: too many arguments", "Signal.emit") }
 	for i in 0 ..< len(rest) { __args[0 + i] = &rest[i] }
 	gde.variant_call(&__self, &__name, auto_cast &__args[0], gde.Int(0 + len(rest)), &__ret, &__err)
+	if __err.error != .OK { call_failed("Signal.emit", &__self, &__err) }
 	gde.variant_destroy(&__ret)
 }
 dictionary_new_default :: proc "contextless" () -> (__r: Dictionary) {

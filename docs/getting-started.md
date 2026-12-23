@@ -284,7 +284,9 @@ sprite := godot.get_node(godot.object_of(self), player_body_sprite) // a godot.S
 A path that is not in the scene fails the build. See [Scene paths](api/core.md#scene-paths).
 
 Vararg engine methods, such as `godot.object_call`, `godot.callable_call` and
-`godot.signal_emit`, take their fixed arguments, then `..Variant`.
+`godot.signal_emit`, take their fixed arguments, then `..Variant`. A call the engine refuses, for a
+missing method or the wrong arguments, logs an error with the method's name and the reason, and
+answers null or the return type's zero. GDScript stops its function there; Odin code goes on.
 
 ## Memory and ownership
 
