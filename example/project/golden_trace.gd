@@ -351,8 +351,6 @@ func _trace_class(c: String) -> void:
 		lines.append("  %s(%s) = %s" % [m.name, _show_list(call_args), _show(got)])
 	if o != null and not (o is RefCounted):
 		o.free()
-	# Before the objects it was given: a field typed Object reads its object when the instance goes.
-	o = null
 	for made: Variant in made_objects:
 		if is_instance_valid(made):
 			made.free()
