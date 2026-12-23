@@ -1049,7 +1049,9 @@ store_object :: proc(f: ^Field, p: rawptr, obj: rawptr) {
 		(^rawptr)(p)^ = obj
 		return
 	}
-	// No way out early for the same address: a new object may stand where a freed one stood.
+	// What a field of a RefCounted class holds is alive, so the same address is the same object. In a
+	// field of class Object a new object may stand where a freed one stood.
+	if f.plain == 0 && obj == (^rawptr)(p)^ { return }
 	rc := counted_object(obj)
 	if rc != nil { ref_counted_reference(rc) }
 	old := held_object(f, p)
