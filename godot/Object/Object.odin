@@ -7,6 +7,10 @@ import "../../godot"
 
 Object :: godot.Object
 
+NOTIFICATION_POSTINITIALIZE     :: godot.Object_NOTIFICATION_POSTINITIALIZE
+NOTIFICATION_PREDELETE          :: godot.Object_NOTIFICATION_PREDELETE
+NOTIFICATION_EXTENSION_RELOADED :: godot.Object_NOTIFICATION_EXTENSION_RELOADED
+
 add_user_signal              :: godot.object_add_user_signal
 call                         :: godot.object_call
 call_deferred                :: godot.object_call_deferred

@@ -7,6 +7,10 @@ import "../../godot"
 
 Transform2D :: godot.Transform2D
 
+IDENTITY :: godot.Transform2D_IDENTITY
+FLIP_X   :: godot.Transform2D_FLIP_X
+FLIP_Y   :: godot.Transform2D_FLIP_Y
+
 // The constructors, picked by the argument types: (), (Transform2D), (rotation: float, position: Vector2), (rotation: float, scale: Vector2, skew: float, position: Vector2) or (x, y, origin: Vector2).
 new              :: godot.transform2d_new
 

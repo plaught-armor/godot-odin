@@ -56,3 +56,4 @@ no proc of the same name.
 | `_ready`, `_process` and the like | [Engine virtuals](core.md#engine-virtuals) |
 | `node.queue_free()` | `godot.node_queue_free(node)`: class, then method. The [alias packages](runtime.md#alias-packages) drop the class name. |
 | `KEY_SPACE` | `godot.Key.KEY_SPACE`: the engine's own name, inside its enum |
+| `Vector3.UP`, `Color.RED`, `NOTIFICATION_READY` | `godot.Vector3_UP`, `godot.Color_RED`, `godot.Node_NOTIFICATION_READY`: the type or class that declares it, then the engine's name |

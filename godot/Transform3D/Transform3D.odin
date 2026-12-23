@@ -7,6 +7,11 @@ import "../../godot"
 
 Transform3D :: godot.Transform3D
 
+IDENTITY :: godot.Transform3D_IDENTITY
+FLIP_X   :: godot.Transform3D_FLIP_X
+FLIP_Y   :: godot.Transform3D_FLIP_Y
+FLIP_Z   :: godot.Transform3D_FLIP_Z
+
 // The constructors, picked by the argument types: (), (Transform3D), (basis: Basis, origin: Vector3), (x, y, z, origin: Vector3) or (Projection).
 new              :: godot.transform3d_new
 

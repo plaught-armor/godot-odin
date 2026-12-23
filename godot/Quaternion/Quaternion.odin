@@ -7,6 +7,8 @@ import "../../godot"
 
 Quaternion :: godot.Quaternion
 
+IDENTITY :: godot.Quaternion_IDENTITY
+
 // The constructors, picked by the argument types: (), (Quaternion), (Basis), (axis: Vector3, angle), (arc_from, arc_to: Vector3) or (x, y, z, w: float).
 new                                 :: godot.quaternion_new
 

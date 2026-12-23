@@ -30,9 +30,6 @@ register :: proc() {
 	register_audio()
 }
 
-// Object's NOTIFICATION_PREDELETE: the object is about to be freed.
-PREDELETE :: 1
-
 // One step of xorshift32. The GDScript sims run the same generator, masked to 32 bits, so both
 // draw the same numbers from the same seed. `s` must not be 0.
 next_random :: #force_inline proc "contextless" (s: ^u32) -> u32 {

@@ -7,6 +7,11 @@ import "../../godot"
 
 Vector4i :: godot.Vector4i
 
+ZERO :: godot.Vector4i_ZERO
+ONE  :: godot.Vector4i_ONE
+MIN  :: godot.Vector4i_MIN
+MAX  :: godot.Vector4i_MAX
+
 // The constructors, picked by the argument types: (), (Vector4i), (Vector4) or (x, y, z, w: int).
 new                 :: godot.vector4i_new
 

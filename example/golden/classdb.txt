@@ -10,6 +10,10 @@ class AbstractSheet : Resource
     get get_pages set set_pages
   method get_pages() -> int usage=6 flags=5
   method set_pages(value: int usage=6) -> Nil usage=6 flags=1
+class ApiCheck : RefCounted
+  method builtin_constants() -> Dictionary usage=6 flags=1
+  method class_constants() -> Dictionary usage=6 flags=1
+  method version() -> Vector2i usage=6 flags=1
 class AudioCheck : Object (not instantiable)
   method counts() -> String usage=6 flags=33
   method gain_alive() -> int usage=6 flags=33

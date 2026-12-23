@@ -84,6 +84,25 @@
 	<constants>
 	</constants>
 </class>
+<class name="ApiCheck" inherits="RefCounted">
+	<brief_description></brief_description>
+	<description></description>
+	<methods>
+		<method name="version">
+			<description></description>
+		</method>
+		<method name="class_constants">
+			<description></description>
+		</method>
+		<method name="builtin_constants">
+			<description></description>
+		</method>
+	</methods>
+	<signals>
+	</signals>
+	<constants>
+	</constants>
+</class>
 <class name="Taker" inherits="Node">
 	<brief_description>A node that notes the class of the last object it was given.</brief_description>
 	<description></description>

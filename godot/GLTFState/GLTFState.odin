@@ -7,6 +7,11 @@ import "../../godot"
 
 GLTFState :: godot.GLTFState
 
+HANDLE_BINARY_DISCARD_TEXTURES      :: godot.GLTFState_HANDLE_BINARY_DISCARD_TEXTURES
+HANDLE_BINARY_EXTRACT_TEXTURES      :: godot.GLTFState_HANDLE_BINARY_EXTRACT_TEXTURES
+HANDLE_BINARY_EMBED_AS_BASISU       :: godot.GLTFState_HANDLE_BINARY_EMBED_AS_BASISU
+HANDLE_BINARY_EMBED_AS_UNCOMPRESSED :: godot.GLTFState_HANDLE_BINARY_EMBED_AS_UNCOMPRESSED
+
 add_used_extension           :: godot.gltf_state_add_used_extension
 append_data_to_buffers       :: godot.gltf_state_append_data_to_buffers
 append_gltf_node             :: godot.gltf_state_append_gltf_node

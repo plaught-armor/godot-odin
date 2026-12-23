@@ -7,6 +7,10 @@ import "../../godot"
 
 TileSetAtlasSource :: godot.TileSetAtlasSource
 
+TRANSFORM_FLIP_H    :: godot.TileSetAtlasSource_TRANSFORM_FLIP_H
+TRANSFORM_FLIP_V    :: godot.TileSetAtlasSource_TRANSFORM_FLIP_V
+TRANSFORM_TRANSPOSE :: godot.TileSetAtlasSource_TRANSFORM_TRANSPOSE
+
 clear_tiles_outside_texture       :: godot.tile_set_atlas_source_clear_tiles_outside_texture
 create_alternative_tile           :: godot.tile_set_atlas_source_create_alternative_tile
 create_tile                       :: godot.tile_set_atlas_source_create_tile

@@ -720,6 +720,8 @@ MEMBER_META = {"float": "f32", "int32": "i32", "double": "f64", "int64": "i64"}
 # Builtins passed to and from ptrcall as Odin scalars: ptrcall stores every int as 64 bits, every
 # float as a double, a bool as one byte.
 SCALAR = {"int": "i64", "float": "f64", "bool": "bool"}
+# The bits of the engine's infinity, as an f32 constant.
+INFINITY = "0h7F80_0000"
 CONFIG = "float_64"  # single-precision real_t, 64-bit pointers: this engine's build.
 
 
@@ -1060,6 +1062,40 @@ class Api:
                 out.append(self.emit_enum(f"{name}_{e['name']}", e))
         return "".join(out)
 
+    def constant_literal(self, type_name, numbers):
+        """An Odin literal of builtin `type_name`, its members filled from the iterator `numbers`."""
+        parts = []
+        for m in self.members[type_name]:
+            if m["meta"] in MEMBER_META:
+                number = next(numbers)
+                parts.append(INFINITY if number == "inf" else number)
+            else:
+                parts.append(self.constant_literal(m["meta"], numbers))
+        return f"{type_name}{{{', '.join(parts)}}}"
+
+    def emit_constants(self):
+        """Every constant of a builtin type or an engine class that no enum holds, as
+        `<Type>_<NAME>`. A class's are untyped integers, so they fit any integer type."""
+        out = [HEADER, "package godot\n"]
+        for name, b in self.builtins.items():
+            if not b.get("constants"):
+                continue
+            out.append(f"\n// {name}\n")
+            for c in b["constants"]:
+                found = re.fullmatch(r"(\w+)\((.*)\)", c["value"])
+                if c["type"] != name or not found or found.group(1) != name:
+                    raise SystemExit(f"odin_bindgen: constant {name}.{c['name']} is {c['value']}, not a {name}")
+                numbers = iter(found.group(2).split(", "))
+                out.append(f"{name}_{c['name']} :: {self.constant_literal(name, numbers)}\n")
+                if next(numbers, None) is not None:
+                    raise SystemExit(f"odin_bindgen: constant {name}.{c['name']} has numbers left over")
+        for name, c in self.classes.items():
+            if not c.get("constants"):
+                continue
+            out.append(f"\n// {name}\n")
+            out += [f"{name}_{k['name']} :: {k['value']}\n" for k in c["constants"]]
+        return "".join(out)
+
     def emit_builtin_procs(self):
         out = [HEADER, "package godot\n\nimport gde \"../gdextension\"\n\n"]
         for name, b in self.builtins.items():
@@ -1292,6 +1328,7 @@ def main():
     write(NATIVE / "gdextension" / "gen_interface.odin", Interface(interface).emit())
     api = Api(data)
     write(NATIVE / "godot" / "gen_types.odin", api.emit_types())
+    write(NATIVE / "godot" / "gen_constants.odin", api.emit_constants())
     write(NATIVE / "godot" / "gen_builtins.odin", api.emit_builtin_procs())
     write(NATIVE / "godot" / "gen_classes.odin", api.emit_class_procs())
     write(NATIVE / "godot" / "gen_utility.odin", api.emit_utility_procs())

@@ -57,7 +57,7 @@ register_sand :: proc() {
 }
 
 sand_notification :: proc(self: ^Sand, what: i64) {
-	if what == PREDELETE { sand_free(self) }
+	if what == godot.Object_NOTIFICATION_PREDELETE { sand_free(self) }
 }
 
 sand_free :: proc(self: ^Sand) {

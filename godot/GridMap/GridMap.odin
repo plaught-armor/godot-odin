@@ -7,6 +7,8 @@ import "../../godot"
 
 GridMap :: godot.GridMap
 
+INVALID_CELL_ITEM :: godot.GridMap_INVALID_CELL_ITEM
+
 clear                              :: godot.grid_map_clear
 clear_baked_meshes                 :: godot.grid_map_clear_baked_meshes
 get_bake_mesh_instance             :: godot.grid_map_get_bake_mesh_instance

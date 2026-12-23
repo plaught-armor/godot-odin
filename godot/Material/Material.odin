@@ -7,6 +7,9 @@ import "../../godot"
 
 Material :: godot.Material
 
+RENDER_PRIORITY_MAX :: godot.Material_RENDER_PRIORITY_MAX
+RENDER_PRIORITY_MIN :: godot.Material_RENDER_PRIORITY_MIN
+
 create_placeholder         :: godot.material_create_placeholder
 get_next_pass              :: godot.material_get_next_pass
 get_render_priority        :: godot.material_get_render_priority

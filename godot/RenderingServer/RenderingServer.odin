@@ -7,6 +7,25 @@ import "../../godot"
 
 RenderingServer :: godot.RenderingServer
 
+NO_INDEX_ARRAY                     :: godot.RenderingServer_NO_INDEX_ARRAY
+ARRAY_WEIGHTS_SIZE                 :: godot.RenderingServer_ARRAY_WEIGHTS_SIZE
+CANVAS_ITEM_Z_MIN                  :: godot.RenderingServer_CANVAS_ITEM_Z_MIN
+CANVAS_ITEM_Z_MAX                  :: godot.RenderingServer_CANVAS_ITEM_Z_MAX
+CANVAS_LAYER_MIN                   :: godot.RenderingServer_CANVAS_LAYER_MIN
+CANVAS_LAYER_MAX                   :: godot.RenderingServer_CANVAS_LAYER_MAX
+MAX_GLOW_LEVELS                    :: godot.RenderingServer_MAX_GLOW_LEVELS
+MAX_CURSORS                        :: godot.RenderingServer_MAX_CURSORS
+MAX_2D_DIRECTIONAL_LIGHTS          :: godot.RenderingServer_MAX_2D_DIRECTIONAL_LIGHTS
+MAX_MESH_SURFACES                  :: godot.RenderingServer_MAX_MESH_SURFACES
+MATERIAL_RENDER_PRIORITY_MIN       :: godot.RenderingServer_MATERIAL_RENDER_PRIORITY_MIN
+MATERIAL_RENDER_PRIORITY_MAX       :: godot.RenderingServer_MATERIAL_RENDER_PRIORITY_MAX
+ARRAY_CUSTOM_COUNT                 :: godot.RenderingServer_ARRAY_CUSTOM_COUNT
+PARTICLES_EMIT_FLAG_POSITION       :: godot.RenderingServer_PARTICLES_EMIT_FLAG_POSITION
+PARTICLES_EMIT_FLAG_ROTATION_SCALE :: godot.RenderingServer_PARTICLES_EMIT_FLAG_ROTATION_SCALE
+PARTICLES_EMIT_FLAG_VELOCITY       :: godot.RenderingServer_PARTICLES_EMIT_FLAG_VELOCITY
+PARTICLES_EMIT_FLAG_COLOR          :: godot.RenderingServer_PARTICLES_EMIT_FLAG_COLOR
+PARTICLES_EMIT_FLAG_CUSTOM         :: godot.RenderingServer_PARTICLES_EMIT_FLAG_CUSTOM
+
 singleton                                                 :: godot.rendering_server_singleton
 
 area_light_create                                         :: godot.rendering_server_area_light_create
