@@ -154,6 +154,7 @@ Server :: struct {
 	using common: Snap_Common,
 	tick:         u32,
 	ids:          []Id_Set,
+	despawned:    bool, // set by every server_despawn; who sweeps marks off gone ids clears it
 	capture:      []Capture_Stats, // per kind
 	filter:       []Capture_Filter, // per kind
 	write_back:   bool,
@@ -405,7 +406,13 @@ server_despawn :: proc(s: ^Server, kind: int, id: u32) -> bool {
 		s.view.waiting[kind][id >> 6] |= u64(1) << (id & 63)
 		s.ids[kind].gone[id] = s.tick + 1 // wraps: 0 at the last tick, which has no next
 	}
+	s.despawned = true
 	return true
+}
+
+// Whether kind's id is spawned and not despawned since, captured yet or not.
+server_live :: proc "contextless" (s: ^Server, kind: int, id: u32) -> bool {
+	return kind >= 0 && kind < len(s.ids) && int(id) < s.max_n[kind] && id_has(s.ids[kind].present, id)
 }
 
 // Writes one zero byte per page, so the kernel maps each page now rather than on first use.

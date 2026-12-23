@@ -3671,3 +3671,80 @@ snap_despawned_age_honest :: proc(t: ^testing.T) {
 	}
 	log.infof("a despawned id held at most %v ticks", worst)
 }
+
+// One tick of a world whose server takes the marks of gone ids off after the encode, as
+// Netsync.server_tick does.
+@(private = "file")
+sweep_tick :: proc(t: ^testing.T, w: ^World) {
+	s := &w.server
+	testing.expect(t, server_capture(s))
+	pkt, _ := server_encode(s, &w.peer)
+	if s.despawned { peer_sweep_owned(s, &w.peer) }
+	s.despawned = false
+	if pkt != nil && world_apply(t, w, pkt) { server_ack(s, &w.peer, client_ack(&w.client)) }
+}
+
+// An owned mark goes with its entity: the despawn reaches the client, and the entity that gets the
+// id next is not the client's. The marks of entities spawned in the tick of a despawn stay, one
+// spawned and despawned inside one tick leaves none, and a client that fires more shots than
+// OWNED_MAX over time is never refused.
+@(test)
+test_owned_marks_go :: proc(t: ^testing.T) {
+	w: World
+	testing.expect(t, world_init(t, &w, 91))
+	defer world_destroy(&w)
+	s, p := &w.server, &w.peer
+	none: [1]u32
+	p.kinds[0].relevant = none[:0]
+	p.kinds[1].relevant = none[:0]
+	spawn :: proc(t: ^testing.T, w: ^World) -> u32 {
+		id, ok := server_spawn(&w.server, 0)
+		testing.expect(t, ok)
+		new_ship(w, id)
+		return id
+	}
+	old := spawn(t, &w)
+	testing.expect(t, peer_own(s, p, 0, old))
+	for _ in 0 ..< 5 { sweep_tick(t, &w) }
+	testing.expect_value(t, peer_held(p, 0), 1)
+
+	// In one tick: the owned one goes, a new one takes its mark, and a third comes and goes.
+	testing.expect(t, server_despawn(s, 0, old))
+	testing.expect(t, !server_live(s, 0, old))
+	fresh := spawn(t, &w)
+	testing.expect(t, fresh != old && server_live(s, 0, fresh))
+	testing.expect(t, peer_own(s, p, 0, fresh))
+	brief := spawn(t, &w)
+	testing.expect(t, peer_own(s, p, 0, brief))
+	testing.expect(t, server_despawn(s, 0, brief))
+	sweep_tick(t, &w)
+	testing.expect_value(t, p.kinds[0].n_owned, 1)
+	testing.expect_value(t, p.kinds[0].owned[0], fresh)
+	for _ in 0 ..< 4 { sweep_tick(t, &w) }
+	testing.expect_value(t, peer_held(p, 0), 1)
+	testing.expect(t, w.seen[0][fresh] && !w.seen[0][old] && !w.seen[0][brief])
+
+	// Shots, one a tick, each gone two ticks later: never more than 3 marks of the 8.
+	shots: [2]u32
+	for i in 0 ..< 3 * OWNED_MAX {
+		if i >= 2 { testing.expect(t, server_despawn(s, 0, shots[i % 2])) }
+		shots[i % 2] = spawn(t, &w)
+		testing.expectf(t, peer_own(s, p, 0, shots[i % 2]), "shot %d refused", i)
+		sweep_tick(t, &w)
+	}
+	testing.expect_value(t, p.kinds[0].n_owned, 3)
+
+	// Spawn until the first id comes round: the client, not its owner, never gets it.
+	back := false
+	for _ in 0 ..< 2 * SHIPS {
+		id := spawn(t, &w)
+		sweep_tick(t, &w)
+		back = id == old
+		if back { break }
+	}
+	testing.expect(t, back)
+	for _ in 0 ..< 5 { sweep_tick(t, &w) }
+	testing.expect(t, !w.seen[0][old])
+	testing.expect_value(t, peer_held(p, 0), 3)
+	testing.expect_value(t, errors, 0)
+}

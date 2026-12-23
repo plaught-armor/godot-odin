@@ -623,3 +623,32 @@ range_twin :: proc(t: ^testing.T, workers: int, seed: u64) {
 		testing.expectf(t, out == 0, "workers %d round %d: %d always ids out of a set", workers, round, out)
 	}
 }
+
+// sweep_marks takes the ids present lacks out of every group and the always set, and leaves the
+// rest sorted, so that a list that was full takes ids again.
+@(test)
+test_sweep_marks :: proc(t: ^testing.T) {
+	N :: 200
+	it: Interest
+	testing.expect(t, init(&it, {max_n = N, max_views = 1, max_groups = 3, dims = 2, radius = 10}))
+	defer destroy(&it)
+	present := make([]u64, it.words)
+	defer delete(present)
+	for id in 0 ..< u32(N) {
+		if id % 3 != 0 { set_bit(present, int(id)) }
+		testing.expect(t, set_always(&it, id, true))
+		testing.expect(t, group_add(&it, int(id % 2), id))
+	}
+	testing.expect_value(t, it.always_n, N)
+	sweep_marks(&it, present)
+	for id in 0 ..< u32(N) {
+		testing.expect_value(t, list_has(it.always_ids, it.always_n, id), id % 3 != 0)
+		for g in 0 ..< u32(3) {
+			ids := it.group_ids[int(g) * it.group_cap:][:it.group_cap]
+			testing.expect_value(t, list_has(ids, it.group_n[g], id), id % 3 != 0 && id % 2 == g)
+		}
+	}
+	testing.expect_value(t, it.always_n, 133)
+	testing.expect_value(t, it.group_n[0] + it.group_n[1], 133)
+	testing.expect_value(t, it.group_n[2], 0)
+}

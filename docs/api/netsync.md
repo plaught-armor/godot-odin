@@ -729,14 +729,17 @@ Each client's relevant set is a sorted list of ids, at most `max_relevant`. Past
 always-relevant id stays in it, and the others take turns in the places left: a window that rotates
 through them, a quarter of the window a tick, so every relevant id still comes round. The tick logs
 an error, so raise the cap. With `max_relevant` always-relevant ids or more there is no place left
-for the others: the always-relevant ids alone take turns, and the error names both counts. An
-always-relevant id takes its place even while its entity does not exist, so call
-`set_always(..., false)` when the entity goes for good. Views in one grid cell share a rotation,
-which moves at the pace of the slowest of them. A client that connects after `server_interest`
-tracks at most `2 × max_relevant` ids of the kind (those it holds, and those with a spawn or despawn
+for the others: the always-relevant ids alone take turns, and the error names both counts. Views in
+one grid cell share a rotation, which moves at the pace of the slowest of them. A client that connects
+after `server_interest` tracks at most `2 × max_relevant` ids of the kind (those it holds, and those with a spawn or despawn
 in flight); while that list is full no new id enters, and despawns free room. So a client's memory
 and encode work follow its relevant set, not the kind's `max_n`. A group, and the always-relevant
 set, hold at most `max_n` ids each.
+
+A mark (`set_always`, `group_add`, `set_owned`) is the entity's, not the id's: set it once
+`codec.server_spawn` has returned the id, in the same tick if you like. `server_tick` takes the marks
+of despawned entities off, so the next entity with the id starts with none. A mark on an id that is
+not spawned is refused and logged.
 
 A kind whose hold cap is under 5% of `max_n` (`DENSE_MIN_PERCENT` in `wire/codec/view.odin`)
 stores each client's set sparsely, a sorted list of ids with their flags, so its encode work

@@ -439,6 +439,7 @@ server_tick :: proc(s: ^Server, e: ^endpoint.Endpoint, now_ns: i64) -> bool {
 	if !codec.server_capture(&s.snap) { return false }
 	for &it, k in s.interest {
 		if it.max_n == 0 { continue }
+		if s.snap.despawned { interest.sweep_marks(&it, codec.server_present(&s.snap, k)) }
 		if !update_interest(s, k) { return false }
 		for live, i in s.is_live {
 			if live { s.peers[i].kinds[k].relevant = interest.view_set(&it, i) }
@@ -469,6 +470,12 @@ server_tick :: proc(s: ^Server, e: ^endpoint.Endpoint, now_ns: i64) -> bool {
 		codec.worker_replay(&s.snap, &wk)
 	}
 	if !ok { return false }
+	// After the encode: an owned id's despawn went first with its mark on. Not at the end: on_event,
+	// called from cut_silent, may despawn, and those marks are the next tick's.
+	if s.snap.despawned {
+		for p in s.tick_peer[:n] { codec.peer_sweep_owned(&s.snap, p) }
+		s.snap.despawned = false
+	}
 	for p, j in s.tick_peer[:n] {
 		// nil: nothing the budget lets go this tick, or a full snapshot still on its way.
 		if p.pkt == nil { continue }
@@ -621,10 +628,11 @@ leave_group :: proc(s: ^Server, conn: endpoint.Conn_Handle, kind, group: int) ->
 	return it != nil && interest.view_leave(it, v, group)
 }
 
-// Puts entity id of kind in group, or takes it out. A group per client holds what it owns.
+// Puts entity id of kind in group, or takes it out. A group per client holds what it owns. An id
+// that is not spawned is refused, logged; a despawned entity leaves its groups by itself.
 group_add :: proc(s: ^Server, kind, group: int, id: u32) -> bool {
 	it := culled(s, kind, "group_add")
-	return it != nil && interest.group_add(it, group, id)
+	return it != nil && markable(s, kind, id, "group_add") && interest.group_add(it, group, id)
 }
 
 group_remove :: proc(s: ^Server, kind, group: int, id: u32) -> bool {
@@ -632,10 +640,20 @@ group_remove :: proc(s: ^Server, kind, group: int, id: u32) -> bool {
 	return it != nil && interest.group_remove(it, group, id)
 }
 
-// Makes entity id of kind relevant to every client, or no longer.
+// Makes entity id of kind relevant to every client, or no longer. An id that is not spawned is
+// refused, logged; a despawned entity's mark comes off by itself.
 set_always :: proc(s: ^Server, kind: int, id: u32, on: bool) -> bool {
 	it := culled(s, kind, "set_always")
-	return it != nil && interest.set_always(it, id, on)
+	return it != nil && (!on || markable(s, kind, id, "set_always")) && interest.set_always(it, id, on)
+}
+
+// Whether id may take a mark: one on an id that is not spawned would go to the next entity that
+// gets the id.
+@(private)
+markable :: proc(s: ^Server, kind: int, id: u32, who: string) -> bool {
+	if codec.server_live(&s.snap, kind, id) { return true }
+	godot.error("odin: Netsync.%s: kind %d id %d is not spawned", who, kind, id)
+	return false
 }
 
 // Caps what conn's snapshots send, in bytes a second of UDP payload (0 for no cap): each
@@ -663,8 +681,10 @@ set_budget :: proc(s: ^Server, e: ^endpoint.Endpoint, conn: endpoint.Conn_Handle
 
 // Marks entity id of kind as owned by conn (its avatar, say), or no longer (on false), through
 // codec.peer_own: an owned id is relevant to conn whatever the interest says, and its changes go
-// the tick they happen, before the rest of the budget. At most codec.OWNED_MAX ids of a kind. False
-// for a gone connection, a kind or id out of range, or an id codec.peer_own refuses (logged).
+// the tick they happen, before the rest of the budget. At most codec.OWNED_MAX ids of a kind; a
+// despawned entity's mark comes off by itself, after its despawn went first too. False for a gone
+// connection, a kind or id out of range, an id that is not spawned, or one codec.peer_own refuses
+// (all logged).
 set_owned :: proc(s: ^Server, conn: endpoint.Conn_Handle, kind: int, id: u32, on := true) -> bool {
 	i := int(conn.index)
 	if i >= len(s.peers) || !s.is_live[i] || s.live[i] != conn {
@@ -675,6 +695,7 @@ set_owned :: proc(s: ^Server, conn: endpoint.Conn_Handle, kind: int, id: u32, on
 		godot.error("odin: Netsync.set_owned: kind %d id %d is out of range", kind, id)
 		return false
 	}
+	if on && !markable(s, kind, id, "set_owned") { return false }
 	return codec.peer_own(&s.snap, &s.peers[i], kind, id, on)
 }
 

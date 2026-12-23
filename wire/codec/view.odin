@@ -740,6 +740,21 @@ peer_own :: proc(s: ^Server, p: ^Peer, kind: int, id: u32, on := true) -> bool {
 	return true
 }
 
+// Takes p's owned marks off the ids whose entities despawned (server_live). An owned id's despawn
+// goes before the rest only while its mark is on, so sweep after the tick's encode; an id is taken
+// again no sooner than SNAP_RING ticks after its release (id_alloc), long after that.
+peer_sweep_owned :: proc "contextless" (s: ^Server, p: ^Peer) {
+	for &pk, k in p.kinds {
+		n := 0
+		for id in pk.owned[:pk.n_owned] {
+			if !id_has(s.ids[k].present, id) { continue }
+			pk.owned[n] = id
+			n += 1
+		}
+		pk.n_owned = n
+	}
+}
+
 // The share of a packet the owned ops alone may take: half of endpoint.MAX_MESSAGE.
 OWNED_BITS_MAX :: endpoint.MAX_MESSAGE * 8 / 2
 
