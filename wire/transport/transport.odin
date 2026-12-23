@@ -155,10 +155,10 @@ open :: proc(t: ^Transport, cfg: Config, allocator: mem.Allocator) -> bool {
 	ntx := cfg.tx_slots if cfg.tx_slots > 0 else 64
 	nrx := cfg.rx_slots if cfg.rx_slots > 0 else 64
 	err: mem.Allocator_Error
-	if t.tx, err = make([]Datagram, ntx, allocator); err != nil { return false }
-	if t.tx_mem, err = make([]u8, ntx * t.mtu, allocator); err != nil { return false }
+	if t.tx, err = make([]Datagram, ntx, allocator); err != nil { return oom(t) }
+	if t.tx_mem, err = make([]u8, ntx * t.mtu, allocator); err != nil { return oom(t) }
 	for &d, i in t.tx { d = {buf = t.tx_mem[i * t.mtu:][:t.mtu], slot = -1} }
-	if cfg.cond.enabled && !cond_init(&t.cond, cfg.cond, t.mtu, len(t.tx), allocator) { return false }
+	if cfg.cond.enabled && !cond_init(&t.cond, cfg.cond, t.mtu, len(t.tx), allocator) { return oom(t) }
 	ok := false
 	switch t.backend {
 	case .Udp:  ok = udp_open(t, cfg, nrx)
@@ -167,6 +167,13 @@ open :: proc(t: ^Transport, cfg: Config, allocator: mem.Allocator) -> bool {
 	}
 	if !ok { close(t) }
 	return ok
+}
+
+// An allocation failed in open: logs it. Returns false, for open to return.
+@(private)
+oom :: proc(t: ^Transport) -> bool {
+	logf(t.log, .Error, "wire: transport.open: out of memory")
+	return false
 }
 
 close :: proc(t: ^Transport) {

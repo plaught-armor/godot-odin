@@ -60,9 +60,9 @@ ring_open :: proc(t: ^Transport, cfg: Config, nrx: int) -> bool {
 	}
 	t.ring.link, t.ring.side = l, cfg.side
 	err: mem.Allocator_Error
-	if t.ring.held, err = make([]Datagram, len(t.tx), t.allocator); err != nil { return false }
-	if t.ring.taken, err = make([]u32, nrx, t.allocator); err != nil { return false }
-	if t.rx, err = make([]Datagram, nrx, t.allocator); err != nil { return false }
+	if t.ring.held, err = make([]Datagram, len(t.tx), t.allocator); err != nil { return oom(t) }
+	if t.ring.taken, err = make([]u32, nrx, t.allocator); err != nil { return oom(t) }
+	if t.rx, err = make([]Datagram, nrx, t.allocator); err != nil { return oom(t) }
 	return true
 }
 

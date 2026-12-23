@@ -222,11 +222,11 @@ udp_tx_alloc :: proc(t: ^Transport) -> bool {
 	ntx := len(t.tx)
 	e: mem.Allocator_Error
 	a := t.allocator
-	if u.smsg, e = make([]linux.MMsg_Hdr, ntx, a); e != nil { return false }
-	if u.sname, e = make([]linux.Sock_Addr_Any, ntx, a); e != nil { return false }
-	if u.siov, e = make([]linux.IO_Vec, ntx, a); e != nil { return false }
-	if u.sctrl, e = make([]u8, ntx * CTRL_SEND, a); e != nil { return false }
-	if u.scount, e = make([]int, ntx, a); e != nil { return false }
+	if u.smsg, e = make([]linux.MMsg_Hdr, ntx, a); e != nil { return oom(t) }
+	if u.sname, e = make([]linux.Sock_Addr_Any, ntx, a); e != nil { return oom(t) }
+	if u.siov, e = make([]linux.IO_Vec, ntx, a); e != nil { return oom(t) }
+	if u.sctrl, e = make([]u8, ntx * CTRL_SEND, a); e != nil { return oom(t) }
+	if u.scount, e = make([]int, ntx, a); e != nil { return oom(t) }
 	return true
 }
 
@@ -239,12 +239,12 @@ udp_rx_alloc :: proc(t: ^Transport, nrx: int, pool: []u8, off, stride: int) -> b
 	u := &t.udp
 	e: mem.Allocator_Error
 	a := t.allocator
-	if u.rmsg, e = make([]linux.MMsg_Hdr, nrx, a); e != nil { return false }
-	if u.rname, e = make([]linux.Sock_Addr_Any, nrx, a); e != nil { return false }
-	if u.riov, e = make([]linux.IO_Vec, nrx, a); e != nil { return false }
-	if u.rctrl, e = make([]u8, nrx * CTRL_RECV, a); e != nil { return false }
+	if u.rmsg, e = make([]linux.MMsg_Hdr, nrx, a); e != nil { return oom(t) }
+	if u.rname, e = make([]linux.Sock_Addr_Any, nrx, a); e != nil { return oom(t) }
+	if u.riov, e = make([]linux.IO_Vec, nrx, a); e != nil { return oom(t) }
+	if u.rctrl, e = make([]u8, nrx * CTRL_RECV, a); e != nil { return oom(t) }
 	if pool == nil {
-		if u.rmem, e = make([]u8, nrx * u.rslot, a); e != nil { return false }
+		if u.rmem, e = make([]u8, nrx * u.rslot, a); e != nil { return oom(t) }
 		u.rstride, u.rpool = u.rslot, u.rmem
 	} else {
 		assert(stride >= u.rslot && len(pool) >= off + (nrx - 1) * stride + u.rslot)
@@ -253,7 +253,7 @@ udp_rx_alloc :: proc(t: ^Transport, nrx: int, pool: []u8, off, stride: int) -> b
 	views := nrx * (GSO_MAX_SEGMENTS if u.gro else 1)
 	if len(t.rx) < views {
 		delete(t.rx, a)
-		if t.rx, e = make([]Datagram, views, a); e != nil { return false }
+		if t.rx, e = make([]Datagram, views, a); e != nil { return oom(t) }
 	}
 	for j in 0 ..< nrx { u.riov[j] = {base = raw_data(u.rmem[j * u.rstride:]), len = uint(u.rslot)} }
 	return true
