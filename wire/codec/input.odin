@@ -271,7 +271,7 @@ input_server_take :: proc(s: ^Input_Server, pkt: []u8, now: u32) -> (ack: Ack, o
 		slot := int(t % INPUT_RING)
 		switch {
 		case t <= s.given: s.stats.late += 1
-		case t > now + INPUT_RING / 2: s.stats.ahead += 1
+		case t > now && t - now > INPUT_RING / 2: s.stats.ahead += 1
 		case s.ticks[slot] == t: s.stats.dup += 1
 		case:
 			s.ticks[slot] = t
