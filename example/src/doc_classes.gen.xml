@@ -97,6 +97,15 @@
 		<method name="builtin_constants">
 			<description></description>
 		</method>
+		<method name="default_values">
+			<description></description>
+		</method>
+		<method name="defaults">
+			<description></description>
+		</method>
+		<method name="default_calls">
+			<description></description>
+		</method>
 	</methods>
 	<signals>
 	</signals>
@@ -1319,6 +1328,15 @@
 		<method name="replaced_quaternions">
 			<description>The Quaternion procs that replace engine methods (godot/quaternion.odin) on [code]a[/code] and [code]b[/code], with [code]c[/code] and [code]d[/code] the cubic's pre and post quaternions, [code]m[/code] the basis to convert, [code]v[/code] and [code]w[/code] the vector arguments ([code]w[/code] also the cubic's three times), [code]x[/code] the angle or weight and [code]n[/code] the Euler order. test.gd's _quaternion_results calls the engine's own methods in the same order.</description>
 		</method>
+		<method name="products_2d">
+			<description>[code]godot.mul[/code] for every pair with a Transform2D, in the order of test.gd's _products_2d.</description>
+		</method>
+		<method name="products_3d">
+			<description>[code]godot.mul[/code] for every pair with a Transform3D, in the order of test.gd's _products_3d.</description>
+		</method>
+		<method name="products_turns">
+			<description>[code]godot.mul[/code] for every pair with a Basis, Quaternion or Projection, in the order of test.gd's _products_turns.</description>
+		</method>
 		<method name="replaced_planes">
 			<description>The Plane procs that replace engine methods (godot/plane.odin) on [code]a[/code], with [code]b[/code] and [code]c[/code] the other planes, [code]v[/code], [code]w[/code] and [code]u[/code] the vector arguments and [code]x[/code] the distance or tolerance. test.gd's _plane_results calls the engine's own methods in the same order.</description>
 		</method>
@@ -1568,6 +1586,9 @@
 	<brief_description></brief_description>
 	<description></description>
 	<methods>
+		<method name="on_renamed">
+			<description></description>
+		</method>
 	</methods>
 	<signals>
 	</signals>
@@ -1579,17 +1600,26 @@
 	<description></description>
 	<methods>
 	</methods>
+	<signals>
+	</signals>
+	<constants>
+	</constants>
+</class>
+<class name="TaggedWatch" inherits="Node">
+	<brief_description>Objects that a [code]Weak[/code] names and does not keep.</brief_description>
+	<description></description>
+	<methods>
+		<method name="look">
+			<description>Points [code]seen[/code] at [code]to[/code] from Odin.</description>
+		</method>
+		<method name="read_target">
+			<description>What Odin reads in [code]target[/code].</description>
+		</method>
+	</methods>
 	<members>
-		<member name="curve" type=""></member>
-		<member name="curves" type=""></member>
-		<member name="who" type=""></member>
-		<member name="all" type=""></member>
-		<member name="by_name" type=""></member>
-		<member name="by_node" type=""></member>
-		<member name="any" type="">Of no class an inspector can pick from.</member>
-		<member name="refs" type=""></member>
-		<member name="forced" type="">The author's own word for it.</member>
-		<member name="hidden" type=""></member>
+		<member name="target" type=""></member>
+		<member name="peer" type=""></member>
+		<member name="any" type=""></member>
 		<member name="seen" type=""></member>
 	</members>
 	<signals>
