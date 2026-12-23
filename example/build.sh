@@ -988,6 +988,8 @@ while c.recv(65536): pass
 			echo "$method $verdict"
 			grep -qx 'particle subemit render: PASS\|particle subemit render: SKIP no sub-emitters or emitting on the Compatibility renderer' <<<"$verdict" || exit 1
 		done
+	else
+		echo "render tests: SKIP no DISPLAY or WAYLAND_DISPLAY"
 	fi
 	mkdir -p golden
 	run=$("$1" --headless --path project -s golden_classdb.gd -- "$scratch/classdb.txt" 2>&1) || { echo "classdb golden: FAIL run"; exit 1; }
@@ -1007,7 +1009,9 @@ while c.recv(65536): pass
 	grep -q '^growth: PASS' <<<"$verdict" || exit 1
 	# The editor takes ExamplePlugin, which logs a line from its _enter_tree, and loads the help XML.
 	# It shows the crash report the game above left, as its one error, and renames the file.
-	editor=$("$1" --headless -e --path project --quit-after 300 2>&1)
+	status=0
+	editor=$("$1" --headless -e --path project --quit-after 300 2>&1) || status=$?
+	if [ "$status" -ne 0 ]; then tail -40 <<<"$editor"; echo "editor: FAIL exit $status"; exit 1; fi
 	if ! grep -qx 'ExamplePlugin: in the editor' <<<"$editor"; then echo "editor: FAIL no plugin"; tail -40 <<<"$editor"; exit 1; fi
 	leaks editor "$editor"
 	shown='^ERROR: a game this editor ran stopped on a fatal signal'
