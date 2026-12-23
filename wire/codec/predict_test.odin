@@ -4,6 +4,7 @@ import "core:math"
 import "core:math/linalg"
 import "core:math/rand"
 import "core:testing"
+import "core:time"
 import "../transport"
 
 // A server and a predicting client of the test codec over two delayed lossy queues, one global
@@ -399,6 +400,43 @@ predict_storm :: proc(t: ^testing.T) {
 		testing.expectf(t, st.replayed == (st.mispredicts + st.forced) * (s.lead + s.down), "storm %v: %v", storm, st)
 		testing.expect_value(t, perrors, 0)
 	}
+}
+
+// The client's last tick: it predicts MAX, then only corrects. The snapshots still on their way
+// replay up to MAX, and the last one leaves the state the server has at MAX.
+@(test)
+limit_replay :: proc(t: ^testing.T) {
+	testing.set_fail_timeout(t, 20 * time.Second)
+	s: Sim
+	defer sim_destroy(&s)
+	if !sim_init(t, &s, 51) { return }
+	server_start_at(&s.server, MAX - 200)
+	s.g = int(MAX - 200)
+	s.storm = 1
+	if !sim_run(t, &s, 200 - s.lead) { return }
+	testing.expect_value(t, s.pred.newest, MAX)
+	s.paused = true
+	before := s.pred.stats
+	if !sim_run(t, &s, 2, input = false) { return }
+	s.storm = 0
+	if !sim_run(t, &s, 2, input = false) { return }
+	testing.expect_value(t, s.server.tick, MAX)
+	// The server is done: only its last snapshots arrive. Since the pause, those of the kicked ticks
+	// MAX - 6 to MAX - 2 each correct; after the replay from MAX - 2 the last two agree with it.
+	buf: [dynamic]u8
+	defer delete(buf)
+	for _ in 0 ..< s.down {
+		s.g += 1
+		for due(&s, &s.downq, &buf) {
+			testing.expect_value(t, client_apply(&s.client, buf[:]), Refusal.None)
+			predict_reconcile(&s.pred)
+		}
+	}
+	testing.expect_value(t, s.client.newest, MAX)
+	st := s.pred.stats
+	testing.expectf(t, st.mispredicts == before.mispredicts + 5 && st.forced == before.forced, "%v, before %v", st, before)
+	for id in s.owned { testing.expectf(t, ship_dist(s.got[id], s.ships[id]) < 0.05, "ship %d: %v, server %v", id, s.got[id], s.ships[id]) }
+	testing.expect_value(t, perrors, 0)
 }
 
 // A round trip past the ring: every snapshot is taken as it is, none replays.

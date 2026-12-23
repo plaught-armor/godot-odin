@@ -421,7 +421,9 @@ pred_replay :: proc(p: ^Predict, tt: u32) {
 	p.stale[e] = false
 	ik := &cd.input
 	ids := [1]u32{0}
-	for t := tt + 1; t <= p.newest; t += 1 {
+	// Counted by distance: p.newest may be the last u32, which no t is past.
+	for d in 1 ..= p.newest - tt {
+		t := tt + d
 		ik.apply(p.inputs, p.in_rows[int(t % PRED_RING) * ik.row:][:ik.row], 1, &Lanes{s_ids = ids[:]})
 		p.step(p.user, t, true)
 		pred_capture(p, t, false)

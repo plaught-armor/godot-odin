@@ -9,6 +9,14 @@ import "core:testing"
 @(private)
 MAX :: max(u32)
 
+// Tests only: a server that captured nothing yet goes on from tick, as if it had run that long.
+@(private)
+server_start_at :: proc(s: ^Server, tick: u32) {
+	assert(s.tick == 0, "server_start_at: the server runs already")
+	s.tick = tick
+	s.ring[tick % SNAP_RING].tick = tick
+}
+
 // Inputs filed while the server's tick plus the ring passes MAX: every one up to MAX is held and
 // given, none counts as ahead. At a low tick, tick MAX is as far ahead as any other.
 @(test)
