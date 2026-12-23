@@ -84,3 +84,18 @@ Edge_Heat :: struct {
 	one:  f32,
 	rest: []Edge_Meters `wire:"max=3"`,
 }
+
+// Ranged floats and bytes of a distinct type, in a message that takes the fast put and get and in
+// one that does not.
+Edge_Reach :: struct {
+	at:  Edge_Meters    `wire:"min=0,max=100,q=0.5"`,
+	way: [3]Edge_Meters `wire:"min=-1,max=1,q=0.25"`,
+	n:   u32,
+}
+
+Edge_Byte :: distinct u8
+
+Edge_Trail :: struct {
+	reach: Edge_Reach,
+	marks: []Edge_Byte `wire:"max=3"`,
+}

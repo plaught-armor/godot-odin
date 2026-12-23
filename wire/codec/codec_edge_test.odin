@@ -370,6 +370,32 @@ edge_msg_nonfinite :: proc(t: ^testing.T) {
 	}
 }
 
+// Ranged floats and bytes of a distinct type come back, through both puts and both gets.
+@(test)
+edge_msg_distinct :: proc(t: ^testing.T) {
+	c := edge_make(t)
+	reach := Edge_Reach{at = 41.5, way = {-1, 0.25, 0.75}, n = 0xdead_beef}
+	marks := [3]Edge_Byte{1, 0, 255}
+	for m in ([2]Edge_Msg{reach, Edge_Trail{reach, marks[:]}}) {
+		a := Msg_Arena{buf = make([]u8, 256, context.temp_allocator)}
+		out: [2]Edge_Msg
+		st: Msg_Stats
+		n, f := edge_msg_decode(&c, edge_batch(t, &c, m), out[:], &a, &st)
+		testing.expect_value(t, f, Fault.None)
+		if !testing.expect_value(t, n, 1) { continue }
+		#partial switch got in out[0] {
+		case Edge_Reach:
+			testing.expect_value(t, got, reach)
+		case Edge_Trail:
+			testing.expect_value(t, got.reach, reach)
+			testing.expectf(t, slice.equal(got.marks, marks[:]), "%v", got.marks)
+		case:
+			testing.expectf(t, false, "%v", got)
+		}
+	}
+	free_all(context.temp_allocator)
+}
+
 @(private = "file", thread_local)
 edge_logs: int
 

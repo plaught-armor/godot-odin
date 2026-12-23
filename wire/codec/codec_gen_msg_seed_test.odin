@@ -210,7 +210,7 @@ msgseed_mput_Test_Bulk :: #force_inline proc(w: ^bits.Writer, o: ^Msg_Out, m: ^T
 		if !msgseed_mput_Test_Id(w, o, &v33) { return false }
 	}
 	mput_bits(w, u32(u32(m.score)), 0xffffffff, 32, 3417942289, 21)
-	if !mput_bytes(w, o, m.blob, 3000, 12, 8) { return false }
+	if !mput_bytes(w, o, (^[]u8)(&m.blob)^, 3000, 12, 8) { return false }
 	switch &v38 in m.payload {
 	case Test_Item:
 		mput_tag(w, 2, 2)
@@ -280,7 +280,7 @@ msgseed_mget_Test_Bulk :: #force_inline proc(r: ^bits.Reader, m: ^Test_Bulk, a: 
 		return .Tag
 	}
 	(^u32)(&m.score)^ = u32(mget_bits(r, 32, 3417942289))
-	if f62 := mget_bytes(r, a, &m.blob, 3000, 12); f62 != .None { return f62 }
+	if f62 := mget_bytes(r, a, (^[]u8)(&m.blob), 3000, 12); f62 != .None { return f62 }
 	switch mget_tag(r, 2) {
 	case 2:
 		v63: Test_Item
