@@ -643,7 +643,7 @@ endpoint_free :: proc(e: ^Endpoint) {
 	delete(e.hello, e.allocator)
 	delete(e.buckets, e.allocator)
 	delete(e.proven_buckets, e.allocator)
-	e.conns, e.block, e.scratch, e.hello, e.buckets, e.proven_buckets = nil, nil, nil, nil, nil, nil
+	e.conns, e.block, e.scratch, e.tags, e.hello, e.buckets, e.proven_buckets = nil, nil, nil, nil, nil, nil, nil
 }
 
 // Connections ----------------------------------------------------------------------------------
