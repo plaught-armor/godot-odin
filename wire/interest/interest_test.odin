@@ -652,3 +652,17 @@ test_sweep_marks :: proc(t: ^testing.T) {
 	testing.expect_value(t, it.group_n[0] + it.group_n[1], 133)
 	testing.expect_value(t, it.group_n[2], 0)
 }
+
+// An exact view of a 2D kind ignores the eye's z, as the docs say: a camera 500 above still sees
+// what is within the radius, and nothing past it.
+@(test)
+test_interest_exact_2d_height :: proc(t: ^testing.T) {
+	it: Interest
+	testing.expect(t, init(&it, {max_n = 3, max_views = 1, dims = 2, radius = 100}))
+	defer destroy(&it)
+	testing.expect(t, set_positions_2d(&it, {{0, 0}, {99, 0}, {101, 0}}))
+	testing.expect(t, view_open(&it, 0))
+	testing.expect(t, view_set_grid(&it, 0, {0, 0, 500}, true))
+	testing.expect(t, update(&it, {0b111}))
+	testing.expectf(t, slice.equal(view_set(&it, 0), []u32{0, 1}), "the set is %v", view_set(&it, 0))
+}

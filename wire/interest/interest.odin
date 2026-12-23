@@ -237,7 +237,7 @@ view_set_grid :: proc(it: ^Interest, v: int, pos: [3]f32, exact := false) -> boo
 	if !view_ok(it, v, "view_set_grid") { return false }
 	set_bit(it.view_grid, v)
 	if exact { set_bit(it.view_exact, v) } else { clear_bit(it.view_exact, v) }
-	it.view_pos[v] = pos
+	it.view_pos[v] = pos if it.dims == 3 else {pos.x, pos.y, 0} // the exact range adds z's square
 	return true
 }
 
