@@ -136,18 +136,18 @@ cues_tick :: proc(w: ^Watch, p: int, seen: u32, fire: bool) {
 Follow :: struct {
 	// What follow gave for this tick, and what stood at the last step.
 	key, last_key:       u32,
-	eye, last_eye:       [3]f32,
+	eye:                 [3]f32,
 	target, last_target: [3]f32,
-	last_aim:            [3]f32,
+	to, last_aim:        [3]f32, // the way to the target, the aim
 	given:               bool,
 	wait:                u8, // ticks since the last step
 	have:                u8, // steps in a row the target's motion is known, held at lags; 0 for no last step
-	head:                u8, // the ring row of the newest
 	n:                   u16, // steps summed
 	mean_u, mean_a:      [3]f32, // the slow part of both motions
 	aa:                  f32, // the sum of the aim's motion squared
-	// Per lag: the target's motion, a ring; its square summed; its product with the aim's summed.
-	u:                   [LAGS][3]f32,
+	// Per lag: the target's motion that many steps ago; its square summed; its product with the
+	// aim's summed.
+	u:                   [3][LAGS]f32,
 	uu, ua:              [LAGS]f32,
 }
 
@@ -175,39 +175,48 @@ follow_tick :: proc(w: ^Watch, p: int, aim: [3]f32) {
 	}
 	f.given = false
 	if f.have == 0 || f.key != f.last_key {
-		f.have, f.head, f.wait, f.mean_u, f.mean_a = 1, 0, 0, {}, {}
-		f.u[0] = {}
-		f.last_key, f.last_eye, f.last_target, f.last_aim = f.key, f.eye, f.target, aim
+		f.have, f.wait, f.mean_u, f.mean_a, f.u = 1, 0, {}, {}, {}
+		f.last_key, f.last_target, f.last_aim = f.key, f.target, aim
+		f.to = linalg.normalize0(f.target - f.eye)
 		return
 	}
 	f.wait += 1
 	if int(f.wait) < w.stride { return }
 	f.wait = 0
-	was := linalg.normalize0(f.last_target - f.last_eye)
+	was := f.to
 	own := linalg.normalize0(f.last_target - f.eye)
-	u := linalg.normalize0(f.target - f.eye) - own
+	f.to = linalg.normalize0(f.target - f.eye)
+	u := f.to - own
 	a := aim - f.last_aim - (own - was)
-	f.last_eye, f.last_target, f.last_aim = f.eye, f.target, aim
+	f.last_target, f.last_aim = f.target, aim
 	k := 2 / f32(w.lags)
 	f.mean_u += (u - f.mean_u) * k
 	f.mean_a += (a - f.mean_a) * k
 	u, a = u - f.mean_u, a - f.mean_a
-	f.head = u8((int(f.head) + 1) % w.lags)
-	f.u[f.head] = u
-	if int(f.have) < w.lags {
+	sum := int(f.have) >= w.lags
+	lags_step(f, u, a, sum)
+	if !sum {
 		f.have += 1
 		return
-	}
-	at := int(f.head)
-	for lag in 0 ..< w.lags {
-		v := f.u[at]
-		f.uu[lag] += linalg.dot(v, v)
-		f.ua[lag] += linalg.dot(v, a)
-		at = at - 1 if at > 0 else w.lags - 1
 	}
 	f.aa += linalg.dot(a, a)
 	f.n += 1
 	if int(f.n) >= w.follow_n { follow_end(w, p) }
+}
+
+// Moves the target's motion on by a step, u the newest, and with sum adds up every lag. Plain
+// loops: written with #simd they took the same time.
+@(private)
+lags_step :: #force_inline proc "contextless" (f: ^Follow, u, a: [3]f32, sum: bool) {
+	for i in 0 ..< 3 {
+		#reverse for &v, k in f.u[i] { v = f.u[i][k - 1] if k > 0 else u[i] }
+	}
+	if !sum { return }
+	for k in 0 ..< LAGS {
+		x, y, z := f.u[0][k], f.u[1][k], f.u[2][k]
+		f.uu[k] += x * x + y * y + z * z
+		f.ua[k] += x * a.x + y * a.y + z * a.z
+	}
 }
 
 @(private)
