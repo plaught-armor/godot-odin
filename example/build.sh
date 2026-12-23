@@ -381,6 +381,8 @@ errors() {
 	golden "errors-$1-$engine" "$scratch/errors-$1.txt"
 }
 if [ $# -gt 0 ]; then
+	# Where an installed export template is, before the engine's data folder moves.
+	templates=${XDG_DATA_HOME:-$HOME/.local/share}/godot/export_templates
 	# user:// is a folder of this run, so no file stays behind and two runs share none.
 	export XDG_DATA_HOME="$scratch/data"
 	mkdir -p "$XDG_DATA_HOME"
@@ -391,7 +393,8 @@ if [ $# -gt 0 ]; then
 	printf '#!/usr/bin/env bash\nexec %s %q "$@"\n' "${limit[*]}" "$godot" >"$scratch/godot"
 	chmod +x "$scratch/godot"
 	set -- "$scratch/godot"
-	engine=$("$1" --version | cut -d. -f1,2)
+	version=$("$1" --version)
+	engine=$(cut -d. -f1,2 <<<"$version")
 	nosbrk="$scratch/libnosbrk.so"
 	cc -O2 -shared -fPIC -Wall -Werror -o "$nosbrk" ../tools/nosbrk.c
 	status=0
@@ -1000,6 +1003,29 @@ while c.recv(65536): pass
 	leaks "trace golden" "$run"
 	errors trace "$run"
 	golden trace "$scratch/trace.txt"
+	# The same calls in a game exported in release, with the library as a game ships it: optimized,
+	# without -debug. The golden holds only the lines that differ from golden/trace.txt: the engine's
+	# release template has no editor classes and leaves out its MATH_CHECKS, as the bindings then do.
+	# The template is the one built beside the engine, or the one installed for its version.
+	template=${godot/editor/template_release}
+	[ "$template" != "$godot" ] && [ -x "$template" ] || template=$templates/$(sed 's/\.\(custom_build\|official\).*//' <<<"$version")/linux_release.x86_64
+	if [ -f "$template" ]; then
+		cp -r project "$scratch/release"
+		cp release/* "$scratch/release"
+		sed -i "s|TEMPLATE|$template|" "$scratch/release/export_presets.cfg"
+		sed -i '/^config\/name=/a run/main_loop_type="ReleaseLoop"\nrun/main_scene="res://release_main.tscn"' "$scratch/release/project.godot"
+		odin build src -build-mode:shared -o:speed "$wire_collection" -out:"$scratch/release/bin/libexample.linux.x86_64.so"
+		mkdir "$scratch/game"
+		run=$("$1" --headless --path "$scratch/release" --export-release Linux "$scratch/game/game" 2>&1) || { printf '%s\n' "$run"; echo "release export: FAIL export"; exit 1; }
+		clean "release export" "$run"
+		run=$("${limit[@]}" "$scratch/game/game" --headless -- "$scratch/release.txt" 2>&1) || { tail -40 <<<"$run"; echo "release export: FAIL run"; exit 1; }
+		leaks "release export" "$run"
+		errors release "$run"
+		diff "$scratch/trace.txt" "$scratch/release.txt" >"$scratch/release-trace.txt" || true
+		golden release-trace "$scratch/release-trace.txt"
+	else
+		echo "release export: SKIP no template for $version"
+	fi
 	# The same calls, pass after pass: a leak that grows each call fails, though exit frees it.
 	run=$("$1" --headless --path project -s golden_trace.gd -- --growth 2>&1) || { echo "growth: FAIL run"; grep '^growth' <<<"$run"; exit 1; }
 	leaks growth "$run"
