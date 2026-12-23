@@ -23,10 +23,11 @@
 //
 // Every signal keeps a score per player: a hit adds log(cheat / honest), a miss adds
 // log((1 - cheat) / (1 - honest)), with the two rates of Config.odds, and it never goes below 0, so
-// clean play buys no credit for later. It flags at h = log(trials an hour x flag_hours x signals): as
-// long as an honest player hits no more often than odds.honest, false flags come at most once in e^h
-// trials, which is once in flag_hours over all the signals together. After a flag the score goes on
-// from h / 2, so a second flag needs half the evidence; the limits themselves never tighten.
+// clean play buys no credit for later. It flags at h = 2 log K, where K * K - K = trials an hour x
+// flag_hours x signals x (cheat - honest), and then goes on from h / 2, so a second flag needs half the
+// evidence; the limits themselves never tighten. An honest player who hits no more often than
+// odds.honest, whatever came before, in no more trials than odds.hourly gets at most one flag in
+// flag_hours on average, over all the signals together and repeats included. tools/proofs has the proof.
 //
 // The odds are estimates from published studies. A game must first run with flags only logged, and
 // set odds.honest from its own players. A flag is a reason to look, not proof; a cheat that stays
@@ -180,7 +181,9 @@ init :: proc(w: ^Watch, cfg: Config, max_players: int, allocator: mem.Allocator,
 	for s in w.signals {
 		o := cfg.odds[s]
 		w.gain[s], w.loss[s] = math.ln(o.cheat / o.honest), math.ln((1 - o.cheat) / (1 - o.honest))
-		w.limit[s] = math.ln(o.hourly * cfg.flag_hours * f32(card(w.signals)))
+		// 2 log K, K * K - K = the trials' most gain: honest_flags in tools/proofs/FlagProofs.lean.
+		gain := o.hourly * cfg.flag_hours * f32(card(w.signals)) * (o.cheat - o.honest)
+		w.limit[s] = 2 * math.ln((1 + math.sqrt(1 + 4 * gain)) / 2)
 	}
 	words := (max_players + 63) / 64
 	err: [9]mem.Allocator_Error
