@@ -8369,7 +8369,28 @@ func _check_unset() -> int:
 	if blank.rows != [4]:
 		print("FAIL: an unset field set to [4] reads as %s" % [blank.rows])
 		failures += 1
+	var turn: Transform3D
+	var flat: Transform2D
+	var basis: Basis
+	var spin: Quaternion
+	var view: Projection
+	var tint: Color
+	var want: Dictionary = {"turn": turn, "flat": flat, "basis": basis, "spin": spin, "view": view, "tint": tint, "label": "", "at": Vector3()}
+	failures += _starts_as(Unstarted.new(), want)
+	want.merge({"tint": Color(1, 0, 0, 0), "at": Vector3(1, 2, 3), "spin": Quaternion(1, 0, 0, 0)}, true)
+	failures += _starts_as(Started.new(), want)
 	_checks_ended += 1
+	return failures
+
+
+# How many properties of a new object, or of its class as the inspector asks, differ from `want`.
+func _starts_as(o: RefCounted, want: Dictionary) -> int:
+	var failures: int = 0
+	for key: String in want:
+		var default: Variant = ClassDB.class_get_property_default_value(o.get_class(), key)
+		if o.get(key) != want[key] or default != want[key]:
+			print("FAIL: %s.%s starts as %s, the class says %s, not %s" % [o.get_class(), key, o.get(key), default, want[key]])
+			failures += 1
 	return failures
 
 

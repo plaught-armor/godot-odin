@@ -241,6 +241,8 @@ constant :: proc(c: ^Class($T), name: string, value: i64) {
 // `godot:"new"` gives each instance a new object of a RefCounted field's class, released at free;
 // the property is not saved and not shown in the inspector.
 // Array and Dictionary fields always start empty: the template's must be zero, as must a new one's.
+// A transform, Basis, Quaternion, Projection or Color left all zeros in the template, or with no
+// template, starts as GDScript's own default: identity, or opaque black (see `script_default`).
 // A `bit_set` of an enum crosses as an integer of its bits, a flags checklist in the inspector.
 fields :: proc(c: ^Class($T), template: ^T = nil) {
 	if template != nil {
@@ -274,6 +276,13 @@ fields :: proc(c: ^Class($T), template: ^T = nil) {
 				if rc := counted_object((^rawptr)(at)^); rc != nil { ref_counted_reference(rc) }
 			}
 		}
+		if template == nil || is_zero(rawptr(uintptr(template) + sf.offset), f.size) {
+			start: Projection // the largest of them
+			if script_default(&start, f.type) {
+				if c.layout.template == nil { c.layout.template = new(T) }
+				intrinsics.mem_copy(rawptr(uintptr(c.layout.template) + sf.offset), &start, f.size)
+			}
+		}
 		if counted(f.type) || (f.type == .OBJECT && f.counted) { c.layout.counted = true }
 		append(&c.layout.fields, f)
 		if g, ok := reflect.struct_tag_lookup(sf.tag, "category"); ok { open_category(&c.name, g) }
@@ -282,6 +291,23 @@ fields :: proc(c: ^Class($T), template: ^T = nil) {
 		register_field(&c.name, sf, f)
 	}
 	index_fields(&c.layout)
+}
+
+// GDScript's value for a type where that is not all zeros, written to `at`: all zeros is a transform
+// that flattens everything to a point, or a color nobody sees. False, with nothing written, for
+// every other type.
+@(private)
+script_default :: proc(at: rawptr, type: gde.VariantType) -> bool {
+	#partial switch type {
+	case .TRANSFORM2D: (^Transform2D)(at)^ = transform2d_new_default()
+	case .TRANSFORM3D: (^Transform3D)(at)^ = transform3d_new_default()
+	case .BASIS: (^Basis)(at)^ = basis_new_default()
+	case .QUATERNION: (^Quaternion)(at)^ = quaternion_new_default()
+	case .PROJECTION: (^Projection)(at)^ = projection_new_default()
+	case .COLOR: (^Color)(at)^ = color_new_default()
+	case: return false
+	}
+	return true
 }
 
 @(private)

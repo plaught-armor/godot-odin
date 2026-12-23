@@ -202,7 +202,8 @@ process :: proc(self: ^Walker, delta: f64) {
 What each call does:
 
 - **`godot.class(T, name, parent)`** registers `name` as a subclass of the engine class `parent`.
-  The struct starts zeroed, or as the `fields` template sets it. An optional fourth argument
+  The struct starts zeroed, or as the `fields` template sets it; a transform or `Color` property
+  left all zeros starts as identity or opaque black, as in GDScript. An optional fourth argument
   receives the object's notifications. A fifth, `godot.Options(T){...}`, sets the extra hooks:
   `init` and `destroy`, dynamic properties, revert values, `_to_string` and runtime-only. See the
   [API outline](api/core.md#options).

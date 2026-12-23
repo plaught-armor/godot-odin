@@ -12,7 +12,22 @@ Blank :: struct {
 	lookup: godot.Dictionary `godot:"-"`,
 }
 
+// Values whose GDScript default is not all zeros, `Started` with a template that sets two of them.
+Unstarted :: struct {
+	turn:  godot.Transform3D,
+	flat:  godot.Transform2D,
+	basis: godot.Basis,
+	spin:  godot.Quaternion,
+	view:  godot.Projection,
+	tint:  godot.Color,
+	label: godot.String,
+	at:    godot.Vector3,
+}
+Started :: distinct Unstarted
+
 register_blank :: proc() {
+	godot.fields(godot.class(Unstarted, "Unstarted", "RefCounted"))
+	godot.fields(godot.class(Started, "Started", "RefCounted"), &Started{tint = {1, 0, 0, 0}, at = {1, 2, 3}, spin = {1, 0, 0, 0}})
 	b := godot.class(Blank, "Blank", "RefCounted", nil, godot.Options(Blank){destroy = proc(self: ^Blank) {
 		godot.array_destroy(&self.held)
 		godot.dictionary_destroy(&self.lookup)

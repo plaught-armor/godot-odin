@@ -131,6 +131,14 @@ with as many rows as the table's pool has slots, or as the other loaded slices h
 loads as one zero element and a text column as no strings. Pools cannot be optional. An entry the
 table does not name is skipped.
 
+## Scenes saved before the defaults changed
+
+A transform, `Basis`, `Quaternion`, `Projection` or `Color` property without a value in the
+`fields` template used to start as all zeros, and now starts as in GDScript: identity, or opaque
+black. A scene or resource file leaves out a property that holds its default, so one saved before
+with all zeros loads as the new default. Where the zeros were meant, set the property in the
+editor or in `init` and save again. Files `save_write` makes hold every value and load as before.
+
 ## Load reports
 
 `Load_Report` lists the entries `save_load` `skipped`, the columns it `defaulted`, and the ones it
