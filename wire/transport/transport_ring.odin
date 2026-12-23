@@ -91,7 +91,8 @@ ring_tx_begin :: proc(t: ^Transport, n: int) -> []Datagram {
 	want := min(n, len(r.held))
 	for r.held_n < want {
 		i := spsc_pop(&d.free) or_break
-		r.held[r.held_n] = {buf = ring_slot(r.link, d, i), slot = i32(i)}
+		h := &r.held[r.held_n]
+		h.buf, h.slot = ring_slot(r.link, d, i), i32(i) // by field: the ring never reads addr or local
 		r.held_n += 1
 	}
 	return r.held[:min(want, r.held_n)]
@@ -137,8 +138,9 @@ ring_recv :: proc(t: ^Transport) -> int {
 	for n < len(t.rx) {
 		i := spsc_pop(&d.data) or_break
 		r.taken[n] = i
-		t.rx[n] = {buf = ring_slot(r.link, d, i), len = int(d.lens[i]), slot = i32(i)}
-		t.stats.rx_bytes += t.rx[n].len
+		g := &t.rx[n]
+		g.buf, g.len, g.slot = ring_slot(r.link, d, i), int(d.lens[i]), i32(i) // addr and local stay zero
+		t.stats.rx_bytes += g.len
 		n += 1
 	}
 	t.stats.rx_datagrams += n

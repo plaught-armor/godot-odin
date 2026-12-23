@@ -380,6 +380,7 @@ Conn :: struct {
 	id:           u32,
 	client_id:    u64,
 	addr:         transport.Addr,
+	local:        transport.Local, // server: the address of ours the client sends to, which answers leave from
 	sess:         crypto.Session,
 	hs:           crypto.Handshake,
 	last_recv_ns: i64,
@@ -397,6 +398,7 @@ Conn :: struct {
 	// server, migration: while on probation the new address is unconfirmed, and all but the
 	// probes goes to old_addr
 	old_addr:     transport.Addr,
+	old_local:    transport.Local,
 	probation:    bool,
 	probe_due:    bool, // a packet came from the new address since the last probe
 	probe_lo:     u64, // the last probe's block of seqs, 0 before the first one to this address
@@ -586,6 +588,7 @@ open :: proc(e: ^Endpoint, cfg: Config, allocator: mem.Allocator) -> bool {
 	e.prologue[15], e.prologue[16] = u8(e.tag), u8(e.form)
 	copy(e.prologue[PROLOGUE_FIXED:], c.prologue)
 	e.prolen = PROLOGUE_FIXED + len(c.prologue)
+	c.transport.report_local = c.role == .Server
 	if !transport.open(&e.t, c.transport, allocator) { transport.close(&e.t); return false }
 	per := chan_bytes(c.channels, c.chunks_per_conn, c.sent_packets) + 64
 	err: mem.Allocator_Error
@@ -778,18 +781,20 @@ rtt_ns :: proc(e: ^Endpoint, h: Conn_Handle) -> i64 {
 }
 
 // Client: start connecting. payload (at most MAX_HELLO_PAYLOAD bytes) reaches the server in its
-// Connected event. A Connected, Refused or Connect_Failed event follows from a later poll.
+// Connected event. A Connected, Refused or Connect_Failed event follows from a later poll. False, with
+// an error logged, for an address this client's socket cannot reach (transport.dial_addr).
 connect :: proc(e: ^Endpoint, server: transport.Addr, payload: []u8, now_ns: i64) -> bool {
 	check_thread(e)
 	e.now = now_ns
 	c := &e.conns[0]
 	if e.cfg.role != .Client || c.state != .Free || len(payload) > MAX_HELLO_PAYLOAD { return false }
+	to := transport.dial_addr(&e.t, server) or_return
 	id: [8]u8
 	for c.client_id == 0 {
 		crypto.random_bytes(id[:])
 		c.client_id = endian.unchecked_get_u64le(id[:])
 	}
-	c.addr = server
+	c.addr = to
 	c.cipher = e.offer
 	c.payload_len = copy(c.payload[:], payload)
 	mem.zero_slice(e.hello)
@@ -867,7 +872,7 @@ poll :: proc(e: ^Endpoint, now_ns: i64) {
 				conn_free(e, i)
 				emit(e, {kind = .Connect_Failed})
 			} else if now_ns >= c.next_ns {
-				raw_send(e, c.addr, e.hello)
+				raw_send(e, c.addr, {}, e.hello)
 				c.next_ns = now_ns + c.gap_ns
 				c.gap_ns *= 2
 			}
@@ -918,13 +923,13 @@ send :: proc(e: ^Endpoint, h: Conn_Handle, channel: int, data: []u8, now_ns: i64
 @(private)
 packet_in :: proc(e: ^Endpoint, d: ^transport.Datagram) {
 	p := d.buf[:d.len]
-	if len(p) > 0 && p[0] & DATA_MARK != 0 { data_in(e, d.addr, p); return }
+	if len(p) > 0 && p[0] & DATA_MARK != 0 { data_in(e, d.addr, d.local, p); return }
 	if len(p) < 12 { e.stats.short += 1; return }
 	if p[0] != WIRE_VERSION { e.stats.bad_version += 1; return }
 	switch Packet_Type(p[1]) {
 	case .Hello:
 		if e.cfg.role != .Server { e.stats.bad_type += 1; return }
-		hello_in(e, d.addr, p)
+		hello_in(e, d.addr, d.local, p)
 	case .Cookie, .Welcome, .Refuse:
 		if e.cfg.role != .Client { e.stats.bad_type += 1; return }
 		client_in(e, d.addr, p)
@@ -941,7 +946,7 @@ packet_in :: proc(e: ^Endpoint, d: ^transport.Datagram) {
 // lower seqs it may be (open_short), or in a rekey switch window. Only a packet that passes
 // changes any state but the failure counts.
 @(private)
-data_in :: proc(e: ^Endpoint, from: transport.Addr, p: []u8) {
+data_in :: proc(e: ^Endpoint, from: transport.Addr, via: transport.Local, p: []u8) {
 	h := p[0]
 	typ := Packet_Type.Disconnect if h & HDR_DISCONNECT != 0 else .Data
 	long := h & HDR_LONG != 0
@@ -1010,7 +1015,8 @@ data_in :: proc(e: ^Endpoint, from: transport.Addr, p: []u8) {
 	crypto.replay_mark(&c.sess.rx, seq)
 	e.stats.rx_packets += 1
 	c.last_recv_ns = e.now
-	if (moved || c.probation) && !path_in(e, ci, from, typ, body) { return }
+	if !moved && seq > top { c.local = via } // the server's own address may change under a connection
+	if (moved || c.probation) && !path_in(e, ci, from, via, typ, body) { return }
 	if c.state == .Pending {
 		// The client read the welcome: the connection is real. A pending peer that says goodbye
 		// was never seen by the game, so it goes without an event.
@@ -1040,7 +1046,7 @@ data_in :: proc(e: ^Endpoint, from: transport.Addr, p: []u8) {
 // A verified packet from an address on probation, or from another than the connection's: confirms
 // the address, moves the connection, or closes it (false).
 @(private)
-path_in :: proc(e: ^Endpoint, ci: int, from: transport.Addr, typ: Packet_Type, body: []u8) -> bool {
+path_in :: proc(e: ^Endpoint, ci: int, from: transport.Addr, via: transport.Local, typ: Packet_Type, body: []u8) -> bool {
 	c := &e.conns[ci]
 	acked := false
 	if c.probe_lo != 0 && typ == .Data {
@@ -1049,7 +1055,7 @@ path_in :: proc(e: ^Endpoint, ci: int, from: transport.Addr, typ: Packet_Type, b
 		if guessed { probe_close(e, ci); return false }
 	}
 	if from != c.addr {
-		addr_move(e, ci, from)
+		addr_move(e, ci, from, via)
 	} else if acked {
 		addr_remove(e, ci, c.old_addr)
 		c.probation, c.probe_lo = false, 0
@@ -1059,23 +1065,24 @@ path_in :: proc(e: ^Endpoint, ci: int, from: transport.Addr, typ: Packet_Type, b
 	return true
 }
 
-// Moves connection ci to address to after a packet from it verified: back home, or on probation.
+// Moves connection ci to address to after a packet from it, to our address via, verified: back home,
+// or on probation.
 @(private)
-addr_move :: proc(e: ^Endpoint, ci: int, to: transport.Addr) {
+addr_move :: proc(e: ^Endpoint, ci: int, to: transport.Addr, via: transport.Local) {
 	c := &e.conns[ci]
 	c.probe_lo, c.probe_gap = 0, PROBE_FIRST_NS
 	if c.probation && to == c.old_addr {
 		addr_remove(e, ci, c.addr)
-		c.addr, c.probation = to, false
+		c.addr, c.local, c.probation = to, via, false
 		e.stats.migrations_reverted += 1
 		return
 	}
 	if c.probation {
 		addr_remove(e, ci, c.addr) // the unconfirmed address; old_addr stays the fallback
 	} else {
-		c.old_addr = c.addr
+		c.old_addr, c.old_local = c.addr, c.local
 	}
-	c.addr, c.probation = to, true
+	c.addr, c.local, c.probation = to, via, true
 	e.stats.migrations += 1
 }
 
@@ -1355,7 +1362,7 @@ integrity_close :: proc(e: ^Endpoint, ci: int) {
 
 // Server side of the handshake.
 @(private)
-hello_in :: proc(e: ^Endpoint, from: transport.Addr, p: []u8) {
+hello_in :: proc(e: ^Endpoint, from: transport.Addr, via: transport.Local, p: []u8) {
 	if len(p) < HELLO_BYTES { e.stats.unpadded_hello += 1; return }
 	mode := p[2]
 	client_id := endian.unchecked_get_u64le(p[4:])
@@ -1366,7 +1373,7 @@ hello_in :: proc(e: ^Endpoint, from: transport.Addr, p: []u8) {
 	slot := ip_bucket(e, from)
 	if !bucket_take(&e.buckets[slot], e.cfg.hello_rate, e.cfg.hello_burst, e.now) {
 		// Anyone can empty the bucket of an IP it spoofs, so the client gets to prove its address.
-		if !cookie_valid(e, from, client_id, cookie) { cookie_ask(e, from, client_id, cookie); return }
+		if !cookie_valid(e, from, client_id, cookie) { cookie_ask(e, from, via, client_id, cookie); return }
 		if !bucket_take(&e.proven_buckets[slot], e.cfg.hello_rate, e.cfg.hello_burst, e.now) {
 			e.stats.hello_limited += 1
 			return
@@ -1375,7 +1382,7 @@ hello_in :: proc(e: ^Endpoint, from: transport.Addr, p: []u8) {
 	key := hello_key(e, from, client_id)
 	if ci := id_table_find(&e.hellos, key); ci >= 0 {
 		c := &e.conns[ci]
-		if c.state == .Pending && c.addr == from && c.client_id == client_id { raw_send(e, from, c.welcome[:c.welcome_len]) }
+		if c.state == .Pending && c.addr == from && c.client_id == client_id { raw_send(e, from, via, c.welcome[:c.welcome_len]) }
 		return
 	}
 	if mode != u8(e.cfg.security) {
@@ -1384,7 +1391,7 @@ hello_in :: proc(e: ^Endpoint, from: transport.Addr, p: []u8) {
 			e.mode_logged = true
 			transport.logf(e.t.log, .Error, "wire: refused a client whose security mode (%d) is not this server's (%v); further ones are only counted", mode, e.cfg.security)
 		}
-		send_refuse(e, from, client_id, .Mode_Mismatch)
+		send_refuse(e, from, via, client_id, .Mode_Mismatch)
 		return
 	}
 	offer := crypto.Cipher(p[3])
@@ -1400,7 +1407,7 @@ hello_in :: proc(e: ^Endpoint, from: transport.Addr, p: []u8) {
 			e.build_logged = true
 			transport.logf(e.t.log, .Error, "wire: refused a client built with hash %16x; this server's is %16x; further ones are only counted", build, e.cfg.build_hash)
 		}
-		send_refuse(e, from, client_id, .Build_Mismatch)
+		send_refuse(e, from, via, client_id, .Build_Mismatch)
 		return
 	}
 	if shape := shape_byte(e); p[30] != shape || p[31] != 0 {
@@ -1409,7 +1416,7 @@ hello_in :: proc(e: ^Endpoint, from: transport.Addr, p: []u8) {
 			e.config_logged = true
 			transport.logf(e.t.log, .Error, "wire: refused a client whose tag and header (%s) are not this server's (%s); further ones are only counted", shape_name(p[30]), shape_name(shape))
 		}
-		send_refuse(e, from, client_id, .Config_Mismatch)
+		send_refuse(e, from, via, client_id, .Config_Mismatch)
 		return
 	}
 	if e.cfg.security == .Encrypted && offer not_in e.takes {
@@ -1420,17 +1427,17 @@ hello_in :: proc(e: ^Endpoint, from: transport.Addr, p: []u8) {
 			e.cipher_logged = true
 			transport.logf(e.t.log, .Error, "wire: refused a client offering %s; this server takes only %s; further ones are only counted", crypto.cipher_name(offer), crypto.cipher_name(e.offer))
 		}
-		send_refuse(e, from, client_id, .Cipher_Mismatch)
+		send_refuse(e, from, via, client_id, .Cipher_Mismatch)
 		return
 	}
 	if e.nconfirmed == len(e.conns) {
 		e.stats.conns_full += 1
-		send_refuse(e, from, client_id, .Full)
+		send_refuse(e, from, via, client_id, .Full)
 		return
 	}
 	bucket_fill(&e.global, e.cfg.global_rate, e.cfg.global_burst, e.now)
 	loaded := e.global.tokens < f64(e.cfg.global_burst) / 2 || e.npending * 2 >= len(e.conns) - e.nconfirmed
-	if loaded && !cookie_valid(e, from, client_id, cookie) { cookie_ask(e, from, client_id, cookie); return }
+	if loaded && !cookie_valid(e, from, client_id, cookie) { cookie_ask(e, from, via, client_id, cookie); return }
 	if !bucket_take(&e.global, e.cfg.global_rate, e.cfg.global_burst, e.now) { e.stats.global_limited += 1; return }
 	ci, oldest := -1, -1
 	for c, i in e.conns {
@@ -1488,14 +1495,14 @@ hello_in :: proc(e: ^Endpoint, from: transport.Addr, p: []u8) {
 		crypto.replay_init(&c.sess.rx)
 		c.sess.ready = true
 	}
-	c.state, c.id, c.client_id, c.addr = .Pending, id, client_id, from
+	c.state, c.id, c.client_id, c.addr, c.local = .Pending, id, client_id, from, via
 	c.cipher = offer
 	c.start_ns, c.last_recv_ns, c.last_send_ns = e.now, e.now, e.now
 	c.payload_len = copy(c.payload[:], payload)
 	e.npending += 1
 	id_table_insert(&e.ids, u64(id), ci)
 	id_table_insert(&e.hellos, key, ci)
-	raw_send(e, from, c.welcome[:c.welcome_len])
+	raw_send(e, from, via, c.welcome[:c.welcome_len])
 }
 
 // Client side of the handshake: cookie, welcome, refuse.
@@ -1508,7 +1515,7 @@ client_in :: proc(e: ^Endpoint, from: transport.Addr, p: []u8) {
 	case .Cookie:
 		if len(p) < COOKIE_PACKET { e.stats.short += 1; return }
 		copy(e.hello[12:28], p[12:28])
-		raw_send(e, c.addr, e.hello)
+		raw_send(e, c.addr, {}, e.hello)
 	case .Refuse:
 		why := Refuse_Reason(p[3])
 		#partial switch why {
@@ -1589,14 +1596,14 @@ client_in :: proc(e: ^Endpoint, from: transport.Addr, p: []u8) {
 }
 
 @(private)
-send_refuse :: proc(e: ^Endpoint, to: transport.Addr, client_id: u64, why: Refuse_Reason) {
+send_refuse :: proc(e: ^Endpoint, to: transport.Addr, via: transport.Local, client_id: u64, why: Refuse_Reason) {
 	b: [REFUSE_PACKET]u8
 	b[0], b[1], b[2], b[3] = WIRE_VERSION, u8(Packet_Type.Refuse), u8(e.cfg.security), u8(why)
 	endian.unchecked_put_u64le(b[4:], client_id)
 	endian.unchecked_put_u64le(b[12:], e.cfg.build_hash)
 	if why == .Cipher_Mismatch { b[20] = u8(e.offer) }
 	if why == .Config_Mismatch { b[20] = shape_byte(e) }
-	raw_send(e, to, b[:])
+	raw_send(e, to, via, b[:])
 }
 
 // A shape byte for a log line.
@@ -1624,22 +1631,22 @@ cookie_mac :: proc(e: ^Endpoint, a: transport.Addr, client_id: u64, epoch: u32) 
 }
 
 @(private)
-send_cookie :: proc(e: ^Endpoint, to: transport.Addr, client_id: u64) {
+send_cookie :: proc(e: ^Endpoint, to: transport.Addr, via: transport.Local, client_id: u64) {
 	b: [COOKIE_PACKET]u8
 	b[0], b[1], b[2] = WIRE_VERSION, u8(Packet_Type.Cookie), u8(e.cfg.security)
 	endian.unchecked_put_u64le(b[4:], client_id)
 	epoch := u32(e.now / COOKIE_EPOCH_NS)
 	endian.unchecked_put_u32le(b[12:], epoch)
 	endian.unchecked_put_u64le(b[16:], cookie_mac(e, to, client_id, epoch))
-	raw_send(e, to, b[:])
+	raw_send(e, to, via, b[:])
 	e.stats.cookies_sent += 1
 }
 
 // Answers a hello that carries no valid cookie with one. `cookie` is what it carried.
 @(private)
-cookie_ask :: proc(e: ^Endpoint, to: transport.Addr, client_id: u64, cookie: []u8) {
+cookie_ask :: proc(e: ^Endpoint, to: transport.Addr, via: transport.Local, client_id: u64, cookie: []u8) {
 	if endian.unchecked_get_u64le(cookie[4:]) != 0 { e.stats.cookie_bad += 1 }
-	send_cookie(e, to, client_id)
+	send_cookie(e, to, via, client_id)
 }
 
 @(private)
@@ -1695,11 +1702,11 @@ tx_flush :: proc(e: ^Endpoint) {
 }
 
 @(private)
-raw_send :: proc(e: ^Endpoint, to: transport.Addr, b: []u8) {
+raw_send :: proc(e: ^Endpoint, to: transport.Addr, via: transport.Local, b: []u8) {
 	d := tx_slot(e)
 	if d == nil { return }
 	copy(d.buf, b)
-	d.len, d.addr = len(b), to
+	d.len, d.addr, d.local = len(b), to, via
 }
 
 // Starts a packet to connection ci, or keeps the open one when it is already a data packet to ci.
@@ -1790,9 +1797,9 @@ pkt_end :: proc(e: ^Endpoint) {
 		op.len += tl
 	case .Plaintext:
 	}
-	op.d.len, op.d.addr = op.len, c.addr
+	op.d.len, op.d.addr, op.d.local = op.len, c.addr, c.local
 	if !op.probe {
-		if c.probation { op.d.addr = c.old_addr }
+		if c.probation { op.d.addr, op.d.local = c.old_addr, c.old_local }
 		c.last_send_ns = e.now
 		c.cs.ack_due = false
 	}

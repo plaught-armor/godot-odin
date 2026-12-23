@@ -139,6 +139,14 @@ be spoofed too, so a hello over the limit is answered with a cookie, and one tha
 cookie has a second limit of the same size: a flood that spoofs a player's IP does not keep that
 player out.
 
+`cfg.transport.bind` is an IPv4 address, or an IPv6 one with `v6` set. A server bound to `0.0.0.0` or
+`::` answers each client from the address that client dialled, so it works on a machine with several.
+A server on `::` takes IPv4 clients too (unless `net.ipv6.bindv6only` is on) and sees them as
+`::ffff:a.b.c.d`. A client reaches IPv4 and IPv6 servers when it binds `::`, and only IPv4 ones when it
+binds `0.0.0.0`: `endpoint.connect` logs an error and returns false for an address its socket cannot
+reach. It also refuses an IPv6 link-local address (`fe80::`), as `transport.Addr` does not name an
+interface; a server does answer a client that has one.
+
 ### Transport backends
 
 `cfg.transport.backend` picks how datagrams move:

@@ -26,6 +26,7 @@ Conditioner :: struct {
 	mem:     []u8,
 	lens:    []int,
 	addrs:   []Addr,
+	locals:  []Local,
 	due:     []i64,
 	free:    []i32, // a stack of unused entries
 	nfree:   int,
@@ -41,6 +42,7 @@ cond_init :: proc(c: ^Conditioner, cfg: Conditioner_Config, mtu, batch: int, all
 	if c.mem, e = make([]u8, n * mtu, allocator); e != nil { return false }
 	if c.lens, e = make([]int, n, allocator); e != nil { return false }
 	if c.addrs, e = make([]Addr, n, allocator); e != nil { return false }
+	if c.locals, e = make([]Local, n, allocator); e != nil { return false }
 	if c.due, e = make([]i64, n, allocator); e != nil { return false }
 	if c.free, e = make([]i32, n, allocator); e != nil { return false }
 	if c.out, e = make([]Datagram, batch, allocator); e != nil { return false }
@@ -52,6 +54,7 @@ cond_init :: proc(c: ^Conditioner, cfg: Conditioner_Config, mtu, batch: int, all
 @(private)
 cond_destroy :: proc(c: ^Conditioner, allocator: mem.Allocator) {
 	delete(c.mem, allocator); delete(c.lens, allocator); delete(c.addrs, allocator)
+	delete(c.locals, allocator)
 	delete(c.due, allocator); delete(c.free, allocator); delete(c.out, allocator)
 	c^ = {}
 }
@@ -84,7 +87,7 @@ cond_push :: proc(c: ^Conditioner, dgs: []Datagram, now_ns: i64, stats: ^Stats) 
 			c.nfree -= 1
 			i := c.free[c.nfree]
 			copy(c.mem[int(i) * c.mtu:][:c.mtu], d.buf[:d.len])
-			c.lens[i], c.addrs[i] = d.len, d.addr
+			c.lens[i], c.addrs[i], c.locals[i] = d.len, d.addr, d.local
 			j: i64 = 0
 			if c.cfg.jitter_ns > 0 { j = i64(cond_next(&c.rng) % u64(c.cfg.jitter_ns + 1)) }
 			c.due[i] = now_ns + c.cfg.latency_ns + j
@@ -110,7 +113,7 @@ cond_flush :: proc(t: ^Transport, now_ns: i64) {
 				if best < 0 || c.due[i] < c.due[best] { best = i }
 			}
 			if best < 0 { break }
-			c.out[k] = {buf = c.mem[best * c.mtu:][:c.mtu], len = c.lens[best], addr = c.addrs[best], slot = -1}
+			c.out[k] = {buf = c.mem[best * c.mtu:][:c.mtu], len = c.lens[best], addr = c.addrs[best], local = c.locals[best], slot = -1}
 			c.lens[best] = -1
 			c.free[c.nfree] = i32(best)
 			c.nfree += 1

@@ -401,6 +401,7 @@ Rx_Parsed :: struct {
 	off, len: int, // the payload, within the buffer
 	seg:      int, // the UDP_GRO segment size, 0 if none
 	addr:     Addr,
+	to:       Local, // where it came to, zero if the kernel did not say
 	trunc:    bool, // the datagram did not fit: counted, not returned
 }
 
@@ -421,10 +422,13 @@ uring_parse :: proc "contextless" (buf: []u8, res: i32) -> (p: Rx_Parsed, cause:
 	}
 	if out.controllen > CTRL_RECV || out.flags & MSG_CTRUNC != 0 { return {}, .Control, false }
 	ctrl := buf[size_of(Recvmsg_Out) + URING_NAME:][:out.controllen]
-	seg, cok := cmsg_gro(ctrl)
-	if !cok { return {}, .Control, false }
+	if len(ctrl) > 0 {
+		cok: bool
+		p.seg, p.to, cok = cmsg_read(ctrl)
+		if !cok { return {}, .Control, false }
+	}
 	p.addr = addr_of_sockaddr((^linux.Sock_Addr_Any)(raw_data(name)))
-	p.off, p.len, p.seg = URING_HDR, int(res) - URING_HDR, seg
+	p.off, p.len = URING_HDR, int(res) - URING_HDR
 	p.trunc = out.flags & MSG_TRUNC != 0 || int(out.payloadlen) > p.len
 	return p, {}, true
 }
@@ -491,10 +495,10 @@ reap :: proc(t: ^Transport, n: int) -> int {
 		r.held[r.nheld] = u16(bid)
 		r.nheld += 1
 		buf := r.pool[bid * r.stride:][:r.stride]
-		p, cause, ok := uring_parse(buf, c.res)
+		p, cause, ok := #force_inline uring_parse(buf, c.res)
 		if !ok { t.stats.rx_malformed[cause] += 1; continue }
 		if p.trunc { t.stats.rx_truncated += 1; continue }
-		n = rx_split(t, buf[p.off:][:p.len], p.addr, p.seg, n)
+		n = #force_inline rx_split(t, buf[p.off:][:p.len], p.addr, p.to, p.seg, n)
 	}
 	intrinsics.atomic_store_explicit(q.cq_head, head, .Release)
 	return n

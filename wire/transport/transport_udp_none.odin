@@ -9,6 +9,7 @@ package transport
 Udp :: struct {}
 
 local :: proc(t: ^Transport) -> Addr { return {} }
+dial_addr :: proc(t: ^Transport, a: Addr) -> (to: Addr, ok: bool) { return a, true }
 kernel_queue :: proc(t: ^Transport) -> (q: Kernel_Queue, ok: bool) { return {}, true }
 
 @(private)

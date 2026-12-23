@@ -269,10 +269,43 @@ test_rx_port0 :: proc(t: ^testing.T) {
 	if !udp_pair(t, &a, &b, false, false, .Udp, .Udp) { return }
 	defer { close(&a); close(&b) }
 	buf: [300]u8
-	testing.expect_value(t, rx_split(&b, buf[:], addr4(127, 0, 0, 1, 0), 0, 0), 0)
-	testing.expect_value(t, rx_split(&b, buf[:], addr4(127, 0, 0, 1, 0), 100, 0), 0)
+	testing.expect_value(t, rx_split(&b, buf[:], addr4(127, 0, 0, 1, 0), {}, 0, 0), 0)
+	testing.expect_value(t, rx_split(&b, buf[:], addr4(127, 0, 0, 1, 0), {}, 100, 0), 0)
 	testing.expect_value(t, b.stats.rx_port0, 2)
 	testing.expect_value(t, b.stats.rx_datagrams, 0)
-	testing.expect_value(t, rx_split(&b, buf[:], addr4(127, 0, 0, 1, 1), 100, 0), 3)
+	testing.expect_value(t, rx_split(&b, buf[:], addr4(127, 0, 0, 1, 1), {}, 100, 0), 3)
 	testing.expect_value(t, b.stats.rx_port0, 2)
+}
+
+// Each datagram leaves from the local address it names, also within a batch that GSO could join by
+// destination alone, and through the conditioner; the receiver learns where each came to.
+@(test)
+test_local_address :: proc(t: ^testing.T) {
+	for cond in ([?]bool{false, true}) {
+		a, b: Transport
+		ok := open(&a, {backend = .Udp, gso = true, cond = {enabled = cond}}, context.allocator)
+		ok = open(&b, {backend = .Udp, gro = true, report_local = true}, context.allocator) && ok
+		defer { close(&a); close(&b) }
+		if !testing.expect(t, ok) { return }
+		to := addr4(127, 0, 0, 9, local(&b).port)
+		tx := tx_begin(&a, 6)
+		for &d, i in tx {
+			fill(&d, 100, i, to)
+			d.local = {ip = {0 = 127, 3 = u8(2 + i / 2)}}
+		}
+		testing.expect_value(t, send_batch(&a, 6, 0), 6)
+		if !cond { testing.expect_value(t, a.stats.gso_batches, 3 if a.udp.gso else 0) }
+		got := 0
+		for spin := 0; got < 6 && spin < 100_000; spin += 1 {
+			for d in recv_batch(&b, 0) {
+				i := int(d.buf[0]) / 31
+				testing.expect(t, i < 6 && same(d, 100, i))
+				testing.expect_value(t, d.addr, addr4(127, 0, 0, u8(2 + i / 2), local(&a).port))
+				testing.expect_value(t, d.local, Local{ip = {0 = 127, 3 = 9}})
+				got += 1
+			}
+			recv_done(&b)
+		}
+		testing.expect_value(t, got, 6)
+	}
 }

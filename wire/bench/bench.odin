@@ -38,13 +38,15 @@ transport_run :: proc(a, b: ^transport.Transport, to: transport.Addr, total: int
 	return got, time.tick_since(start)
 }
 
-bench_transport :: proc(name: string, backend: transport.Backend, gso, gro: bool) {
+// With any_addr the receiver binds to every address and reports the one each datagram came to.
+bench_transport :: proc(name: string, backend: transport.Backend, gso, gro: bool, any_addr := false) {
 	TOTAL :: 400_000
 	a, b: transport.Transport
 	link: transport.Ring_Link
 	lo := transport.addr4(127, 0, 0, 1, 0)
 	ca := transport.Config{backend = backend, bind = lo, gso = gso, tx_slots = BATCH}
 	cb := transport.Config{backend = backend, bind = lo, gro = gro, rx_slots = BATCH}
+	if any_addr { cb.bind, cb.report_local = {}, true }
 	if backend == .Ring {
 		if !transport.ring_link_init(&link, 1024, transport.MTU_DEFAULT, context.allocator) { return }
 		ca.link, cb.link, cb.side = &link, &link, 1
@@ -58,7 +60,7 @@ bench_transport :: proc(name: string, backend: transport.Backend, gso, gro: bool
 		transport.close(&a)
 		transport.close(&b)
 	}
-	to := transport.Addr{} if backend == .Ring else transport.local(&b)
+	to := transport.Addr{} if backend == .Ring else transport.addr4(127, 0, 0, 1, transport.local(&b).port)
 	transport_run(&a, &b, to, 20_000) // warm-up
 	got, took := transport_run(&a, &b, to, TOTAL)
 	s := time.duration_seconds(took)
@@ -96,7 +98,8 @@ pair_client_events :: proc(user: rawptr, e: ^endpoint.Endpoint, ev: endpoint.Eve
 	}
 }
 
-bench_endpoint :: proc(name: string, backend: transport.Backend, security: endpoint.Security, gso_gro := false, cipher := crypto.Cipher.ChaCha, tag := crypto.TAG_BYTES) {
+// With any_addr the server binds to every address, so each of its datagrams names the one to leave from.
+bench_endpoint :: proc(name: string, backend: transport.Backend, security: endpoint.Security, gso_gro := false, cipher := crypto.Cipher.ChaCha, tag := crypto.TAG_BYTES, any_addr := false) {
 	TOTAL :: 200_000
 	MSG :: 1100
 	p := new(Pair)
@@ -124,6 +127,7 @@ bench_endpoint :: proc(name: string, backend: transport.Backend, security: endpo
 	defer if backend == .Ring { transport.ring_link_destroy(&p.link, context.allocator) }
 	scfg, ccfg := cfg, cfg
 	scfg.role, scfg.keypair, scfg.on_event = .Server, kp, pair_server_events
+	if any_addr { scfg.transport.bind = {} }
 	ccfg.role, ccfg.server_public, ccfg.on_event, ccfg.transport.side = .Client, kp.public, pair_client_events, 1
 	if !endpoint.open(&p.se, scfg, context.allocator) { return }
 	defer endpoint.close(&p.se, time.tick_now()._nsec)
@@ -274,13 +278,14 @@ bench_seal :: proc(cipher: crypto.Cipher, n: int, tag_bytes := crypto.TAG_BYTES)
 
 main :: proc() {
 	// "wbench snapshot" runs only the codec rows, "wbench messages" only the message rows, for
-	// profiling them, "wbench uring" only the .Uring gate and "wbench flood" only the flood gate
+	// profiling them, "wbench io" only the cipher, transport and endpoint rows, "wbench uring" only the .Uring gate and "wbench flood" only the flood gate
 	// (flood.odin), "wbench rekey" only the rekey rows (rekey.odin), "wbench view" only the culling
 	// and budget rows (view.odin), "wbench layout" only the layout rows (layout.odin), "wbench predict" only the
 	// prediction rows (predict.odin). Every row runs even when a gate before it failed; the failures are printed
 	// together at the end, and any fails the run.
 	arg := os.args[1] if len(os.args) >= 2 else ""
 	switch arg {
+	case "io": bench_io()
 	case "uring": bench_uring()
 	case "flood": bench_flood()
 	case "predict": bench_predict()
@@ -348,6 +353,9 @@ bench_io :: proc() {
 	bench_transport("ring", .Ring, false, false)
 	bench_transport("uring", .Uring, false, false)
 	bench_transport("uring gso gro", .Uring, true, true)
+	bench_transport("udp any", .Udp, false, false, true)
+	bench_transport("udp any gso gro", .Udp, true, true, true)
+	bench_transport("uring any gso gro", .Uring, true, true, true)
 	bench_endpoint("udp encrypted", .Udp, .Encrypted)
 	bench_endpoint("udp plaintext", .Udp, .Plaintext)
 	bench_endpoint("udp gso gro encrypted", .Udp, .Encrypted, true)
@@ -357,6 +365,9 @@ bench_io :: proc() {
 	bench_endpoint("uring encrypted", .Uring, .Encrypted)
 	bench_endpoint("uring gso gro encrypted", .Uring, .Encrypted, true)
 	bench_endpoint("uring encrypted tag8", .Uring, .Encrypted, tag = crypto.SHORT_TAG_BYTES)
+	bench_endpoint("udp any encrypted", .Udp, .Encrypted, any_addr = true)
+	bench_endpoint("udp any gso gro enc", .Udp, .Encrypted, true, any_addr = true)
+	bench_endpoint("uring any gso gro enc", .Uring, .Encrypted, true, any_addr = true)
 	bench_endpoint("udp aes-gcm", .Udp, .Encrypted, cipher = .AES)
 	bench_endpoint("udp gso gro aes-gcm", .Udp, .Encrypted, true, .AES)
 	bench_endpoint("ring aes-gcm", .Ring, .Encrypted, cipher = .AES)
