@@ -40,8 +40,7 @@ between.
   only their own range of a slice, or of an `#soa` slice's fields, never overlap.
 - Give each range several microseconds of work, a few thousand light items, to cover the 23 ns per
   group call.
-- The one-range path calls `f` with the caller's context, so its temp memory is the caller's, and a
-  debug build still stops when `f` calls into an Odin class.
+- The one-range path calls `f` with the caller's context, so its temp memory is the caller's.
 - It may be called on a worker thread: inside a task, a group call, another `parallel_for`, or the
   `_process` of a node in a thread group of its own. That thread then takes ranges too, beside up to
   63 helper tasks, which are high priority whatever `high_priority` says. While it waits for them it
