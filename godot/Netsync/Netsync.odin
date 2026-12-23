@@ -89,8 +89,9 @@ inbox :: proc(ib: ^Inbox, $T: typeid) -> []T {
 inbox_init :: proc(ib: ^Inbox, cd: ^codec.Codec, allocator: mem.Allocator) -> bool {
 	ib^ = {stride = cd.msgs.stride}
 	if cd.msgs.count == 0 { return true }
-	// The arena is the codec's bound for one batch, so a valid peer never meets Fault.Space.
-	if cd.msgs.arena <= 0 || cd.msgs.stride <= 0 {
+	// The arena is the codec's bound for one batch, so a valid peer never meets Fault.Space: 0 when
+	// no message holds a string or a slice.
+	if cd.msgs.arena < 0 || cd.msgs.stride <= 0 {
 		godot.error("odin: Netsync: the codec's message table is empty: rerun tools/codecgen")
 		return false
 	}
