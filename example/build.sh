@@ -384,6 +384,13 @@ if [ $# -gt 0 ]; then
 	# user:// is a folder of this run, so no file stays behind and two runs share none.
 	export XDG_DATA_HOME="$scratch/data"
 	mkdir -p "$XDG_DATA_HOME"
+	# From here on "$1" is a script that runs the engine and stops it after ten minutes, with a line
+	# that says so. No run takes a tenth of that. In the foreground, so that Ctrl-C reaches it.
+	godot=$(realpath "$(command -v "$1")")
+	limit=(timeout --foreground --verbose --kill-after=10 600)
+	printf '#!/usr/bin/env bash\nexec %s %q "$@"\n' "${limit[*]}" "$godot" >"$scratch/godot"
+	chmod +x "$scratch/godot"
+	set -- "$scratch/godot"
 	engine=$("$1" --version | cut -d. -f1,2)
 	nosbrk="$scratch/libnosbrk.so"
 	cc -O2 -shared -fPIC -Wall -Werror -o "$nosbrk" ../tools/nosbrk.c
@@ -717,7 +724,7 @@ while c.recv(65536): pass
 	# tools/godot_pretty.py reads the engine's storage directly, so an engine whose layout moved
 	# shows here first: gdb prints the values pretty_test.gd hands the Bag methods.
 	if command -v gdb >/dev/null; then
-		run=$(PRETTY_OUT="$scratch/pretty.txt" gdb -q -batch -nx -x pretty_gdb.py --args "$1" --headless --path project -s pretty_test.gd 2>&1) || { echo "pretty golden: FAIL run"; exit 1; }
+		run=$(PRETTY_OUT="$scratch/pretty.txt" "${limit[@]}" gdb -q -batch -nx -x pretty_gdb.py --args "$godot" --headless --path project -s pretty_test.gd 2>&1) || { echo "pretty golden: FAIL run"; exit 1; }
 		# gdb's own lines (source listings, thread notes) never start with an engine error prefix.
 		clean pretty "$run"
 		golden pretty "$scratch/pretty.txt"

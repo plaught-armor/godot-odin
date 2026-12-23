@@ -16,6 +16,7 @@ env:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
       - uses: laytan/setup-odin@v2
@@ -37,6 +38,7 @@ jobs:
   test:
     needs: build
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     # Docker's default seccomp profile refuses io_uring_setup, which the .Uring transport tests need.
     container:
       image: archlinux:latest
