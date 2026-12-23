@@ -252,8 +252,7 @@ transform3d_looking_at :: proc "contextless" (self: ^Transform3D, target: Vector
 // basis rebuilt as set_quaternion_scale does, Basis(rotation) times the scale diagonal.
 transform3d_interpolate_with :: proc "contextless" (self: ^Transform3D, xform: Transform3D, weight: f64) -> Transform3D {
 	a, b, w := self^, xform, f32(weight)
-	q := q_slerp(b_rotation_quaternion(a.basis), b_rotation_quaternion(b.basis), w)
-	q = q * (1 / m_sqrt(v_dot(q, q)))
+	q := q_normalized(q_slerp(b_rotation_quaternion(a.basis), b_rotation_quaternion(b.basis), w))
 	s := v_lerp(basis_get_scale(&a.basis), basis_get_scale(&b.basis), w)
 	return {b_mul(b_from_quaternion(q), basis_from_scale(s)), v_lerp(a.origin, b.origin, w)}
 }

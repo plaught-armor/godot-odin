@@ -78,6 +78,18 @@ two. Use:
 - A StringName as the map key where you would take a String. StringName, RID, Callable and Signal
   keep `==`, which is the engine's answer.
 
+### Products
+
+`godot.mul(a, b)` is GDScript's `a * b` for the types Odin's `*` does not take, with the engine's bits:
+
+```odin
+half := godot.quaternion_from_euler({0, math.PI / 2, 0})
+turn := godot.mul(half, half) // half a turn about y
+```
+
+A Quaternion is a struct of `x`, `y`, `z` and `w`. For arithmetic on its components, go through an array:
+`transmute(godot.Quaternion)(transmute([4]f32)q * 0.5)`.
+
 ### Any Variant, as GDScript
 
 | Proc | Use |

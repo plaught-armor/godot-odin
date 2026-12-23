@@ -6973,8 +6973,10 @@ put_basis_result :: proc(o: ^Basis_Results, v: $T) {
 		if godot.variant_tag(&v) == .VECTOR3 { put_basis_result(o, (^godot.Vector3)(&v._opaque[1])^) }
 	} else when T == godot.Projection {
 		for e in ([4]godot.Vector4{v.x, v.y, v.z, v.w}) { put_basis_result(o, e) }
-	} else when T == godot.Vector2 || T == godot.Vector3 || T == godot.Vector4 || T == godot.Quaternion || T == godot.Vector2i {
+	} else when T == godot.Vector2 || T == godot.Vector3 || T == godot.Vector4 || T == godot.Vector2i {
 		for e in v { put_basis_result(o, e) }
+	} else when T == godot.Quaternion {
+		for e in ([4]f32{v.x, v.y, v.z, v.w}) { put_basis_result(o, e) }
 	} else when T == f32 {
 		put_basis_result(o, i64(0x7fc00000) if v != v else i64(transmute(u32)v))
 	} else when T == f64 {
@@ -7123,6 +7125,8 @@ bag_replaced_quaternions :: proc(self: ^Bag, a, b, c, d: godot.Quaternion, m: go
 	put_basis_result(&o, Quaternion.from_euler(v))
 	put_basis_result(&o, Quaternion.get_axis(&a))
 	put_basis_result(&o, Quaternion.get_angle(&a))
+	put_basis_result(&o, godot.mul(a, b))
+	put_basis_result(&o, Quaternion.mul_quaternion(b, a))
 	return godot.packed_of_int64(o.v[:o.n])
 }
 

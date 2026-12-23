@@ -636,8 +636,17 @@ Plane :: struct {
 #assert(size_of(Plane) == 16)
 #assert(offset_of(Plane, normal) == 0)
 #assert(offset_of(Plane, d) == 12)
-Quaternion :: distinct [4]f32
+Quaternion :: struct {
+	x: f32,
+	y: f32,
+	z: f32,
+	w: f32,
+}
 #assert(size_of(Quaternion) == 16)
+#assert(offset_of(Quaternion, x) == 0)
+#assert(offset_of(Quaternion, y) == 4)
+#assert(offset_of(Quaternion, z) == 8)
+#assert(offset_of(Quaternion, w) == 12)
 AABB :: struct {
 	position: Vector3,
 	size: Vector3,

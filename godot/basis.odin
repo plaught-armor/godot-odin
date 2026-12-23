@@ -86,7 +86,7 @@ import "core:math"
 // Basis(quaternion), the engine's set_quaternion. It makes no check: a quaternion that is not
 // normalized still scales by 2 / length_squared.
 @(private) b_from_quaternion :: #force_inline proc "contextless" (q: Quaternion) -> Basis {
-	s := 2 / v_dot(q, q)
+	s := 2 / q_dot(q, q)
 	xs, ys, zs := q.x * s, q.y * s, q.z * s
 	wx, wy, wz := q.w * xs, q.w * ys, q.w * zs
 	xx, xy, xz := q.x * xs, q.x * ys, q.x * zs
@@ -143,11 +143,11 @@ import "core:math"
 		t[j] = (m[j][i] + m[i][j]) * s
 		t[k] = (m[k][i] + m[i][k]) * s
 	}
-	return Quaternion(t)
+	return transmute(Quaternion)t
 }
 
 @(private) q_is_normalized :: #force_inline proc "contextless" (q: Quaternion) -> bool {
-	d := v_dot(q, q)
+	d := q_dot(q, q)
 	return d == 1 || m_abs(d - 1) < UNIT_EPSILON
 }
 
@@ -159,11 +159,11 @@ import "core:math"
 		math_error("The quaternions to slerp must be normalized.")
 		return {0, 0, 0, 1}
 	}
-	cosom := v_dot(from, to)
+	cosom := q_dot(from, to)
 	to1 := to
 	if cosom < 0 {
 		cosom = -cosom
-		to1 = -to
+		to1 = q_neg(to)
 	}
 	scale0, scale1: f32
 	if 1 - cosom > CMP_EPSILON {
@@ -175,7 +175,7 @@ import "core:math"
 		scale0 = 1 - weight
 		scale1 = weight
 	}
-	return from * scale0 + to1 * scale1
+	return transmute(Quaternion)(q4(from) * scale0 + q4(to1) * scale1)
 }
 
 basis_new_default :: proc "contextless" () -> (__r: Basis) { return B_IDENTITY }

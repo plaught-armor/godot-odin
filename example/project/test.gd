@@ -4991,7 +4991,7 @@ func _quaternion_results(a: Quaternion, b: Quaternion, c: Quaternion, d: Quatern
 		a.get_euler(n)]
 	for k: int in 6:
 		vs.append(a.get_euler(k))
-	vs.append_array([_trig(Quaternion.from_euler(v)), a.get_axis(), a.get_angle()])
+	vs.append_array([_trig(Quaternion.from_euler(v)), a.get_axis(), a.get_angle(), a * b, b * a])
 	var o: PackedInt64Array = PackedInt64Array()
 	for e: Variant in vs:
 		_put_basis_result(o, e)

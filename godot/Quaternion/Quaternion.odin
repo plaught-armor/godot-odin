@@ -24,6 +24,7 @@ is_normalized                       :: godot.quaternion_is_normalized
 length                              :: godot.quaternion_length
 length_squared                      :: godot.quaternion_length_squared
 log                                 :: godot.quaternion_log
+mul_quaternion                      :: godot.quaternion_mul_quaternion
 normalized                          :: godot.quaternion_normalized
 slerp                               :: godot.quaternion_slerp
 slerpni                             :: godot.quaternion_slerpni

@@ -87,3 +87,8 @@ save_and_load :: proc(world: World) {
 }
 
 //@ docs/api/saveload.md 3 all
+
+quaternion_product :: proc() {
+//@ docs/api/values.md 1 body
+	_ = turn
+}

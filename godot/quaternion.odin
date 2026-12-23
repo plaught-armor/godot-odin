@@ -44,6 +44,13 @@ import gde "../gdextension"
 
 @(private) Q_NOT_NORMALIZED :: "The quaternion must be normalized."
 
+// The four components as an array, for the arithmetic the struct has none of: its fields keep `q * r`,
+// which an array would multiply component by component, from compiling.
+@(private) q4 :: #force_inline proc "contextless" (q: Quaternion) -> [4]f32 { return transmute([4]f32)q }
+
+@(private) q_dot :: #force_inline proc "contextless" (a, b: Quaternion) -> f32 { return v_dot(q4(a), q4(b)) }
+@(private) q_neg :: #force_inline proc "contextless" (q: Quaternion) -> Quaternion { return transmute(Quaternion)(-q4(q)) }
+
 // Quaternion::operator*, the Hamilton product, each sum left to right as the engine writes it.
 @(private) q_mul :: #force_inline proc "contextless" (a, b: Quaternion) -> Quaternion {
 	return {
@@ -56,7 +63,7 @@ import gde "../gdextension"
 
 // `q / length()`: the engine's operator/ multiplies by the reciprocal.
 @(private) q_normalized :: #force_inline proc "contextless" (q: Quaternion) -> Quaternion {
-	return q * (1 / m_sqrt(v_dot(q, q)))
+	return transmute(Quaternion)(q4(q) * (1 / m_sqrt(q_dot(q, q))))
 }
 
 @(private) q_inverse :: #force_inline proc "contextless" (q: Quaternion) -> Quaternion {
@@ -69,7 +76,7 @@ import gde "../gdextension"
 
 // Quaternion::get_axis. Its limit compares in double, as `1 - CMP_EPSILON` is a double expression.
 @(private) q_get_axis :: #force_inline proc "contextless" (q: Quaternion) -> Vector3 {
-	if f64(m_abs(q.w)) > Q_AXIS_LIMIT { return q.xyz }
+	if f64(m_abs(q.w)) > Q_AXIS_LIMIT { return {q.x, q.y, q.z} }
 	r := 1 / m_sqrt(1 - q.w * q.w)
 	return {q.x * r, q.y * r, q.z * r}
 }
@@ -100,7 +107,7 @@ import gde "../gdextension"
 
 // Quaternion::exp. `theta < CMP_EPSILON` compares in double.
 @(private) q_exp :: #force_inline proc "contextless" (q: Quaternion) -> Quaternion {
-	v := Vector3(q.xyz)
+	v := Vector3{q.x, q.y, q.z}
 	theta := m_sqrt(v_dot(v, v))
 	v = v_normalized(v, V3_NOT_FINITE)
 	if f64(theta) < 0.00001 || !v_is_normalized(v) { return Q_IDENTITY }
@@ -115,7 +122,9 @@ import gde "../gdextension"
 }
 
 // The x, y and z of the cubic through four logs, by Math::cubic_interpolate or its _in_time form.
-@(private) q_cubic :: #force_inline proc "contextless" (from, to, pre, post: Quaternion, w, b_t, pre_t, post_t: f32, $IN_TIME: bool) -> (ln: Quaternion) {
+@(private) q_cubic :: #force_inline proc "contextless" (from_q, to_q, pre_q, post_q: Quaternion, w, b_t, pre_t, post_t: f32, $IN_TIME: bool) -> Quaternion {
+	from, to, pre, post := q4(from_q), q4(to_q), q4(pre_q), q4(post_q)
+	ln: [4]f32
 	#unroll for i in 0 ..< 3 {
 		when IN_TIME {
 			ln[i] = m_cubic_in_time(from[i], to[i], pre[i], post[i], w, b_t, pre_t, post_t)
@@ -123,7 +132,7 @@ import gde "../gdextension"
 			ln[i] = m_cubic(from[i], to[i], pre[i], post[i], w)
 		}
 	}
-	return
+	return transmute(Quaternion)ln
 }
 
 // Quaternion::spherical_cubic_interpolate and its _in_time form, which differ only in the
@@ -145,11 +154,11 @@ import gde "../gdextension"
 	to_q := b_rotation_quaternion(b_from_quaternion(b))
 	post_q := b_rotation_quaternion(b_from_quaternion(post_b))
 
-	if q_signbit(v_dot(from_q, pre_q)) { pre_q = -pre_q }
-	flip2 := q_signbit(v_dot(from_q, to_q))
-	if flip2 { to_q = -to_q }
-	flip3 := v_dot(to_q, post_q) <= 0 if flip2 else q_signbit(v_dot(to_q, post_q))
-	if flip3 { post_q = -post_q }
+	if q_signbit(q_dot(from_q, pre_q)) { pre_q = q_neg(pre_q) }
+	flip2 := q_signbit(q_dot(from_q, to_q))
+	if flip2 { to_q = q_neg(to_q) }
+	flip3 := q_dot(to_q, post_q) <= 0 if flip2 else q_signbit(q_dot(to_q, post_q))
+	if flip3 { post_q = q_neg(post_q) }
 
 	if q_48 {
 		blend_q := q_normalized(q_slerp(from_q, to_q, w))
@@ -202,7 +211,7 @@ import gde "../gdextension"
 		rs := 1 / s
 		q = {c.x * rs, c.y * rs, c.z * rs, s * 0.5}
 	}
-	if math_checks && !v_is_finite(q) {
+	if math_checks && !v_is_finite(q4(q)) {
 		raw_warning("Quaternion cannot be normalized, the elements should be finite.", "", #file, #line, 1)
 	}
 	return q_normalized(q)
@@ -221,23 +230,23 @@ quaternion_new_from_float_float_float_float :: proc "contextless" (x: f64, y: f6
 	return {f32(x), f32(y), f32(z), f32(w)}
 }
 
-quaternion_length :: proc "contextless" (self: ^Quaternion) -> f64 { return f64(m_sqrt(v_dot(self^, self^))) }
-quaternion_length_squared :: proc "contextless" (self: ^Quaternion) -> f64 { return f64(v_dot(self^, self^)) }
+quaternion_length :: proc "contextless" (self: ^Quaternion) -> f64 { return f64(m_sqrt(q_dot(self^, self^))) }
+quaternion_length_squared :: proc "contextless" (self: ^Quaternion) -> f64 { return f64(q_dot(self^, self^)) }
 quaternion_normalized :: proc "contextless" (self: ^Quaternion) -> Quaternion { return q_normalized(self^) }
 quaternion_is_normalized :: proc "contextless" (self: ^Quaternion) -> bool { return q_is_normalized(self^) }
 quaternion_is_equal_approx :: proc "contextless" (self: ^Quaternion, to: Quaternion) -> bool {
 	q := self^
 	return m_is_equal_approx(q.x, to.x) && m_is_equal_approx(q.y, to.y) && m_is_equal_approx(q.z, to.z) && m_is_equal_approx(q.w, to.w)
 }
-quaternion_is_finite :: proc "contextless" (self: ^Quaternion) -> bool { return v_is_finite(self^) }
+quaternion_is_finite :: proc "contextless" (self: ^Quaternion) -> bool { return v_is_finite(q4(self^)) }
 quaternion_inverse :: proc "contextless" (self: ^Quaternion) -> Quaternion { return q_inverse(self^) }
 quaternion_log :: proc "contextless" (self: ^Quaternion) -> Quaternion { return q_log(self^) }
 quaternion_exp :: proc "contextless" (self: ^Quaternion) -> Quaternion { return q_exp(self^) }
 quaternion_angle_to :: proc "contextless" (self: ^Quaternion, to: Quaternion) -> f64 {
-	d := v_dot(self^, to)
+	d := q_dot(self^, to)
 	return f64(m_acos(d * d * 2 - 1))
 }
-quaternion_dot :: proc "contextless" (self: ^Quaternion, with: Quaternion) -> f64 { return f64(v_dot(self^, with)) }
+quaternion_dot :: proc "contextless" (self: ^Quaternion, with: Quaternion) -> f64 { return f64(q_dot(self^, with)) }
 quaternion_slerp :: proc "contextless" (self: ^Quaternion, to: Quaternion, weight: f64) -> Quaternion {
 	return q_slerp(self^, to, f32(weight))
 }
@@ -249,7 +258,7 @@ quaternion_slerpni :: proc "contextless" (self: ^Quaternion, to: Quaternion, wei
 		math_error("The quaternions to slerpni must be normalized.")
 		return Q_IDENTITY
 	}
-	dot := v_dot(from, to)
+	dot := q_dot(from, to)
 	if m_abs(dot) > 0.9999 { return from }
 	theta := m_acos(dot)
 	sin_t := 1 / m_sin(theta)

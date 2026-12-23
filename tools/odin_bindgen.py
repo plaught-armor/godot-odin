@@ -796,10 +796,11 @@ class Api:
         members = self.members.get(name)
         metas = {m["meta"] for m in members or []}
         names = "".join(m["member"] for m in members or [])
-        if len(metas) == 1 and metas <= MEMBER_META.keys() and names in ("xy", "xyz", "xyzw", "rgba"):
+        if len(metas) == 1 and metas <= MEMBER_META.keys() and names in ("xy", "xyz", "xyzw", "rgba") and name != "Quaternion":
             # Vectors and Color as Odin arrays: same layout, plus native arithmetic and swizzles
             # (`v.xy`, `c.rgb`), which Odin gives [N]T for the xyzw and rgba names. Distinct, so
-            # Vector4 and Color stay two types to Variant conversion and type switches.
+            # Vector4 and Color stay two types to Variant conversion and type switches. Not Quaternion:
+            # an array's `*` would multiply it component by component, where the engine's is a turn.
             meta = MEMBER_META.get(metas.pop())
             return f"{name} :: distinct [{len(names)}]{meta}\n#assert(size_of({name}) == {size})\n"
         if members:
