@@ -189,7 +189,7 @@ test_short_late :: proc(t: ^testing.T) {
 forge_long :: proc(e: ^Endpoint, ci: int, now: i64) {
 	c := &e.conns[ci]
 	b: [80]u8
-	for &x, j in b { x = u8(j * 17 + 5) }
+	for &x, j in b { x = u8(j * 17 + 5) } // wraps: fill pattern
 	b[0] = DATA_MARK | HDR_LONG
 	endian.unchecked_put_u32le(b[1:], c.id)
 	endian.unchecked_put_u32le(b[5:], u32(c.sess.rx.top + 1 << 20))
@@ -295,7 +295,7 @@ test_short_junk_tries :: proc(t: ^testing.T) {
 					checks, failed, fails := p.s.stats.tag_checks, p.s.stats.auth_failed, c.auth_fails
 					replayed := p.s.stats.replayed
 					b: [64]u8
-					for &x, j in b { x = u8(r * 29 + j * 13 + 1) }
+					for &x, j in b { x = u8(r * 29 + j * 13 + 1) } // wraps: fill pattern
 					b[0] = DATA_MARK | u8(r)
 					d := transport.Datagram{buf = b[:], len = len(b), addr = h.addr}
 					p.s.now = p.now
@@ -406,7 +406,7 @@ test_short_holes_flood :: proc(t: ^testing.T) {
 				if p.s.conns[ci].state != .Connected { break }
 				for j in 0 ..< 40 {
 					b: [64]u8
-					for &x, k in b { x = u8(round * 7 + j * 31 + k * 13) }
+					for &x, k in b { x = u8(round * 7 + j * 31 + k * 13) } // wraps: fill pattern
 					b[0] = DATA_MARK | u8((round + j) % 32)
 					d := transport.Datagram{buf = b[:], len = len(b), addr = addr}
 					p.s.now = p.now

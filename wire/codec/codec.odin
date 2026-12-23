@@ -245,7 +245,7 @@ id_map_make :: proc "contextless" (seed: Id_Map_Seed, max_n: int) -> bits.Id_Map
 	mul := seed.mul | 1
 	// Newton's iteration for the inverse of an odd number mod 2^32, which is also its inverse mod 2^b.
 	inv := mul
-	for _ in 0 ..< 5 { inv *= 2 - mul * inv }
+	for _ in 0 ..< 5 { inv *= 2 - mul * inv } // wraps: modulo 2^32
 	return bits.Id_Map{bits = b, mul = mul & mask | 1, inv = inv & mask | 1, xor = seed.xor & mask}
 }
 
@@ -489,7 +489,7 @@ quant_f32 :: #force_inline proc "contextless" (x: f32, $MIN, $INV_Q: f64, $STEPS
 		if t < 0 { return 0, true }
 		if t >= f64(STEPS) { return u32(STEPS - 1), true }
 		// Through i64: t < 2^32, so it is exact, and one convert, where f64 to u32 takes two.
-		return u32(i64(t)), false
+		return u32(i64(t)), false // wraps: a NaN gives 0
 	}
 }
 

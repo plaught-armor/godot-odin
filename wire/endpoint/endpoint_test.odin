@@ -176,13 +176,13 @@ CHANS := [?]Channel_Kind{.Reliable, .Unreliable, .Sequenced}
 @(private)
 pattern :: proc(buf: []u8, i, n: int) -> []u8 {
 	b := buf[:n]
-	for j in 0 ..< n { b[j] = u8(i * 7 + j * 13 + j >> 8) }
+	for j in 0 ..< n { b[j] = u8(i * 7 + j * 13 + j >> 8) } // wraps: fill pattern
 	return b
 }
 
 @(private)
 is_pattern :: proc(b: []u8, i: int) -> bool {
-	for j in 0 ..< len(b) { if b[j] != u8(i * 7 + j * 13 + j >> 8) { return false } }
+	for j in 0 ..< len(b) { if b[j] != u8(i * 7 + j * 13 + j >> 8) { return false } } // wraps: fill pattern
 	return true
 }
 
@@ -491,7 +491,7 @@ test_endpoint_spoof_flood :: proc(t: ^testing.T) {
 		buf[28], buf[29], buf[30], buf[31] = 32, 0, shape_byte(&p.s), 0
 		n := HELLO_BYTES if i % 5 != 0 else 600
 		d := transport.Datagram{buf = buf[:], len = n}
-		d.addr.ip[0], d.addr.ip[1], d.addr.ip[2] = 10, u8(i >> 8), u8(i)
+		d.addr.ip[0], d.addr.ip[1], d.addr.ip[2] = 10, u8(i >> 8), u8(i) // wraps: low byte
 		d.addr.port = u16(i)
 		sent_bytes += n
 		p.now += 10_000 // 100k hellos per second
@@ -637,7 +637,7 @@ forge_hello :: proc(p: ^Pair, f: ^Endpoint, i: int, cookie_from: ^Endpoint = nil
 	client_id := f.conns[0].client_id
 	conn_free(f, 0)
 	d := transport.Datagram{buf = hello, len = len(hello)}
-	d.addr.ip[0], d.addr.ip[1], d.addr.ip[2] = 10, u8(i >> 8), u8(i)
+	d.addr.ip[0], d.addr.ip[1], d.addr.ip[2] = 10, u8(i >> 8), u8(i) // wraps: low byte
 	d.addr.port = u16(1000 + i)
 	if cookie_from != nil {
 		epoch := u32(cookie_from.now / COOKIE_EPOCH_NS)

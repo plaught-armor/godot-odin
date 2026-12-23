@@ -509,7 +509,7 @@ uring_recv_done :: proc(t: ^Transport) {
 		when ODIN_DEBUG { mem.set(raw_data(r.pool[int(bid) * r.stride:]), 0xA5, r.blen) }
 		buf_put(r, bid, i)
 	}
-	r.btail += u16(r.nheld)
+	r.btail += u16(r.nheld) // wraps: the ring's tail counts modulo 2^16
 	r.nheld = 0
 	intrinsics.atomic_store_explicit(buf_tail(r), r.btail, .Release)
 }

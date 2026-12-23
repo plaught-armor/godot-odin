@@ -113,8 +113,12 @@ udp_socket_open :: proc(t: ^Transport, cfg: Config) -> bool {
 	}
 	if ep, e := net.bound_endpoint(sock); e == nil { u.local = addr_of_endpoint(ep) }
 	want := i32(cfg.sock_buf if cfg.sock_buf > 0 else SOCK_BUF_DEFAULT)
-	linux.setsockopt(u.fd, linux.SOL_SOCKET, linux.Socket_Option.RCVBUF, &want)
-	linux.setsockopt(u.fd, linux.SOL_SOCKET, linux.Socket_Option.SNDBUF, &want)
+	if e := linux.setsockopt(u.fd, linux.SOL_SOCKET, linux.Socket_Option.RCVBUF, &want); e != .NONE {
+		logf(t.log, .Warning, "wire: cannot set the socket's receive buffer to %d bytes: %v", want, e)
+	}
+	if e := linux.setsockopt(u.fd, linux.SOL_SOCKET, linux.Socket_Option.SNDBUF, &want); e != .NONE {
+		logf(t.log, .Warning, "wire: cannot set the socket's send buffer to %d bytes: %v", want, e)
+	}
 	u.rcvbuf = sock_int(u.fd, .RCVBUF)
 	u.sndbuf = sock_int(u.fd, .SNDBUF)
 	// Past net.core.rmem_max (wmem_max) the kernel grants less, without an error. The FORCE

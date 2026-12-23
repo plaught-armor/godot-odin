@@ -291,7 +291,7 @@ test_bits_quat_length :: proc(t: ^testing.T) {
 @(private = "file")
 id_inverse :: proc(mul: u32, bits: uint) -> u32 {
 	x := mul
-	for _ in 0 ..< 5 { x *= 2 - mul * x }
+	for _ in 0 ..< 5 { x *= 2 - mul * x } // wraps: modulo 2^32
 	return x & ((1 << bits) - 1)
 }
 

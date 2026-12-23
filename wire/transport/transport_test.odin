@@ -7,13 +7,13 @@ import "core:testing"
 @(private)
 fill :: proc(d: ^Datagram, n, seq: int, to: Addr) {
 	d.len, d.addr = n, to
-	for i in 0 ..< n { d.buf[i] = u8(seq * 31 + i) }
+	for i in 0 ..< n { d.buf[i] = u8(seq * 31 + i) } // wraps: fill pattern
 }
 
 @(private)
 same :: proc(d: Datagram, n, seq: int) -> bool {
 	if d.len != n { return false }
-	for i in 0 ..< n { if d.buf[i] != u8(seq * 31 + i) { return false } }
+	for i in 0 ..< n { if d.buf[i] != u8(seq * 31 + i) { return false } } // wraps: fill pattern
 	return true
 }
 

@@ -249,7 +249,7 @@ history_gather_lists :: proc(h: ^History, kd: ^Kind, n: int, ids: []u32, set: []
 	di, si: [64]u32
 	left := len(ids)
 	// != as t may be the last u32, as in gather_word.
-	for tt := b + 1; tt != t + 1 && left > 0; tt += 1 {
+	for tt := b + 1; tt != t + 1 && left > 0; tt += 1 { // wraps: 0 after the last tick, as said above
 		rec := h.rec[tt % SNAP_RING]
 		if rec.tick != tt { continue }
 		if rec.dense {
@@ -326,7 +326,7 @@ history_rows :: proc(h: ^History, kd: ^Kind, n: int, ids: []u32, a, b: u32, rows
 	di, si: [64]u32
 	WANTED :: max(i32)
 	for id in ids { if rows[id] >= 0 { rows[id] = WANTED } }
-	for t := a + 1; t != b + 1; t += 1 { // b may be the last tick
+	for t := a + 1; t != b + 1; t += 1 { // wraps: b may be the last tick
 		rec := h.rec[t % SNAP_RING]
 		assert(rec.tick == t, "wire: codec: history_rows: a ring tick has no record")
 		sn := n if rec.dense else rec.m
@@ -389,7 +389,7 @@ gather_word :: proc(h: ^History, kd: ^Kind, n: int, wi: int, word: u64, b, t: u3
 	w := h.w
 	todo := word
 	// != as t may be the last u32, which no tt is past: t + 1 is 0 then.
-	for tt := b + 1; tt != t + 1 && todo != 0; tt += 1 {
+	for tt := b + 1; tt != t + 1 && todo != 0; tt += 1 { // wraps: 0 after the last tick, as said above
 		rec := h.rec[tt % SNAP_RING]
 		assert(rec.tick == tt, "wire: codec: history_gather: a ring tick has no record")
 		cw := h.has[rec.j * w + wi]

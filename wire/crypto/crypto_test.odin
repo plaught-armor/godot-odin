@@ -403,7 +403,7 @@ test_crypto_short_construction :: proc(t: ^testing.T) {
 	for i in 0 ..< KEY_BYTES { key[i] = u8(i) }
 	aad := [?]u8{0xc1, 0x22, 0x33}
 	pt: [200]u8
-	for i in 0 ..< len(pt) { pt[i] = u8(i * 7) }
+	for i in 0 ..< len(pt) { pt[i] = u8(i * 7) } // wraps: fill pattern
 	for cipher in ([?]Cipher{.ChaCha, .AES}) {
 		s := Session{cipher = cipher, tag = SHORT_TAG_BYTES, tx_key = key, rk = {key = key}}
 		if cipher == .AES { gcm8_init(&s) }

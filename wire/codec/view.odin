@@ -400,7 +400,7 @@ hold_dec_now :: proc(s: ^Server, k: int, id: u32) {
 	h^ -= 1
 	if h^ == 0 && id_has(s.view.waiting[k], id) {
 		s.view.waiting[k][id >> 6] &~= u64(1) << (id & 63)
-		id_free(&s.ids[k], id, s.tick + 1)
+		id_free(&s.ids[k], id, s.tick + 1) // wraps: 0 at the last tick, which has no next
 	}
 }
 
@@ -426,7 +426,7 @@ oldest_waiting :: proc(s: ^Server, p: ^Peer) -> (age, kind: int, id: u32) {
 		for w, wi in words {
 			for rest := w; rest != 0; rest &= rest - 1 {
 				at := u32(wi) << 6 + u32(intrinsics.count_trailing_zeros(rest))
-				a := int(s.tick + 1 - s.ids[k].gone[at])
+				a := int(s.tick + 1 - s.ids[k].gone[at]) // wraps: the age still comes out right at the last tick
 				if a <= age || p != nil && track_flags(&p.kinds[k], at) & (FL_H | FL_P) == 0 { continue }
 				age, kind, id = a, k, at
 			}
@@ -646,7 +646,7 @@ set_budget :: proc(s: ^Server, p: ^Peer, bytes_per_second, tick_rate, overhead_b
 full_next :: proc(s: ^Server, wk: ^Worker, p: ^Peer) {
 	for &ft, i in p.fly_tick { if ft != 0 && !p.fly_full[i] { ref_move(s, wk, &ft, 0) } }
 	fm_clear(p)
-	p.lost_below = s.tick + 1
+	p.lost_below = s.tick + 1 // wraps: 0 at the last tick, where acks of dropped packets then count as bad
 	p.need_full = true
 }
 
@@ -673,7 +673,7 @@ lose_flight :: proc(s: ^Server, wk: ^Worker, p: ^Peer, now: u32) {
 	for t in p.fly_tick { busy ||= t != 0 }
 	for &ft in p.fly_tick { ref_move(s, wk, &ft, 0) }
 	p.fly_full = {}
-	p.lost_below = now + 1
+	p.lost_below = now + 1 // wraps: 0 at the last tick, as in full_next
 	p.full_tick = 0
 	fm_clear(p)
 	if busy || p.acked != 0 { p.need_full = true }

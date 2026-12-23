@@ -27,7 +27,7 @@ chunks_misowned :: proc(cs: ^Chan_Set) -> int {
 // One frame from the client on channel chan, as a hostile client could write it.
 @(private = "file")
 raw :: proc(p: ^Pair, id: int, data: []u8, chan: u8 = 0, frag := 0, count := 1) {
-	pkt_frame(&p.c, 0, chan, u16(id), data, frag, count, false)
+	pkt_frame(&p.c, 0, chan, u16(id), data, frag, count, false) // wraps: sequence space
 }
 
 // Ids past the window in a packet that also moves the window: refused whole, so pass 2 never stores

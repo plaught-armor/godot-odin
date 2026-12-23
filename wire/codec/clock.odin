@@ -98,7 +98,7 @@ client_clock :: proc "contextless" (cl: ^Clock, c: ^Client, now_ns: i64) -> (n: 
 	if cl.tick == 0 {
 		cl.tick = c.newest + min(u32(cl.target), max(u32) - c.newest)
 		cl.last = now_ns
-		cl.hold = cl.tick + 1
+		cl.hold = cl.tick + 1 // wraps: no tick, and the check below returns
 		cl.jumping = true
 	}
 	dt := now_ns - cl.last

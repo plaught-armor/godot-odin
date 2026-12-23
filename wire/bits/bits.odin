@@ -275,7 +275,7 @@ egk_bits :: #force_inline proc "contextless" (g: u32, k: uint) -> int {
 }
 
 egk_get :: #force_inline proc "contextless" (r: ^Reader, k: uint) -> u32 {
-	hi := gamma_get(r) - 1
+	hi := gamma_get(r) - 1 // wraps: past the end gamma_get gives 0 and r is bad
 	if k == 0 { return hi }
 	if hi >= 1 << (32 - k) {
 		r.bad = true
@@ -342,11 +342,11 @@ Id_Map :: struct {
 }
 
 id_map :: #force_inline proc "contextless" (m: Id_Map, id: u32) -> u32 {
-	return ((id ~ m.xor) * m.mul) & ((1 << m.bits) - 1)
+	return ((id ~ m.xor) * m.mul) & ((1 << m.bits) - 1) // wraps: modulo 2^b
 }
 
 id_unmap :: #force_inline proc "contextless" (m: Id_Map, w: u32) -> u32 {
-	return ((w * m.inv) & ((1 << m.bits) - 1)) ~ m.xor
+	return ((w * m.inv) & ((1 << m.bits) - 1)) ~ m.xor // wraps: modulo 2^b
 }
 
 // ids_put writes the set ids (any order, no repeats) and fills order[:len(ids)].
