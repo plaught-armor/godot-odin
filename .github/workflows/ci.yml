@@ -24,10 +24,7 @@ jobs:
           token: ${{ secrets.GITHUB_TOKEN }}
       - name: Check
         shell: bash
-        run: |
-          odin check example/src -no-entry-point -vet -collection:wire="$PWD/wire"
-          odin check bench/src -no-entry-point -vet -collection:wire="$PWD/wire"
-          odin check demos/src -no-entry-point -vet -collection:wire="$PWD/wire"
+        run: tools/check_vet.sh
       - name: Check with strict style
         shell: bash
         run: tools/check_strict.sh

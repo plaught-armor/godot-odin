@@ -21,6 +21,9 @@ golden() {
 	if [ "$update" = 1 ]; then cp "$2" "golden/$1.txt"; echo "$1 golden: UPDATED"; return; fi
 	if diff -u "golden/$1.txt" "$2"; then echo "$1 golden: PASS"; else echo "$1 golden: FAIL"; exit 1; fi
 }
+# What CI's first job checks: no unused or shadowed name in any package, and strict style.
+../tools/check_vet.sh
+../tools/check_strict.sh
 # The bindings regenerated from the committed API dumps match the committed gen_ files.
 python3 ../tools/odin_bindgen.py ../api "$scratch/bindgen" >/dev/null
 for f in gdextension/gen_interface.odin godot/gen_types.odin godot/gen_builtins.odin \
