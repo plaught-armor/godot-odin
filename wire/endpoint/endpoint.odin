@@ -794,11 +794,12 @@ connect :: proc(e: ^Endpoint, server: transport.Addr, payload: []u8, now_ns: i64
 	c := &e.conns[0]
 	if e.cfg.role != .Client || c.state != .Free || len(payload) > MAX_HELLO_PAYLOAD { return false }
 	to := transport.dial_addr(&e.t, server) or_return
-	id: [8]u8
-	for c.client_id == 0 {
-		crypto.random_bytes(id[:])
-		c.client_id = endian.unchecked_get_u64le(id[:])
+	id := client_id_draw(crypto.random_bytes)
+	if id == 0 {
+		transport.logf(e.t.log, .Error, "wire: endpoint.connect: no client id after %d tries; the entropy source looks broken", CONN_ID_TRIES)
+		return false
 	}
+	c.client_id = id
 	c.addr = to
 	c.cipher = e.offer
 	c.payload_len = copy(c.payload[:], payload)
@@ -811,6 +812,17 @@ connect :: proc(e: ^Endpoint, server: transport.Addr, payload: []u8, now_ns: i64
 	c.state = .Connecting
 	c.start_ns, c.next_ns, c.gap_ns = now_ns, now_ns, HANDSHAKE_FIRST_NS
 	return true
+}
+
+// A client id from random: never 0, which means none. 0 when CONN_ID_TRIES draws all gave 0.
+@(private)
+client_id_draw :: proc(random: proc(dst: []u8)) -> u64 {
+	b: [8]u8
+	for _ in 0 ..< CONN_ID_TRIES {
+		random(b[:])
+		if id := endian.unchecked_get_u64le(b[:]); id != 0 { return id }
+	}
+	return 0
 }
 
 // Client: writes the hello for conns[0] into e.hello, offering c.cipher. The cookie bytes are
