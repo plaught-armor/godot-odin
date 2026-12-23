@@ -827,23 +827,33 @@ decode_kind :: proc(c: ^Client, k: int, base, before: ^Snap, ratio: i64, on_prev
 	l := Lanes{s_ids = sc.s[:sc.ns], c_ids = sc.c[:sc.nc], masks = sc.masks, ids = sc.lanes}
 	if before != nil && sc.nc > 0 && kd.coded > 0 && bits.get(r, 1) == 1 {
 		all := bits.get(r, 1) == 1
-		whole: bool
-		l.prev, l.prev_n, whole = history_rows_lists(h, kd, n, sc.c[:sc.nc], base.tick, c.rows, all)
-		// A lane's extrapolation bit follows the packet's gap, so with no record every id stays.
-		if l.prev_n == 0 {
-			l.prev, l.prev_n = h.cur, n
+		// Every id that extrapolates was there before the base: its row would be zero else, which the
+		// server never extrapolates from.
+		there := before.kinds[k].present
+		if all {
+			for id in sc.c[:sc.nc] {
+				if !id_has(there, id) { return .Truncated if r.bad else .Id }
+				c.rows[id] = -1
+			}
+		} else {
 			for id in sc.c[:sc.nc] { c.rows[id] = -1 }
 		}
-		for id in sc.c[:sc.nc] {
-			if !all && bits.get(r, 1) == 0 {
-				c.rows[id] = -1
-				continue
+		whole: bool
+		l.prev, l.prev_n, whole = history_rows_lists(h, kd, base.tick, c.rows)
+		// A lane's extrapolation bit follows the packet's gap, so with no record every id stays.
+		if l.prev_n == 0 { l.prev, l.prev_n = h.cur, n }
+		if !all {
+			for id in sc.c[:sc.nc] {
+				if bits.get(r, 1) == 0 {
+					c.rows[id] = -1
+					continue
+				}
+				if !id_has(there, id) { return .Truncated if r.bad else .Id }
+				if whole { c.rows[id] = i32(id) }
 			}
-			// Its row there would be zero, which the server never extrapolates from.
-			if !id_has(before.kinds[k].present, id) { return .Truncated if r.bad else .Id }
 		}
 		if r.bad { return .Truncated }
-		l.rows, l.ratio = nil if whole else c.rows, ratio
+		l.rows, l.ratio = nil if whole && all else c.rows, ratio
 	}
 	if f := kd.get(r, h.cur, n, &l); f != .None { return f }
 	// D+S: move the id from both lists to the changes, with every field. Both lists are sorted
