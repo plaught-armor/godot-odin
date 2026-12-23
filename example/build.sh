@@ -917,7 +917,7 @@ while c.recv(65536): pass
 			verdict=$(grep '^decal render:\|^FAIL' <<<"$run" || true)
 			[ -n "$verdict" ] || no_verdict "$method decal render"
 			echo "$method $verdict"
-			# Only the Compatibility renderer may draw no decals, as on 4.7-stable.
+			# Only the Compatibility renderer may draw no decals, as before 4.8.
 			ok='decal render: PASS'
 			[ "$method" = gl_compatibility ] && ok="$ok\|decal render: SKIP no decals"
 			grep -qx "$ok" <<<"$verdict" || exit 1
@@ -931,7 +931,7 @@ while c.recv(65536): pass
 			verdict=$(grep '^reflection probe render:\|^FAIL' <<<"$run" || true)
 			[ -n "$verdict" ] || no_verdict "$method reflection probe render"
 			echo "$method $verdict"
-			# Only the Compatibility renderer may draw no reflection probes.
+			# Only the Compatibility renderer may reflect nothing: a probe in a SubViewport is black there.
 			ok='reflection probe render: PASS'
 			[ "$method" = gl_compatibility ] && ok="$ok\|reflection probe render: SKIP no probes"
 			grep -qx "$ok" <<<"$verdict" || exit 1

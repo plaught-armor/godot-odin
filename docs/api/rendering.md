@@ -98,7 +98,7 @@ prints SKIP, which build.sh accepts only from the renderers named below.
 
 `godot/decals.odin`. A decal projects along its instance's -Y onto the geometry its box holds. The
 Mobile renderer draws at most 8 decals on one geometry instance and drops the rest. The
-Compatibility renderer on 4.7-stable draws no decals.
+Compatibility renderer draws no decals before 4.8.
 
 | Proc | Use |
 |---|---|
