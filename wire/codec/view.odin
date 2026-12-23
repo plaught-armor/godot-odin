@@ -198,7 +198,6 @@ Worker :: struct {
 	log:     [dynamic]u32,
 	direct:  bool,
 	failed:  int, // the range index of the first peer that could not be done, -1 for none
-	log_failed: bool, // the log could not grow
 	range:   []^Peer, // the last range's peers, for worker_replay's table growth
 	lists:   []u32, // own scratch lists and words (worker_init)
 	lanes:   []u32, // own Lanes.ids, every kind's fields * max_n (worker_init)
@@ -387,10 +386,23 @@ hold_dec :: proc(s: ^Server, wk: ^Worker, k: int, id: u32) {
 	hold_dec_now(s, k, id)
 }
 
-// A worker's hold change, for worker_replay; a log it cannot grow fails the range.
+// A worker's hold change, for worker_replay. log_room has made the room.
 @(private)
 log_hold :: #force_inline proc(wk: ^Worker, e: u32) {
-	if _, err := append(&wk.log, e); err != nil { wk.log_failed = true }
+	_, err := append(&wk.log, e)
+	assert(err == nil, "wire: codec: a hold change past the room log_room kept")
+}
+
+// Room in wk's log for every hold change p's next ack and encode can make, so that none is lost
+// once p is stepped. The ack drops tracked ids and may enter one full's; the encode may drop those
+// again (a flight taken for lost) and enter up to the hold cap: n + cap, then cap + cap. False
+// when the log could not grow.
+@(private)
+log_room :: proc(wk: ^Worker, p: ^Peer) -> bool {
+	need := len(wk.log)
+	for &pk in p.kinds { need += pk.n + 3 * pk.cap }
+	if need <= cap(wk.log) { return true }
+	return reserve(&wk.log, max(need, 2 * cap(wk.log))) == nil
 }
 
 @(private)

@@ -61,7 +61,8 @@ worker_destroy :: proc(wk: ^Worker) {
 // server_encode does, while the peer is in cache. Its packet goes to the peer's pkt (nil for none,
 // valid until its next encode) and pkt_full; a refused ack is counted, as in server_ack. False
 // when a peer's packet buffer or wk's log could not grow: wk.failed is that peer's index in
-// peers, the peers after it were not stepped, and the tick should stop.
+// peers, the peers after it were not stepped (nor was that one, when it was the log), and the tick
+// should stop. The hold counts are right all the same: worker_replay as ever.
 server_step_range :: proc(s: ^Server, peers: []^Peer, acks: []Ack, wk: ^Worker) -> bool {
 	assert(!wk.direct, "wire: codec.server_step_range: give it a worker from worker_init")
 	assert(acks == nil || len(acks) == len(peers), "wire: codec.server_step_range: one ack per peer")
@@ -74,8 +75,12 @@ server_step_range :: proc(s: ^Server, peers: []^Peer, acks: []Ack, wk: ^Worker) 
 	}
 	ok := true
 	for p, i in peers {
-		if acks != nil && acks[i].newest != 0 { ack_one(s, wk, p, acks[i]) }
-		if !encode_into(s, wk, p) {
+		stepped := log_room(wk, p)
+		if stepped {
+			if acks != nil && acks[i].newest != 0 { ack_one(s, wk, p, acks[i]) }
+			stepped = encode_into(s, wk, p)
+		}
+		if !stepped {
 			wk.failed = i
 			ok = false
 			break
@@ -85,7 +90,7 @@ server_step_range :: proc(s: ^Server, peers: []^Peer, acks: []Ack, wk: ^Worker) 
 	return ok
 }
 
-// One peer's encode into its own buffer; false when the buffer or wk's log could not grow.
+// One peer's encode into its own buffer; false when the buffer could not grow.
 @(private)
 encode_into :: proc(s: ^Server, wk: ^Worker, p: ^Peer) -> bool {
 	pkt, full := encode_one(s, wk, p)
@@ -103,7 +108,7 @@ encode_into :: proc(s: ^Server, wk: ^Worker, p: ^Peer) -> bool {
 		copy(p.out, pkt)
 		p.pkt = p.out[:len(pkt)]
 	}
-	return !wk.log_failed
+	return true
 }
 
 // On the main thread, after the ranges: applies wk's hold changes and stats to s, in the order
@@ -147,5 +152,5 @@ worker_replay :: proc(s: ^Server, wk: ^Worker) {
 	st.owned_late += o.owned_late
 	if o.owned_late > 0 { transport.logf(s.log, .Error, "wire: codec: %d owned ops could not go this tick", o.owned_late) }
 	o^ = {}
-	wk.failed, wk.log_failed = -1, false
+	wk.failed = -1
 }
