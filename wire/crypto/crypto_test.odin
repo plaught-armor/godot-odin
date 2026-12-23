@@ -136,6 +136,36 @@ test_crypto_wrong_key :: proc(t: ^testing.T) {
 	handshake_reset(&hc)
 }
 
+// With a pre-shared key (NKpsk0) both sides get the same session only when both have the same one, and
+// message 1 is no longer than without.
+@(test)
+test_crypto_psk :: proc(t: ^testing.T) {
+	kp, _ := keypair_generate()
+	psk, other: Key
+	random_bytes(psk[:])
+	random_bytes(other[:])
+	Case :: struct {client, server: ^Key, ok: bool}
+	for cipher in ([?]Cipher{.ChaCha, .AES}) {
+		for c in ([?]Case{{&psk, &psk, true}, {&psk, &other, false}, {&psk, nil, false}, {nil, &psk, false}}) {
+			hc, hs: Handshake
+			defer { handshake_reset(&hc); handshake_reset(&hs) }
+			m1buf, m2buf, pbuf: [256]u8
+			m1, begun := handshake_client_begin(&hc, cipher, kp.public, PROLOGUE[:], transmute([]u8)string("hello"), m1buf[:], c.client)
+			testing.expect(t, begun && len(m1) == HANDSHAKE_OVERHEAD + 5)
+			got, ok := handshake_server_read(&hs, cipher, &kp, PROLOGUE[:], m1, pbuf[:], c.server)
+			testing.expect_value(t, ok, c.ok)
+			if !c.ok || !ok { continue }
+			testing.expect_value(t, string(got), "hello")
+			ss, cs: Session
+			defer { session_destroy(&ss); session_destroy(&cs) }
+			m2, wrote := handshake_server_finish(&hs, nil, m2buf[:], &ss)
+			testing.expect(t, wrote)
+			_, read := handshake_client_finish(&hc, m2, pbuf[:], &cs)
+			testing.expect(t, read)
+		}
+	}
+}
+
 // Sealing and opening allocate nothing, with either cipher.
 @(test)
 test_crypto_no_alloc :: proc(t: ^testing.T) {
