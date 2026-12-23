@@ -24,6 +24,15 @@ Constants_Found :: struct {
 	wrong:   godot.PackedStringArray,
 }
 
+// Argument `index` of an engine method has a default value: row `value` of `api_default_values`, or -1
+// when the bindings leave the argument required.
+Default_Argument :: struct {
+	class:  string,
+	method: string,
+	index:  i64,
+	value:  i64,
+}
+
 register_api_check :: proc() {
 	c := godot.class(Api_Check, "ApiCheck", "RefCounted")
 	godot.method(c, "version", proc(self: ^Api_Check) -> godot.Vector2i {
@@ -47,6 +56,26 @@ register_api_check :: proc() {
 		godot.dict_set(&all, "same", found.same)
 		godot.dict_set(&all, "missing", found.missing)
 		godot.dict_set(&all, "wrong", found.wrong)
+		return
+	})
+	// value, text, value, text: each distinct default value of the bindings and the API dump's text.
+	godot.method(c, "default_values", proc(self: ^Api_Check) -> (all: godot.Array) {
+		all = godot.array_new()
+		api_default_values(&all)
+		return
+	})
+	// "Class.method/index" to the row of default_values(), for every default argument.
+	godot.method(c, "defaults", proc(self: ^Api_Check) -> (all: godot.Dictionary) {
+		all = godot.dictionary_new()
+		for row in api_defaults {
+			godot.dict_set(&all, fmt.tprintf("%s.%s/%d", row.class, row.method, row.index), row.value)
+		}
+		return
+	})
+	// What `api_default_calls` gives, by name: [with the argument left out, with it passed].
+	godot.method(c, "default_calls", proc(self: ^Api_Check) -> (all: godot.Dictionary) {
+		all = godot.dictionary_new()
+		api_default_calls(&all)
 		return
 	})
 }
@@ -77,4 +106,17 @@ packed_note :: proc(list: ^godot.PackedStringArray, text: string) {
 	line := godot.string_of(text)
 	defer godot.string_destroy(&line)
 	godot.packed_string_array_append(list, line)
+}
+
+// Appends `value`, a default of the bindings of parameter type T, then the API dump's `text` of it.
+api_default_value :: proc(all: ^godot.Array, $T: typeid, value: T, text: string) {
+	api_append(all, value)
+	api_append(all, text)
+}
+
+@(private = "file")
+api_append :: proc(all: ^godot.Array, value: $T) {
+	held := godot.variant(value)
+	defer gde.variant_destroy(&held)
+	godot.array_append(all, held)
 }

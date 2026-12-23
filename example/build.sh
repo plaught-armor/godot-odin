@@ -49,6 +49,7 @@ echo "bench golden: PASS"
 # The tables that the api check reads, regenerated from the committed API dump, match the committed ones.
 python3 ../tools/api_check_gen.py "$scratch/apicheck"
 if ! diff -u src/gen_api_check.odin "$scratch/apicheck/gen_api_check.odin"; then echo "api check golden: FAIL"; exit 1; fi
+if ! diff -u ../docs/api/defaults.md "$scratch/apicheck/defaults.md"; then echo "api check golden: FAIL defaults.md"; exit 1; fi
 echo "api check golden: PASS"
 # The node path constants regenerated from the example's scenes match the committed gen_scene files.
 mkdir "$scratch/scenegen"
@@ -533,7 +534,8 @@ if [ $# -gt 0 ]; then
 	errors walk "$walk"
 	grep '^walk:' <<<"$walk"
 	grep -q '^walk: PASS' <<<"$walk" || exit 1
-	# Every constant of the bindings against the engine's own value.
+	# Every constant and default argument of the bindings against the engine's own, and a call that
+	# leaves an argument out for each kind of default.
 	api=$("$1" --headless --path project -s api_test.gd 2>&1) || { printf '%s\n' "$api"; echo "api: FAIL exit"; exit 1; }
 	grep '^api:' <<<"$api"
 	clean api "$api"

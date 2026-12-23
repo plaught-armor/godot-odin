@@ -818,15 +818,76 @@ class Api:
         names = [ident(a["name"]) for a in arguments if self.container(self.odin_type(a["type"]))]
         return "".join(f"\t{n} := {n}\n\t{n} = container_value({n})\n" for n in names)
 
+    def enum_value_name(self, ref, value):
+        """`.NAME` of the first value of the enum `ref` (an API type, enum::Node.InternalMode) that is
+        `value`, or None when the enum has none."""
+        path = ref.split("::", 1)[1].split(".")
+        owner = self.classes.get(path[0]) or self.builtins.get(path[0])
+        enums = owner.get("enums", []) if len(path) == 2 and owner else self.data["global_enums"]
+        name = path[-1] if len(path) == 2 and owner else ".".join(path)
+        values = next(e["values"] for e in enums if e["name"] == name)
+        return next((f".{v['name']}" for v in values if v["value"] == value), None)
+
+    def value_default(self, t, text):
+        """The Odin expression of `text`, a value of builtin `t` that has members: `{}` when it is
+        all zero, the type's constant of that value if there is one, else a literal."""
+        found = re.fullmatch(rf"{t}\((.*)\)", text)
+        if not found:
+            raise SystemExit(f"odin_bindgen: default value {text} is not a {t}")
+        numbers = found.group(1).split(", ")
+        if not any(float(n) for n in numbers):
+            return "{}"
+        for c in self.builtins[t].get("constants", []):
+            held = re.fullmatch(rf"{t}\((.*)\)", c["value"])
+            if held and [float(n) for n in held.group(1).split(", ")] == [float(n) for n in numbers]:
+                return f"{t}_{c['name']}"
+        rest = iter(numbers)
+        literal = self.constant_literal(t, rest)
+        if next(rest, None) is not None:
+            raise SystemExit(f"odin_bindgen: default value {text} has numbers left over")
+        return literal
+
+    def default_expression(self, a):
+        """The Odin constant that means the default value of argument `a`, or None when `a` has none
+        or no Odin constant is that value: a String or StringName with text in it. The zero value of
+        an opaque type is what the engine reads as empty, as example/project/api_test.gd checks."""
+        text, t = a.get("default_value"), a["type"]
+        if text is None:
+            return None
+        if t.startswith("enum::"):
+            return self.enum_value_name(t, int(text)) or f"{self.enum_type(t)}({text})"
+        if t in SCALAR or t.startswith("bitfield::"):
+            return text
+        if t in self.classes and text == "null":
+            return "nil"
+        if t == "Variant" and re.fullmatch(r"-?\d+", text):
+            return f"{{_opaque = {{u64(gde.VariantType.INT), {text}, 0}}}}"
+        if self.members.get(t):
+            return self.value_default(t, text)
+        if text in ("null", "[]", "{}", '""', '&""', 'NodePath("")', f"{t}()") or re.fullmatch(r"Array\[\w+\]\(\[\]\)", text):
+            return "{}"
+        if t in ("String", "StringName") and re.fullmatch(r'&?".+"', text, re.DOTALL):
+            return None
+        raise SystemExit(f"odin_bindgen: default value {text} of type {t} is not known")
+
+    def parameters(self, arguments):
+        """The Odin parameters of `arguments`, each with its default value. One that Odin cannot write
+        stays required, and so does every one before it: Odin fills arguments from the left."""
+        out, defaulted = [], True
+        for a in reversed(arguments):
+            value = self.default_expression(a) if defaulted else None
+            defaulted = value is not None
+            out.append(f"{ident(a['name'])}: {self.odin_type(a['type'])}" + (f" = {value}" if defaulted else ""))
+        return out[::-1]
+
     def args_and_ptrs(self, arguments, given=False):
         """Odin parameters, locals that make each argument addressable, and the pointer array.
         `given`: the callee may keep an Array or Dictionary argument, so an unset one is passed as
         a new empty one, dropped after the call."""
-        params, locals_, ptrs = [], [], []
+        params, locals_, ptrs = self.parameters(arguments), [], []
         for a in arguments:
             t = self.odin_type(a["type"])
             n = ident(a["name"])
-            params.append(f"{n}: {t}")
             if t == "bool":
                 locals_.append(f"\t__a_{n} := u8({n})\n")
             elif t in self.classes:
@@ -903,7 +964,9 @@ class Api:
         return "".join(body)
 
     def vararg_params(self, arguments):
-        return [f"{ident(a['name'])}: {self.odin_type(a['type'])}" for a in arguments] + ["rest: ..Variant"]
+        if any("default_value" in a for a in arguments):
+            raise SystemExit("odin_bindgen: a vararg method has a default value, which `rest` would shift")
+        return self.parameters(arguments) + ["rest: ..Variant"]
 
     def emit_vararg_class_method(self, cls, m, name):
         """A vararg engine method, called with Variants through object_method_bind_call. The

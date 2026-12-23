@@ -59,7 +59,7 @@ plane_is_equal_approx :: proc "contextless" (self: ^Plane, to_plane: Plane) -> b
 plane_is_finite :: proc "contextless" (self: ^Plane) -> bool { return plane_is_finite_of(self^) }
 plane_is_point_over :: proc "contextless" (self: ^Plane, point: Vector3) -> bool { return v_dot(self.normal, point) > self.d }
 plane_distance_to :: proc "contextless" (self: ^Plane, point: Vector3) -> f64 { return f64(plane_distance(self^, point)) }
-plane_has_point :: proc "contextless" (self: ^Plane, point: Vector3, tolerance: f64) -> bool {
+plane_has_point :: proc "contextless" (self: ^Plane, point: Vector3, tolerance: f64 = 1e-05) -> bool {
 	return m_abs(plane_distance(self^, point)) <= f32(tolerance)
 }
 plane_project :: proc "contextless" (self: ^Plane, point: Vector3) -> Vector3 {

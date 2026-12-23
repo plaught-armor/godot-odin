@@ -76,7 +76,7 @@ color_to_rgba64 :: proc "contextless" (self: ^Color) -> i64 {
 	return i64(c_word(self.r) << 48 | c_word(self.g) << 32 | c_word(self.b) << 16 | c_word(self.a))
 }
 
-color_clamp :: proc "contextless" (self: ^Color, min: Color, max: Color) -> Color {
+color_clamp :: proc "contextless" (self: ^Color, min: Color = {}, max: Color = Color_WHITE) -> Color {
 	c := self^
 	return {m_clamp(c.r, min.r, max.r), m_clamp(c.g, min.g, max.g), m_clamp(c.b, min.b, max.b), m_clamp(c.a, min.a, max.a)}
 }
@@ -144,7 +144,7 @@ color_hex64 :: proc "contextless" (hex: i64) -> Color {
 
 // Color::set_hsv: the hue scaled to sextants, wrapped by fmodf, and its floor picking the
 // dominant channel; a NaN or negative sextant falls to the engine's default case.
-color_from_hsv :: proc "contextless" (h: f64, s: f64, v: f64, alpha: f64) -> Color {
+color_from_hsv :: proc "contextless" (h: f64, s: f64, v: f64, alpha: f64 = 1.0) -> Color {
 	hf, sf, vf := f32(h), f32(s), f32(v)
 	if sf == 0 { return {vf, vf, vf, f32(alpha)} }
 	hf = libc.fmodf(hf * 6.0, 6)
@@ -167,7 +167,7 @@ color_from_rgbe9995 :: proc "contextless" (rgbe: i64) -> Color {
 	m := libc.powf(2.0, f32(e >> 27) - 15.0 - 9.0)
 	return {f32(e & 0x1ff) * m, f32((e >> 9) & 0x1ff) * m, f32((e >> 18) & 0x1ff) * m, 1}
 }
-color_from_rgba8 :: proc "contextless" (r8: i64, g8: i64, b8: i64, a8: i64) -> Color {
+color_from_rgba8 :: proc "contextless" (r8: i64, g8: i64, b8: i64, a8: i64 = 255) -> Color {
 	return {f32(r8) / 255.0, f32(g8) / 255.0, f32(b8) / 255.0, f32(a8) / 255.0}
 }
 
@@ -314,7 +314,7 @@ color_from_string :: proc "contextless" (str: String, default: Color) -> Color {
 }
 
 // Color::to_html: each component rounded to a byte and clamped, in lower-case hex.
-color_to_html :: proc "contextless" (self: ^Color, with_alpha: bool) -> (out: String) {
+color_to_html :: proc "contextless" (self: ^Color, with_alpha: bool = true) -> (out: String) {
 	HEX := "0123456789abcdef"
 	v := [4]f32{self.r, self.g, self.b, self.a}
 	text: [8]u8
@@ -489,7 +489,7 @@ color_to_html :: proc "contextless" (self: ^Color, with_alpha: bool) -> (out: St
 }
 
 // Color::from_ok_hsl: okhsl_to_srgb with the alpha, then clamped to 0 to 1 by CLAMP.
-color_from_ok_hsl :: proc "contextless" (h: f64, s: f64, l: f64, alpha: f64) -> Color {
+color_from_ok_hsl :: proc "contextless" (h: f64, s: f64, l: f64, alpha: f64 = 1.0) -> Color {
 	rgb := okhsl_to_srgb(f32(h), f32(s), f32(l))
 	return {m_clamp(rgb.r, 0, 1), m_clamp(rgb.g, 0, 1), m_clamp(rgb.b, 0, 1), m_clamp(f32(alpha), 0, 1)}
 }

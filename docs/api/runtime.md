@@ -285,7 +285,8 @@ it cannot read.
 |---|---|
 | Engine classes are `distinct rawptr` | `godot.Node`, `godot.InputEventKey` |
 | Vectors and `Color` are `distinct [N]T` arrays, so arithmetic and swizzles work on them directly | `v := godot.Vector3{1, 2, 3}; v.xy * 2`, `c.rgb` |
-| Class methods are `<class>_<method>(self, ...)` | `godot.node_add_child(node, child, false, .INTERNAL_MODE_DISABLED)` |
+| Class methods are `<class>_<method>(self, ...)` | `godot.node_add_child(node, child)` |
+| An argument with a default value in Godot has the same default in Odin: leave it out, or name a later one. [Arguments without their default](defaults.md) lists the exceptions | `godot.node_add_child(node, child, internal = .INTERNAL_MODE_FRONT)` |
 | Singletons are `<class>_singleton()` | `godot.engine_singleton()` |
 | A class's own signals are `<class>_signal_<name>()`, a `TypedSignal` for `emit` and `connect` | `godot.base_button_signal_pressed()` |
 | Builtin methods are `<type>_<method>(&self, ...)` | `godot.callable_call(&f, arg)` |

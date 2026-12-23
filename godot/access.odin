@@ -258,23 +258,23 @@ string_find_text :: proc "contextless" (s: ^String, text: string, from: i64 = 0)
 // Where `what` first appears in `self` at or after character `from`, in characters, or -1: the
 // engine's `find`. A negative `from` counts back from the last place `what` fits, and an empty
 // `what` gives -1.
-string_find :: proc "contextless" (self: ^String, what: String, from: i64) -> i64 {
+string_find :: proc "contextless" (self: ^String, what: String, from: i64 = 0) -> i64 {
 	return find_string(self, what, from, false)
 }
 
 // `string_find` ignoring case: the engine's `findn`.
-string_findn :: proc "contextless" (self: ^String, what: String, from: i64) -> i64 {
+string_findn :: proc "contextless" (self: ^String, what: String, from: i64 = 0) -> i64 {
 	return find_string(self, what, from, true)
 }
 
 // Where `what` last appears in `self` at or before character `from`, or -1: the engine's `rfind`,
 // `from` read as in `string_find`.
-string_rfind :: proc "contextless" (self: ^String, what: String, from: i64) -> i64 {
+string_rfind :: proc "contextless" (self: ^String, what: String, from: i64 = -1) -> i64 {
 	return rfind_string(self, what, from, false)
 }
 
 // `string_rfind` ignoring case: the engine's `rfindn`.
-string_rfindn :: proc "contextless" (self: ^String, what: String, from: i64) -> i64 {
+string_rfindn :: proc "contextless" (self: ^String, what: String, from: i64 = -1) -> i64 {
 	return rfind_string(self, what, from, true)
 }
 
@@ -290,12 +290,12 @@ string_containsn :: proc "contextless" (self: ^String, what: String) -> bool {
 
 // How many times `what` appears in `self` between characters `from` and `to`, not overlapping:
 // the engine's `count`, with `to` read as in `string_count_text`.
-string_count :: proc "contextless" (self: ^String, what: String, from: i64, to: i64) -> i64 {
+string_count :: proc "contextless" (self: ^String, what: String, from: i64 = 0, to: i64 = 0) -> i64 {
 	return count_in(string_read(self), rune_needle_of(string_chars(what), false), from, to, false)
 }
 
 // `string_count` ignoring case: the engine's `countn`.
-string_countn :: proc "contextless" (self: ^String, what: String, from: i64, to: i64) -> i64 {
+string_countn :: proc "contextless" (self: ^String, what: String, from: i64 = 0, to: i64 = 0) -> i64 {
 	return count_in(string_read(self), rune_needle_of(string_chars(what), true), from, to, true)
 }
 
@@ -677,7 +677,7 @@ replace_first_in :: proc "contextless" (s: ^String, n: Rune_Needle, with: []rune
 
 // The parts of `self` between each `delimiter`: the engine's `split`, made as `string_split_text`
 // makes it. The caller destroys the result.
-string_split :: proc "contextless" (self: ^String, delimiter: String, allow_empty: bool, maxsplit: i64) -> (out: PackedStringArray) {
+string_split :: proc "contextless" (self: ^String, delimiter: String = {}, allow_empty: bool = true, maxsplit: i64 = 0) -> (out: PackedStringArray) {
 	return split_make(string_read(self), rune_needle_of(string_chars(delimiter), false), allow_empty, maxsplit)
 }
 
@@ -685,7 +685,7 @@ string_split :: proc "contextless" (self: ^String, delimiter: String, allow_empt
 // `substr`. Empty when `from` is outside `self` or no characters are asked for, and a count past
 // the end stops there. Both are 32-bit ints in the engine, so they wrap here as they do there;
 // their sum is taken in 64 bits, where the engine's overflows. The caller destroys the result.
-string_substr :: proc "contextless" (self: ^String, from: i64, len: i64) -> String {
+string_substr :: proc "contextless" (self: ^String, from: i64, len: i64 = -1) -> String {
 	return substr_of(self, from, len)
 }
 
@@ -821,7 +821,7 @@ string_trim_suffix :: proc "contextless" (self: ^String, suffix: String) -> Stri
 // `self` without the whitespace at its `left` and `right` ends, as `runes_strip_edges` trims it:
 // the engine's `strip_edges`. A copy that shares the storage when nothing is trimmed. The caller
 // destroys the result.
-string_strip_edges :: proc "contextless" (self: ^String, left: bool, right: bool) -> String {
+string_strip_edges :: proc "contextless" (self: ^String, left: bool = true, right: bool = true) -> String {
 	chars := string_read(self)
 	kept := runes_strip_edges(chars, left, right)
 	if len(kept) == len(chars) { return string_copy(self) }
@@ -1484,7 +1484,7 @@ string_insert :: proc "contextless" (self: ^String, position: i64, what: String)
 // `self` without the `chars` characters from `position` on: the engine's `erase`. A negative
 // `position` or `chars` prints the engine's error and gives an empty String. The caller destroys
 // the result.
-string_erase :: proc "contextless" (self: ^String, position: i64, chars: i64) -> (out: String) {
+string_erase :: proc "contextless" (self: ^String, position: i64, chars: i64 = 1) -> (out: String) {
 	position, chars := position, chars
 	position, chars = i64(i32(position)), i64(i32(chars))
 	if position < 0 {
@@ -1829,7 +1829,7 @@ string_similarity :: proc "contextless" (self: ^String, text: String) -> f64 {
 // The parts of `self` between each `delimiter`, found from the right: the engine's `rsplit`. Past
 // `maxsplit` splits, when it is above 0, the rest of `self` on the left is one part. An empty
 // `delimiter` gives each character as a part. The caller destroys the result.
-string_rsplit :: proc "contextless" (self: ^String, delimiter: String, allow_empty: bool, maxsplit: i64) -> (out: PackedStringArray) {
+string_rsplit :: proc "contextless" (self: ^String, delimiter: String = {}, allow_empty: bool = true, maxsplit: i64 = 0) -> (out: PackedStringArray) {
 	chars := string_read(self)
 	n := rune_needle_of(string_chars(delimiter), false)
 	out = packed_string_array_new()
@@ -1887,7 +1887,7 @@ rsplit_in :: proc "contextless" (chars: []rune, n: Rune_Needle, allow_empty: boo
 // The number each part of `self` between `delimiter`s spells, read as `runes_to_float` reads it:
 // the engine's `split_floats`. Without `allow_empty`, empty parts are left out; with it, each
 // gives 0. An empty `delimiter` gives one part, as in the engine. The caller destroys the result.
-string_split_floats :: proc "contextless" (self: ^String, delimiter: String, allow_empty: bool) -> (out: PackedFloat64Array) {
+string_split_floats :: proc "contextless" (self: ^String, delimiter: String, allow_empty: bool = true) -> (out: PackedFloat64Array) {
 	out = packed_float64_array_new()
 	chars := string_read(self)
 	if len(chars) == 0 { return }
@@ -2030,7 +2030,7 @@ string_json_escape :: proc "contextless" (self: ^String) -> String {
 
 // `self` with & < and > as XML entities, and ' and " too when `escape_quotes`: the engine's
 // `xml_escape`. The caller destroys the result.
-string_xml_escape :: proc "contextless" (self: ^String, escape_quotes: bool) -> String {
+string_xml_escape :: proc "contextless" (self: ^String, escape_quotes: bool = false) -> String {
 	return string_escaped(self, Escape.XML, escape_quotes)
 }
 
@@ -3196,7 +3196,7 @@ string_of_uint :: proc "contextless" (number: u64, base: i64 = 10, capitalize_he
 
 // The engine's `String.num`, with `decimals` read as the engine's 32-bit int.
 // Owns what it answers: destroy it.
-string_num :: proc "contextless" (number: f64, decimals: i64) -> String {
+string_num :: proc "contextless" (number: f64, decimals: i64 = -1) -> String {
 	mark := enter()
 	context = call_context(mark)
 	return string_of_float(number, i64(i32(decimals)))
