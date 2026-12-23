@@ -475,6 +475,8 @@ if [ $# -gt 0 ]; then
 		[array_dict]="$no_dict" [dict_packed]="$no_dict" [dict_object]="$no_dict"
 		[class_unknown]="$unknown" [array_unknown]="$unknown" [array_late]="$unknown"
 		[dict_key_unknown]="$unknown" [dict_value_unknown]="$unknown"
+		[override_class]='class Refused cannot override Node\._process: it does not extend Node'
+		[override_twice]='class Refused overrides Node\._process twice'
 	)
 	for case in "${!refused[@]}" fits; do
 		while [ "$(jobs -rp | wc -l)" -ge 4 ]; do wait -n || true; done

@@ -835,11 +835,12 @@ set_hint_string :: proc "contextless" (info: ^gde.PropertyInfo, text: string) {
 	(^String)(info.hint_string)^ = string_of(text)
 }
 
-// Makes `f` class `c`'s override of the engine virtual `name` with API hash `hash`. The generated
+// Makes `f` class `c`'s override of the virtual `name` of the engine class `engine_class`, with API
+// hash `hash`. The class must extend that one, and override a virtual once. The generated
 // `override_<class><virtual>` procs call this with the hash and a signature checked against the
 // virtual's; arguments and the return cross as they do for a method's ptrcall. `f` is a constant, so
 // each override gets its own trampoline that calls `f` directly, and the engine calls that.
-override :: proc(c: ^Class($T), name: cstring, hash: u32, $f: $P) where intrinsics.type_is_proc(P) {
+override :: proc(c: ^Class($T), engine_class, name: cstring, hash: u32, $f: $P) where intrinsics.type_is_proc(P) {
 	#assert(intrinsics.type_proc_parameter_count(P) >= 1 && intrinsics.type_proc_parameter_type(P, 0) == ^T)
 	RET :: intrinsics.type_proc_return_count(P)
 	call :: proc "c" (instance: gde.ClassInstancePtr, args: [^]gde.ConstTypePtr, ret: gde.TypePtr) {
@@ -855,10 +856,25 @@ override :: proc(c: ^Class($T), name: cstring, hash: u32, $f: $P) where intrinsi
 	}
 	v := new(Virtual)
 	gde.string_name_new_with_utf8_chars(&v.name, name)
+	check_override(c.title, c.parent, c.virtuals[:], engine_class, name, v.name)
 	v.hash = hash
 	v.call = call
 	append(&c.virtuals, v)
 	append(&owned, &v.name)
+}
+
+// Stops at an override the engine would never call: of a class the overriding one does not extend, or
+// a second one of a virtual, where the first would win.
+@(private)
+check_override :: proc(title: string, parent: StringName, virtuals: []^Virtual, engine_class, name: cstring, name_sn: StringName) {
+	owner := name_of(string(engine_class))
+	defer destroy[.STRING_NAME](&owner)
+	if !class_db_is_parent_class(class_db_singleton(), parent, owner) {
+		fmt.panicf("godot_odin: class %s cannot override %s.%s: it does not extend %s", title, engine_class, name, engine_class)
+	}
+	for v in virtuals {
+		if same_name(v.name, name_sn) { fmt.panicf("godot_odin: class %s overrides %s.%s twice", title, engine_class, name) }
+	}
 }
 
 // The engine object behind an instance's `self`.

@@ -861,7 +861,7 @@ class Api:
         params = ["self: ^T"] + [f"{ident(a['name'])}: {self.odin_type(a['type'])}" for a in m.get("arguments", [])]
         ret = f" -> {self.odin_type(m['return_value']['type'])}" if "return_value" in m else ""
         return (f"override_{snake(cls)}{m['name']} :: proc(c: ^Class($T), $f: proc({', '.join(params)}){ret}) {{\n"
-                f"\toverride(c, \"{m['name']}\", {m['hash']}, f)\n}}\n")
+                f"\toverride(c, \"{cls}\", \"{m['name']}\", {m['hash']}, f)\n}}\n")
 
     def emit_virtual_procs(self):
         out = [HEADER, "package godot\n\n"]

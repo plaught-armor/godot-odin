@@ -265,8 +265,8 @@ c := godot.callable_data(data, counter_add, counter_release) // c.call(5) adds 5
 
 | Proc | Use |
 |---|---|
-| `override_<class>_<virtual>(c, f)` | Generated, one per engine virtual: `override_node_process`, `override_node_ready`, `override_editor_plugin_get_plugin_name`... The compiler checks `f`'s signature against the virtual. |
-| `override(c, name, hash, f)` | The raw form the generated procs call. |
+| `override_<class>_<virtual>(c, f)` | Generated, one per engine virtual: `override_node_process`, `override_node_ready`, `override_editor_plugin_get_plugin_name`... The compiler checks `f`'s signature against the virtual. The class must extend `<class>` and override a virtual once; anything else stops at load with an error. |
+| `override(c, engine_class, name, hash, f)` | The raw form the generated procs call. |
 
 ## Script virtuals
 
