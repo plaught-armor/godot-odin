@@ -1191,8 +1191,9 @@ def emit_calls():
     out.append("@(private)\ninvoke_void :: #force_inline proc(f: $P, $SELF, $PTR: bool, c: ^Call) {\n"
                "\tN :: intrinsics.type_proc_parameter_count(P)\n")
     out.append(chain(False) + "\n}\n\n")
-    out.append("// Describes each parameter of `P` from index `FIRST` on into `d`, by `describe_param`.\n")
-    out.append("@(private)\ndescribe_params :: proc($P: typeid, $FIRST: int, d: ^Params) {\n"
+    out.append("// Describes each parameter of `P` from index `FIRST` on into `d`, by `describe_param`: a `Params`, or\n"
+               "// the types alone.\n")
+    out.append("@(private)\ndescribe_params :: proc($P: typeid, $FIRST: int, d: ^$D) {\n"
                "\tN :: intrinsics.type_proc_parameter_count(P)\n")
     for k in range(MOST_PARAMS - 1):
         out.append(f"\twhen N > FIRST + {k} {{ describe_param(intrinsics.type_proc_parameter_type(P, FIRST + {k}), {k}, d) }}\n")

@@ -1159,12 +1159,22 @@ Params :: struct {
 }
 
 @(private)
-describe_param :: proc($A: typeid, k: int, d: ^Params) {
+describe_param :: proc {
+	describe_param_type,
+	describe_param_whole,
+}
+
+@(private)
+describe_param_type :: proc($A: typeid, k: int, types: ^[MAX_ARGS]gde.VariantType) {
 	// A vararg rest takes no slot; `method` checks it was the last parameter.
-	when A == []Variant {
-		d.types[k] = .VARIANT_MAX
-	} else {
-		d.types[k] = variant_type(A)
+	when A == []Variant { types[k] = .VARIANT_MAX } else { types[k] = variant_type(A) }
+}
+
+// For registration alone: `info_of` keeps names in `owned`, which only the main thread may add to.
+@(private)
+describe_param_whole :: proc($A: typeid, k: int, d: ^Params) {
+	describe_param_type(A, k, &d.types)
+	when A != []Variant {
 		d.metas[k] = variant_meta(A)
 		d.infos[k] = info_of(A, &d.names[k])
 	}
