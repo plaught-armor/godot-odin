@@ -558,7 +558,23 @@ server_interest :: proc(s: ^Server, kind, dims: int, radius: f32, max_groups := 
 	cfg := interest.Config{max_n = max_n, max_views = n, max_groups = max_groups, dims = dims, radius = radius, max_relevant = max_relevant}
 	it := &s.interest[kind]
 	if !interest.init(it, cfg, s.allocator, engine_log) { return false }
+	if !interest_open(s, kind) {
+		// As if never called: every client still gets the whole kind, and a second call can work.
+		for i in 0 ..< n { if s.is_live[i] { s.peers[i].kinds[kind].relevant = nil } }
+		for &wk in s.iworkers[kind] { interest.worker_destroy(&wk, s.allocator) }
+		delete(s.iworkers[kind], s.allocator)
+		s.iworkers[kind] = nil
+		interest.destroy(it)
+		return false
+	}
 	s.max_held[kind] = min(2 * it.max_relevant, max_n)
+	return true
+}
+
+// The scratch of kind's update ranges, and a view for each live client.
+@(private)
+interest_open :: proc(s: ^Server, kind: int) -> bool {
+	it := &s.interest[kind]
 	if nr := min(interest.view_words(it), len(s.workers)); nr > 1 {
 		ws, err := make([]interest.Worker, nr, s.allocator)
 		if err != nil {
@@ -570,7 +586,7 @@ server_interest :: proc(s: ^Server, kind, dims: int, radius: f32, max_groups := 
 			if !interest.worker_init(it, &wk, s.allocator) { return false }
 		}
 	}
-	for i in 0 ..< n {
+	for i in 0 ..< len(s.peers) {
 		if !s.is_live[i] { continue }
 		if !interest.view_open(it, i) { return false }
 		s.peers[i].kinds[kind].relevant = interest.view_set(it, i)

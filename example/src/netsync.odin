@@ -12,6 +12,7 @@ package example
 
 import "base:intrinsics"
 import "core:fmt"
+import "core:mem"
 import "core:slice"
 import "core:strings"
 import "core:time"
@@ -665,6 +666,57 @@ net_case_marks :: proc() -> (string, bool) {
 	ok = ok && s.bad == 0 && held == 3 && back == {0, 1, 2} && after == 0 && s.client.snap.stats.malformed == 2
 	line := fmt.tprintf("marks %s (%d marked entities held; all ids taken again after %d ticks, then %d held)", "ok" if ok else "FAIL", held, ticks, after)
 	return line, ok
+}
+
+// Fails allocation number at (from 1), and counts what is live.
+@(private = "file")
+Net_Oom :: struct { back: mem.Allocator, n, at, live: int }
+
+@(private = "file")
+net_oom_proc :: proc(data: rawptr, mode: mem.Allocator_Mode, size, alignment: int, old: rawptr, old_size: int, loc := #caller_location) -> ([]byte, mem.Allocator_Error) {
+	o := (^Net_Oom)(data)
+	#partial switch mode {
+	case .Alloc, .Alloc_Non_Zeroed:
+		if size == 0 { break }
+		o.n += 1
+		if o.n == o.at { return nil, .Out_Of_Memory }
+		o.live += 1
+	case .Free: o.live -= int(old != nil)
+	}
+	return o.back.procedure(o.back.data, mode, size, alignment, old, old_size, loc)
+}
+
+// server_interest without the memory for its update workers, or for the last one's scratch: it
+// fails as if never called, the client that is there still gets every entity, and a call with the
+// memory works.
+net_case_interest_oom :: proc() -> (string, bool) {
+	CONNS :: 128 // two words of views, so two update workers
+	cd, ok := net_codec(Netsync.engine_log)
+	v := new(Netsync.Server)
+	defer free(v)
+	units := make(#soa[]Net_Unit, NET_MAX_ENTITIES)
+	defer delete(units)
+	o := Net_Oom{back = context.allocator}
+	needs := 0
+	for at_last in ([3]int{-1, 4, 0}) { // counts the allocations; fails the workers', then the last
+		if !Netsync.server_init(v, &cd, {NET_MAX_ENTITIES}, {&units}, CONNS, {net_oom_proc, &o}, 60, 2) { return "interest oom: server_init refused", false }
+		Netsync.server_event(v, {kind = .Connected, conn = {index = 1}})
+		ok = ok && v.is_live[1]
+		live := o.live
+		o.n, o.at = 0, needs - at_last if at_last >= 0 else 0
+		done := Netsync.server_interest(v, 0, 3, 1)
+		if at_last < 0 {
+			needs = o.n
+			ok = ok && done && len(v.iworkers[0]) == 2
+		} else {
+			ok = ok && !done && o.live == live && v.interest[0].max_n == 0 && v.max_held[0] == 0 && v.iworkers[0] == nil && v.peers[1].kinds[0].relevant == nil
+			ok = Netsync.server_interest(v, 0, 3, 1) && ok
+			ok = ok && v.peers[1].kinds[0].relevant != nil && len(v.iworkers[0]) == 2
+		}
+		Netsync.server_destroy(v)
+	}
+	ok = ok && o.live == 0
+	return fmt.tprintf("interest out of memory %s (%d allocations, %d live at the end)", "ok" if ok else "FAIL", needs, o.live), ok
 }
 
 // One fuzz seed: a packet for `tick`, the tick of the full snapshot the client applies before it
@@ -1416,6 +1468,7 @@ bag_netsync_check :: proc(self: ^Bag) -> godot.String {
 		net_case_late_joiner,
 		net_case_view,
 		net_case_marks,
+		net_case_interest_oom,
 		net_case_fuzz,
 		net_case_messages,
 		net_case_messages_uring,
