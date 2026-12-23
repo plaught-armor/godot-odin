@@ -86,6 +86,7 @@ array_stored :: #force_inline proc "contextless" (a: ^Array) -> []Variant {
 
 // The element count of `a`, read from its storage. Only when `array_layout_known`; the generated
 // `size` and `is_empty` use it then.
+@(private)
 array_stored_size :: #force_inline proc "contextless" (a: ^Array) -> i64 {
 	d := (^rawptr)(uintptr((^rawptr)(a)^) + ARRAY_DATA_OFFSET)^
 	if d == nil { return 0 }
@@ -487,6 +488,7 @@ array_searchable :: #force_inline proc "contextless" (a: ^Array, v: ^Variant) ->
 // Array.find in place: the first index from `from` up of an element equal to `v`, or -1. The start
 // is the engine's int, so the low 32 bits of `from`, and a negative one finds nothing. False when the
 // engine answers.
+@(private)
 array_stored_find :: #force_inline proc "contextless" (a: ^Array, v: Variant, from: i64) -> (i64, bool) {
 	vw := variant_reload(v)
 	v := (^Variant)(&vw)
@@ -501,6 +503,7 @@ array_stored_find :: #force_inline proc "contextless" (a: ^Array, v: Variant, fr
 // Array.rfind in place: the last index from `from` down of an element equal to `v`, or -1. A
 // negative start counts from the end, and one still outside the array starts at the last element.
 // The start is the engine's int, so the low 32 bits of `from`. False when the engine answers.
+@(private)
 array_stored_rfind :: #force_inline proc "contextless" (a: ^Array, v: Variant, from: i64) -> (i64, bool) {
 	vw := variant_reload(v)
 	v := (^Variant)(&vw)
@@ -516,6 +519,7 @@ array_stored_rfind :: #force_inline proc "contextless" (a: ^Array, v: Variant, f
 }
 
 // Array.count in place: how many elements equal `v`. False when the engine answers.
+@(private)
 array_stored_count :: #force_inline proc "contextless" (a: ^Array, v: Variant) -> (i64, bool) {
 	vw := variant_reload(v)
 	v := (^Variant)(&vw)
@@ -525,6 +529,7 @@ array_stored_count :: #force_inline proc "contextless" (a: ^Array, v: Variant) -
 }
 
 // Array.has in place: whether an element equals `v`. False when the engine answers.
+@(private)
 array_stored_has :: #force_inline proc "contextless" (a: ^Array, v: Variant) -> (bool, bool) {
 	at, ok := array_stored_find(a, v, 0)
 	return at != -1, ok
@@ -533,6 +538,7 @@ array_stored_has :: #force_inline proc "contextless" (a: ^Array, v: Variant) -> 
 // Array.get in place: a copy of element `index`, its value copied as is when it holds nothing
 // counted or allocated and through the engine's Variant copy otherwise. False when the engine
 // answers, as it does for an index out of range, with its error.
+@(private)
 array_stored_get :: #force_inline proc "contextless" (a: ^Array, index: i64) -> (out: Variant, ok: bool) {
 	if !array_layout_known { return }
 	xs := array_stored(a)
@@ -547,6 +553,7 @@ array_stored_get :: #force_inline proc "contextless" (a: ^Array, index: i64) -> 
 // `array_value_fits` leaves to it; and a failed allocation. Storage shared with a duplicate is
 // forked first (`array_slot`). The generated `set` tries this first (tools/odin_bindgen.py
 // IN_PLACE).
+@(private)
 array_stored_set :: #force_inline proc "contextless" (a: ^Array, index: i64, v: Variant) -> bool {
 	if !array_layout_known || array_stored_read_only(a) { return false }
 	if u64(index) >= u64(array_stored_size(a)) { return false }
@@ -625,6 +632,7 @@ array_stored_own :: #force_inline proc "contextless" (a: ^Array) -> ([]Variant, 
 // for each element. False with nothing written when the engine must do more: for an Array
 // `array_stored_own` leaves to it and for a value `array_value_fits` leaves to it. The generated
 // `fill` tries this first (tools/odin_bindgen.py IN_PLACE).
+@(private)
 array_stored_fill :: #force_inline proc "contextless" (a: ^Array, v: Variant) -> bool {
 	if !array_layout_known { return false }
 	v := v
@@ -662,6 +670,7 @@ array_stored_fill :: #force_inline proc "contextless" (a: ^Array, v: Variant) ->
 // 24 bytes, as the engine's swap moves a Variant. False with nothing written for an Array
 // `array_stored_own` leaves to the engine. The generated `reverse` tries this first
 // (tools/odin_bindgen.py IN_PLACE).
+@(private)
 array_stored_reverse :: #force_inline proc "contextless" (a: ^Array) -> bool {
 	if !array_layout_known { return false }
 	xs, ok := array_stored_own(a)
@@ -785,12 +794,14 @@ stored_copy_run :: proc "contextless" (dst, src: [^]Variant, n: int) {
 
 // Array.front in place: a copy of the first element. False when the engine answers, as it does for
 // an empty array, with its error.
+@(private)
 array_stored_front :: #force_inline proc "contextless" (a: ^Array) -> (Variant, bool) {
 	return array_stored_get(a, 0)
 }
 
 // Array.back in place: a copy of the last element. False when the engine answers, as it does for an
 // empty array, with its error.
+@(private)
 array_stored_back :: #force_inline proc "contextless" (a: ^Array) -> (Variant, bool) {
 	if !array_layout_known { return {}, false }
 	return array_stored_get(a, array_stored_size(a) - 1)
@@ -801,6 +812,7 @@ array_stored_back :: #force_inline proc "contextless" (a: ^Array) -> (Variant, b
 // `Math::rand()`, so `seed` repeats the engine's picks; that generator's state is the engine's, so
 // the one draw stays an engine call. False when the engine answers, as it does for an empty array,
 // with its error.
+@(private)
 array_stored_pick_random :: #force_inline proc "contextless" (a: ^Array) -> (Variant, bool) {
 	if !array_layout_known { return {}, false }
 	n := array_stored_size(a)
@@ -921,6 +933,7 @@ check_object_swap :: proc "contextless" () {
 // of range, where it prints its error, for a value `stored_kind` leaves to it, and for a failed
 // allocation. The generated methods try this first (tools/odin_bindgen.py IN_PLACE), push_back
 // and append at the size, push_front at 0.
+@(private)
 array_stored_insert :: #force_inline proc "contextless" (a: ^Array, index: i64, v: Variant) -> bool {
 	if !array_layout_known { return false }
 	if array_stored_read_only(a) { return false }
@@ -951,6 +964,7 @@ array_stored_insert :: #force_inline proc "contextless" (a: ^Array, index: i64, 
 }
 
 // Array.push_back and append in place, as `array_stored_insert` at the size.
+@(private)
 array_stored_push_back :: #force_inline proc "contextless" (a: ^Array, v: Variant) -> bool {
 	if !array_layout_known { return false }
 	return array_stored_insert(a, array_stored_size(a), v)
@@ -961,6 +975,7 @@ array_stored_push_back :: #force_inline proc "contextless" (a: ^Array, v: Varian
 // holds something counted or allocated. False with nothing written when the engine must do more:
 // for an Array `array_slot` leaves to it and for an index out of range, where it prints its error.
 // The generated `remove_at` tries this first (tools/odin_bindgen.py IN_PLACE).
+@(private)
 array_stored_remove_at :: #force_inline proc "contextless" (a: ^Array, index: i64) -> bool {
 	if !array_layout_known { return false }
 	x, ok := array_taken(a, index)
@@ -974,6 +989,7 @@ array_stored_remove_at :: #force_inline proc "contextless" (a: ^Array, index: i6
 // empty Array, as the engine answers with no error. False with nothing written when the engine
 // must do more, as for `array_stored_remove_at`. The generated methods try this first
 // (tools/odin_bindgen.py IN_PLACE), pop_back at -1, pop_front at 0.
+@(private)
 array_stored_pop_at :: #force_inline proc "contextless" (a: ^Array, index: i64) -> (out: Variant, ok: bool) {
 	if !array_layout_known || array_stored_read_only(a) { return }
 	if array_stored_size(a) == 0 { return {}, true }
@@ -985,6 +1001,7 @@ array_stored_pop_at :: #force_inline proc "contextless" (a: ^Array, index: i64) 
 // nothing written when the engine must answer: for a search `array_stored_find` leaves to it, for
 // a read-only Array, where it prints its error, and for a removal `array_stored_remove_at` leaves
 // to it. The generated `erase` tries this first (tools/odin_bindgen.py IN_PLACE).
+@(private)
 array_stored_erase :: #force_inline proc "contextless" (a: ^Array, v: Variant) -> bool {
 	at, ok := array_stored_find(a, v, 0)
 	if !ok || array_stored_read_only(a) { return false }
@@ -1045,6 +1062,7 @@ array_unref :: proc "contextless" (slot: ^rawptr, t: gde.VariantType) {
 // Array.clear in place, which is Vector::clear: `a` is left empty as `array_unref` leaves it.
 // False with nothing changed for a read-only Array, where the engine prints its error. The
 // generated `clear` tries this first (tools/odin_bindgen.py IN_PLACE).
+@(private)
 array_stored_clear :: #force_inline proc "contextless" (a: ^Array) -> bool {
 	if !array_layout_known || array_stored_read_only(a) { return false }
 	array_unref((^rawptr)(uintptr((^rawptr)(a)^) + ARRAY_DATA_OFFSET), array_stored_type(a))
@@ -1072,6 +1090,7 @@ array_fresh :: #force_inline proc "contextless" (t: gde.VariantType) -> (out: Va
 // changed when the engine must answer: for a negative size and a read-only Array, where it prints
 // its error and returns one, for an Array `array_slot` leaves to it, for new elements of a type
 // whose default it allocates, and for a failed allocation.
+@(private)
 array_stored_resize :: proc "contextless" (a: ^Array, size: i64) -> bool {
 	if !array_layout_known || size < 0 || array_stored_read_only(a) { return false }
 	n := array_stored_size(a)
@@ -1457,6 +1476,7 @@ array_lifetimes :: proc "contextless" () {
 // it holds a copy of each element as `array_stored_slice` copies the whole Array. Not ok, with
 // nothing made, when the engine must make it, as for those two. The generated `duplicate` tries
 // this first (tools/odin_bindgen.py IN_PLACE).
+@(private)
 array_stored_duplicate :: proc "contextless" (a: ^Array, deep: bool) -> (out: Array, ok: bool) {
 	if deep { return array_stored_slice(a, 0, i64(max(i32)), 1, true) }
 	out = array_made(a) or_return
@@ -1477,6 +1497,7 @@ array_stored_duplicate :: proc "contextless" (a: ^Array, deep: bool) -> (out: Ar
 // prints its error, `deep` for an element of a kind it copies itself, for an Array `array_made`
 // leaves to it and for a failed allocation. The generated `slice` tries this first
 // (tools/odin_bindgen.py IN_PLACE).
+@(private)
 array_stored_slice :: proc "contextless" (a: ^Array, begin, end, step: i64, deep: bool) -> (out: Array, ok: bool) {
 	if !array_layout_known { return }
 	first, last, by := i64(i32(begin)), i64(i32(end)), i64(i32(step))
@@ -1527,6 +1548,7 @@ array_takes_as_is :: #force_inline proc "contextless" (to, from: gde.VariantType
 // a pair of types `array_takes_as_is` leaves to it, for an Array `array_slot` leaves to it and for
 // a failed allocation. The generated `append_array` tries this first (tools/odin_bindgen.py
 // IN_PLACE).
+@(private)
 array_stored_append_array :: proc "contextless" (a: ^Array, other: Array) -> bool {
 	if !array_layout_known || array_stored_read_only(a) { return false }
 	o := transmute(rawptr)other
@@ -1567,6 +1589,7 @@ array_stored_append_array :: proc "contextless" (a: ^Array, other: Array) -> boo
 // Array::assign builds a Vector and assigns it. As in the engine, a read-only `a` is assigned too.
 // False with nothing written for any other pair or element, which the engine converts, checks or
 // rejects, and when the allocator fails.
+@(private)
 array_stored_assign :: proc "contextless" (a: ^Array, other: Array) -> bool {
 	if !array_layout_known { return false }
 	o := transmute(rawptr)other
@@ -1619,6 +1642,7 @@ array_less :: #force_inline proc "contextless" (x, y: ^Variant) -> (less: bool, 
 // False when two elements compared are a pair `array_less` leaves to the engine, which answers NIL
 // for one it cannot compare. The generated `min` and `max` try this first
 // (tools/odin_bindgen.py IN_PLACE).
+@(private)
 array_stored_extreme :: proc "contextless" (a: ^Array, $MAX: bool) -> (out: Variant, ok: bool) {
 	if !array_layout_known { return }
 	xs := array_stored(a)
@@ -1689,6 +1713,7 @@ array_sort_kind :: proc "contextless" (xs: []Variant) -> (Array_Sort_Kind, bool)
 // is needed but the radix scratch. False with the order as it was for what the engine sorts: a
 // read-only Array, where it prints its error, and a failed allocation.
 // The generated `sort` tries this first (tools/odin_bindgen.py IN_PLACE).
+@(private)
 array_stored_sort :: proc "contextless" (a: ^Array) -> bool {
 	if !array_layout_known { return false }
 	xs := array_stored(a)
@@ -1738,6 +1763,7 @@ array_stored_sort :: proc "contextless" (a: ^Array) -> bool {
 // class, whose value it checks against the class, and when an element met and `v` are a pair
 // `array_less` leaves to it. The generated `bsearch` tries this first
 // (tools/odin_bindgen.py IN_PLACE).
+@(private)
 array_stored_bsearch :: proc "contextless" (a: ^Array, v: Variant, before: bool) -> (i64, bool) {
 	if !array_layout_known { return 0, false }
 	v := v
@@ -1767,6 +1793,7 @@ array_stored_bsearch :: proc "contextless" (a: ^Array, v: Variant, before: bool)
 // hashes each. False for an element it leaves to the engine, and for nesting deeper than the
 // engine's MAX_RECURSION of 100, where it prints its error. The generated `hash` tries this first
 // (tools/odin_bindgen.py IN_PLACE).
+@(private)
 array_stored_hash :: proc "contextless" (a: ^Array) -> (i64, bool) {
 	if !array_layout_known { return 0, false }
 	h, ok := array_hash_at(a, 0)
@@ -1866,6 +1893,7 @@ array_hash_at :: proc "contextless" (a: ^Array, depth: int) -> (u32, bool) {
 // Array.get_typed_class_name in place: a copy of the class name `a` is typed with, empty when none.
 // False without `name_layout_known`, when the engine answers. The generated
 // `get_typed_class_name` tries this first (tools/odin_bindgen.py IN_PLACE).
+@(private)
 array_stored_typed_class_name :: #force_inline proc "contextless" (a: ^Array) -> (StringName, bool) {
 	if !array_layout_known || !name_layout_known { return {}, false }
 	return container_class_name(uintptr((^rawptr)(a)^) + ARRAY_TYPED_OFFSET), true
@@ -1881,6 +1909,7 @@ container_class_name :: #force_inline proc "contextless" (at: uintptr) -> String
 // object that the engine makes of its null Ref<Script>. False when `a` has a script, whose
 // reference the engine takes, and while `array_same_typed_known` has not proven where it is kept.
 // The generated `get_typed_script` tries this first (tools/odin_bindgen.py IN_PLACE).
+@(private)
 array_stored_typed_script :: #force_inline proc "contextless" (a: ^Array) -> (out: Variant, ok: bool) {
 	if !array_same_typed_known { return }
 	return container_no_script(uintptr((^rawptr)(a)^) + ARRAY_TYPED_OFFSET)
@@ -1900,6 +1929,7 @@ container_no_script :: #force_inline proc "contextless" (at: uintptr) -> (out: V
 // the Array. False when the engine must mark it: without `array_layout_known` and when the
 // allocation fails. The generated `make_read_only` tries this first (tools/odin_bindgen.py
 // IN_PLACE).
+@(private)
 array_stored_make_read_only :: proc "contextless" (a: ^Array) -> bool {
 	if !array_layout_known { return false }
 	return read_only_mark((^rawptr)(uintptr((^rawptr)(a)^) + ARRAY_READ_ONLY_OFFSET))

@@ -22,8 +22,4 @@ hash                      :: godot.node_path_hash
 is_absolute               :: godot.node_path_is_absolute
 is_empty                  :: godot.node_path_is_empty
 slice                     :: godot.node_path_slice
-stored_absolute           :: godot.node_path_stored_absolute
-stored_hash               :: godot.node_path_stored_hash
-stored_name_count         :: godot.node_path_stored_name_count
-stored_subname_count      :: godot.node_path_stored_subname_count
 text                      :: godot.node_path_text
