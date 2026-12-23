@@ -4364,7 +4364,8 @@ dict_get_into :: proc "contextless" (d: ^Dictionary, key: $K, out: ^Variant) -> 
 		defer gde.variant_destroy(&kv)
 	}
 	held := container_value(d^)
-	d := &held
+	d := d
+	d = &held
 	e, ok := dict_lookup(d, k)
 	if ok {
 		if e == nil { return false }

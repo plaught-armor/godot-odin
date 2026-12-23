@@ -814,7 +814,7 @@ class Api:
         """Lines that let a builtin's method or constructor, which keeps no argument, read an unset
         Array or Dictionary argument as empty."""
         names = [ident(a["name"]) for a in arguments if self.container(self.odin_type(a["type"]))]
-        return "".join(f"\t{n} := container_value({n})\n" for n in names)
+        return "".join(f"\t{n} := {n}\n\t{n} = container_value({n})\n" for n in names)
 
     def args_and_ptrs(self, arguments, given=False):
         """Odin parameters, locals that make each argument addressable, and the pointer array.
@@ -998,7 +998,7 @@ class Api:
         tuned = "@(enable_target_feature = HASH_TUNING)\n" if (bname, m["name"]) in HASH_TUNED else ""
         unset = self.container_values(m.get("arguments", []))
         if bname in ("Array", "Dictionary") and not m.get("is_static"):
-            unset += "\theld := container_value(self^)\n\tself := &held\n" if m["is_const"] else "\tcontainer_start(self)\n"
+            unset += "\theld := container_value(self^)\n\tself := self\n\tself = &held\n" if m["is_const"] else "\tcontainer_start(self)\n"
         return f"{tuned}{sig} {{\n{unset}{IN_PLACE.get((bname, m['name']), '')}{head}{body}}}\n"
 
     def emit_builtin_lifetime(self, bname, b):

@@ -1,7 +1,6 @@
 package godot
 
 import "base:intrinsics"
-import gde "../gdextension"
 
 // An Array, Dictionary, TypedArray or TypedDictionary never assigned is a null pointer, which the
 // engine never makes and reads without a check. Everything that takes one treats it as empty: a
