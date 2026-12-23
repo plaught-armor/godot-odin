@@ -191,6 +191,7 @@ Server :: struct {
 	inbox:     Inbox,
 	cd:        ^codec.Codec,
 	tick_rate: int,
+	over_max:  bool, // a connection past max_conns was logged (server_event)
 	// Per kind: interest (max_n 0 for a kind every client gets whole; one view per connection
 	// index, whose set it builds each tick), and the ids a client holds of it (0 for max_n).
 	interest:  []interest.Interest,
@@ -299,10 +300,17 @@ server_destroy :: proc(s: ^Server) {
 // Takes the server endpoint's event: connections come and go, input packets file their inputs
 // and move the client's baseline, message batches fill s.inbox (from s.inbox.from). Returns true
 // when the event was an input packet or a message batch, which the game does not see as such.
+// A connection past server_init's max_conns gets nothing, logged once as an error.
 server_event :: proc(s: ^Server, ev: endpoint.Event) -> bool {
 	s.inbox.n = 0
 	i := int(ev.conn.index)
-	if i >= len(s.peers) { return false }
+	if i >= len(s.peers) {
+		if !s.over_max {
+			s.over_max = true
+			godot.error("odin: Netsync.server_event: connection index %d is past server_init's max_conns %d: it gets no snapshots, and nothing it sends is read; make endpoint.Config.max_conns the same", i, len(s.peers))
+		}
+		return false
+	}
 	#partial switch ev.kind {
 	case .Connected:
 		if s.is_live[i] { conn_drop(s, i) }
