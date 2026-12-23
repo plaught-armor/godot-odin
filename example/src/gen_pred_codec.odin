@@ -103,19 +103,21 @@ pship_pred_ship_diff :: proc "contextless" (cur, base: []u8, max_n: int, ids: []
 @(private = "file")
 pship_pred_ship_put :: proc "contextless" (w: ^bits.Writer, cur, base: []u8, max_n: int, l: ^codec.Lanes) {
 	base := base if base != nil else cur // c_ids is empty with no base
+	prev := l.prev if l.ratio != 0 else cur
 	li := codec.lanes_split(l, max_n, 1)
-	codec.lane_put(w, codec.lane_region(u32, cur, 0, 3, max_n)[1 * max_n:][:max_n], codec.lane_region(u32, base, 0, 3, max_n)[1 * max_n:][:max_n], li.s[0], li.c[0], 23, 8192001, 6180346, 0x138c9e, .Delta)
-	codec.lane_put(w, codec.lane_region(u32, cur, 0, 3, max_n)[2 * max_n:][:max_n], codec.lane_region(u32, base, 0, 3, max_n)[2 * max_n:][:max_n], li.s[0], li.c[0], 23, 8192001, 3991951, 0x5c220a, .Delta)
-	codec.lane_put(w, codec.lane_region(u32, cur, 0, 3, max_n)[0 * max_n:][:max_n], codec.lane_region(u32, base, 0, 3, max_n)[0 * max_n:][:max_n], li.s[0], li.c[0], 23, 8192001, 1297621, 0xccf44, .Delta)
+	codec.lane_put(w, codec.lane_region(u32, cur, 0, 3, max_n)[1 * max_n:][:max_n], codec.lane_region(u32, base, 0, 3, max_n)[1 * max_n:][:max_n], li.s[0], li.c[0], 23, 8192001, 6180346, 0x138c9e, .Delta, codec.lane_region(u32, prev, 0, 3, max_n)[1 * max_n:][:max_n], l.ratio)
+	codec.lane_put(w, codec.lane_region(u32, cur, 0, 3, max_n)[2 * max_n:][:max_n], codec.lane_region(u32, base, 0, 3, max_n)[2 * max_n:][:max_n], li.s[0], li.c[0], 23, 8192001, 3991951, 0x5c220a, .Delta, codec.lane_region(u32, prev, 0, 3, max_n)[2 * max_n:][:max_n], l.ratio)
+	codec.lane_put(w, codec.lane_region(u32, cur, 0, 3, max_n)[0 * max_n:][:max_n], codec.lane_region(u32, base, 0, 3, max_n)[0 * max_n:][:max_n], li.s[0], li.c[0], 23, 8192001, 1297621, 0xccf44, .Delta, codec.lane_region(u32, prev, 0, 3, max_n)[0 * max_n:][:max_n], l.ratio)
 }
 
 @(private = "file")
 pship_pred_ship_get :: proc "contextless" (r: ^bits.Reader, blk: []u8, max_n: int, l: ^codec.Lanes) -> codec.Fault {
+	prev := l.prev if l.ratio != 0 else blk
 	li := codec.lanes_split(l, max_n, 1)
 	ok := true
-	ok &= codec.lane_get(r, codec.lane_region(u32, blk, 0, 3, max_n)[1 * max_n:][:max_n], li.s[0], li.c[0], 23, 8192001, 6180346, 0x138c9e, .Delta)
-	ok &= codec.lane_get(r, codec.lane_region(u32, blk, 0, 3, max_n)[2 * max_n:][:max_n], li.s[0], li.c[0], 23, 8192001, 3991951, 0x5c220a, .Delta)
-	ok &= codec.lane_get(r, codec.lane_region(u32, blk, 0, 3, max_n)[0 * max_n:][:max_n], li.s[0], li.c[0], 23, 8192001, 1297621, 0xccf44, .Delta)
+	ok &= codec.lane_get(r, codec.lane_region(u32, blk, 0, 3, max_n)[1 * max_n:][:max_n], li.s[0], li.c[0], 23, 8192001, 6180346, 0x138c9e, .Delta, codec.lane_region(u32, prev, 0, 3, max_n)[1 * max_n:][:max_n], l.ratio)
+	ok &= codec.lane_get(r, codec.lane_region(u32, blk, 0, 3, max_n)[2 * max_n:][:max_n], li.s[0], li.c[0], 23, 8192001, 3991951, 0x5c220a, .Delta, codec.lane_region(u32, prev, 0, 3, max_n)[2 * max_n:][:max_n], l.ratio)
+	ok &= codec.lane_get(r, codec.lane_region(u32, blk, 0, 3, max_n)[0 * max_n:][:max_n], li.s[0], li.c[0], 23, 8192001, 1297621, 0xccf44, .Delta, codec.lane_region(u32, prev, 0, 3, max_n)[0 * max_n:][:max_n], l.ratio)
 	if r.bad { return .Truncated }
 	if !ok { return .Range }
 	return .None
@@ -203,17 +205,19 @@ pship_input_diff :: proc "contextless" (cur, base: []u8, max_n: int, ids: []u32,
 @(private = "file")
 pship_input_put :: proc "contextless" (w: ^bits.Writer, cur, base: []u8, max_n: int, l: ^codec.Lanes) {
 	base := base if base != nil else cur // c_ids is empty with no base
+	prev := l.prev if l.ratio != 0 else cur
 	li := codec.lanes_split(l, max_n, 1)
-	codec.lane_put(w, codec.lane_region(u8, cur, 0, 2, max_n)[0 * max_n:][:max_n], codec.lane_region(u8, base, 0, 2, max_n)[0 * max_n:][:max_n], li.s[0], li.c[0], 8, 251, 231, 0xc6, .Delta)
-	codec.lane_put(w, codec.lane_region(u8, cur, 0, 2, max_n)[1 * max_n:][:max_n], codec.lane_region(u8, base, 0, 2, max_n)[1 * max_n:][:max_n], li.s[0], li.c[0], 8, 251, 156, 0x5e, .Delta)
+	codec.lane_put(w, codec.lane_region(u8, cur, 0, 2, max_n)[0 * max_n:][:max_n], codec.lane_region(u8, base, 0, 2, max_n)[0 * max_n:][:max_n], li.s[0], li.c[0], 8, 251, 231, 0xc6, .Delta, codec.lane_region(u8, prev, 0, 2, max_n)[0 * max_n:][:max_n], l.ratio)
+	codec.lane_put(w, codec.lane_region(u8, cur, 0, 2, max_n)[1 * max_n:][:max_n], codec.lane_region(u8, base, 0, 2, max_n)[1 * max_n:][:max_n], li.s[0], li.c[0], 8, 251, 156, 0x5e, .Delta, codec.lane_region(u8, prev, 0, 2, max_n)[1 * max_n:][:max_n], l.ratio)
 }
 
 @(private = "file")
 pship_input_get :: proc "contextless" (r: ^bits.Reader, blk: []u8, max_n: int, l: ^codec.Lanes) -> codec.Fault {
+	prev := l.prev if l.ratio != 0 else blk
 	li := codec.lanes_split(l, max_n, 1)
 	ok := true
-	ok &= codec.lane_get(r, codec.lane_region(u8, blk, 0, 2, max_n)[0 * max_n:][:max_n], li.s[0], li.c[0], 8, 251, 231, 0xc6, .Delta)
-	ok &= codec.lane_get(r, codec.lane_region(u8, blk, 0, 2, max_n)[1 * max_n:][:max_n], li.s[0], li.c[0], 8, 251, 156, 0x5e, .Delta)
+	ok &= codec.lane_get(r, codec.lane_region(u8, blk, 0, 2, max_n)[0 * max_n:][:max_n], li.s[0], li.c[0], 8, 251, 231, 0xc6, .Delta, codec.lane_region(u8, prev, 0, 2, max_n)[0 * max_n:][:max_n], l.ratio)
+	ok &= codec.lane_get(r, codec.lane_region(u8, blk, 0, 2, max_n)[1 * max_n:][:max_n], li.s[0], li.c[0], 8, 251, 156, 0x5e, .Delta, codec.lane_region(u8, prev, 0, 2, max_n)[1 * max_n:][:max_n], l.ratio)
 	if r.bad { return .Truncated }
 	if !ok { return .Range }
 	return .None
@@ -234,7 +238,7 @@ pship_input_apply :: proc "contextless" (dst: []rawptr, blk: []u8, max_n: int, l
 
 @(private = "file")
 pship_kinds := [?]codec.Kind{
-	{name = "Pred_Ship", fields = 1, row = 12, lanes = {3, 0, 0}, full_bits = 69, field_names = pship_pred_ship_names[:], id_map = {mul = 0x09e5aad1, xor = 0x215f7c0e},
+	{name = "Pred_Ship", fields = 1, row = 12, lanes = {3, 0, 0}, coded = 3, full_bits = 69, field_names = pship_pred_ship_names[:], id_map = {mul = 0x09e5aad1, xor = 0x215f7c0e},
 		capture = pship_pred_ship_capture, diff = pship_pred_ship_diff, put = pship_pred_ship_put, get = pship_pred_ship_get, apply = pship_pred_ship_apply, smooth_w = 3, smooth = pship_pred_ship_smooth, raw = pship_pred_ship_raw},
 }
 
@@ -254,7 +258,7 @@ pship_codec :: proc(log: transport.Log_Proc = nil) -> (c: codec.Codec, ok: bool)
 		return {}, false
 	}
 	c = codec.Codec{kinds = pship_kinds[:], wire_order = pship_wire_order[:], build_hash = PSHIP_BUILD_HASH, gen_version = 4}
-	c.input = {name = "input", fields = 1, row = 2, lanes = {0, 0, 2}, full_bits = 16, field_names = pship_input_names[:], id_map = {mul = 0xbb62a38f, xor = 0x98f51365},
+	c.input = {name = "input", fields = 1, row = 2, lanes = {0, 0, 2}, coded = 2, full_bits = 16, field_names = pship_input_names[:], id_map = {mul = 0xbb62a38f, xor = 0x98f51365},
 	capture = pship_input_capture, diff = pship_input_diff, put = pship_input_put, get = pship_input_get, apply = pship_input_apply}
 	return c, true
 }

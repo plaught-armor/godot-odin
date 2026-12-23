@@ -110,19 +110,21 @@ netsync_netsync_ent_diff :: proc "contextless" (cur, base: []u8, max_n: int, ids
 @(private = "file")
 netsync_netsync_ent_put :: proc "contextless" (w: ^bits.Writer, cur, base: []u8, max_n: int, l: ^codec.Lanes) {
 	base := base if base != nil else cur // c_ids is empty with no base
+	prev := l.prev if l.ratio != 0 else cur
 	li := codec.lanes_split(l, max_n, 1)
-	codec.lane_put(w, codec.lane_region(u32, cur, 0, 3, max_n)[2 * max_n:][:max_n], codec.lane_region(u32, base, 0, 3, max_n)[2 * max_n:][:max_n], li.s[0], li.c[0], 20, 819201, 485112, 0x46204, .Delta)
-	codec.lane_put(w, codec.lane_region(u32, cur, 0, 3, max_n)[0 * max_n:][:max_n], codec.lane_region(u32, base, 0, 3, max_n)[0 * max_n:][:max_n], li.s[0], li.c[0], 20, 819201, 85580, 0x86072, .Delta)
-	codec.lane_put(w, codec.lane_region(u32, cur, 0, 3, max_n)[1 * max_n:][:max_n], codec.lane_region(u32, base, 0, 3, max_n)[1 * max_n:][:max_n], li.s[0], li.c[0], 20, 819201, 656339, 0x3a095, .Delta)
+	codec.lane_put(w, codec.lane_region(u32, cur, 0, 3, max_n)[2 * max_n:][:max_n], codec.lane_region(u32, base, 0, 3, max_n)[2 * max_n:][:max_n], li.s[0], li.c[0], 20, 819201, 485112, 0x46204, .Delta, codec.lane_region(u32, prev, 0, 3, max_n)[2 * max_n:][:max_n], l.ratio)
+	codec.lane_put(w, codec.lane_region(u32, cur, 0, 3, max_n)[0 * max_n:][:max_n], codec.lane_region(u32, base, 0, 3, max_n)[0 * max_n:][:max_n], li.s[0], li.c[0], 20, 819201, 85580, 0x86072, .Delta, codec.lane_region(u32, prev, 0, 3, max_n)[0 * max_n:][:max_n], l.ratio)
+	codec.lane_put(w, codec.lane_region(u32, cur, 0, 3, max_n)[1 * max_n:][:max_n], codec.lane_region(u32, base, 0, 3, max_n)[1 * max_n:][:max_n], li.s[0], li.c[0], 20, 819201, 656339, 0x3a095, .Delta, codec.lane_region(u32, prev, 0, 3, max_n)[1 * max_n:][:max_n], l.ratio)
 }
 
 @(private = "file")
 netsync_netsync_ent_get :: proc "contextless" (r: ^bits.Reader, blk: []u8, max_n: int, l: ^codec.Lanes) -> codec.Fault {
+	prev := l.prev if l.ratio != 0 else blk
 	li := codec.lanes_split(l, max_n, 1)
 	ok := true
-	ok &= codec.lane_get(r, codec.lane_region(u32, blk, 0, 3, max_n)[2 * max_n:][:max_n], li.s[0], li.c[0], 20, 819201, 485112, 0x46204, .Delta)
-	ok &= codec.lane_get(r, codec.lane_region(u32, blk, 0, 3, max_n)[0 * max_n:][:max_n], li.s[0], li.c[0], 20, 819201, 85580, 0x86072, .Delta)
-	ok &= codec.lane_get(r, codec.lane_region(u32, blk, 0, 3, max_n)[1 * max_n:][:max_n], li.s[0], li.c[0], 20, 819201, 656339, 0x3a095, .Delta)
+	ok &= codec.lane_get(r, codec.lane_region(u32, blk, 0, 3, max_n)[2 * max_n:][:max_n], li.s[0], li.c[0], 20, 819201, 485112, 0x46204, .Delta, codec.lane_region(u32, prev, 0, 3, max_n)[2 * max_n:][:max_n], l.ratio)
+	ok &= codec.lane_get(r, codec.lane_region(u32, blk, 0, 3, max_n)[0 * max_n:][:max_n], li.s[0], li.c[0], 20, 819201, 85580, 0x86072, .Delta, codec.lane_region(u32, prev, 0, 3, max_n)[0 * max_n:][:max_n], l.ratio)
+	ok &= codec.lane_get(r, codec.lane_region(u32, blk, 0, 3, max_n)[1 * max_n:][:max_n], li.s[0], li.c[0], 20, 819201, 656339, 0x3a095, .Delta, codec.lane_region(u32, prev, 0, 3, max_n)[1 * max_n:][:max_n], l.ratio)
 	if r.bad { return .Truncated }
 	if !ok { return .Range }
 	return .None
@@ -263,7 +265,7 @@ netsync_msg_decode :: proc(c: ^codec.Codec, data: []u8, out: []Netsync_Msg, a: ^
 
 @(private = "file")
 netsync_kinds := [?]codec.Kind{
-	{name = "Netsync_Ent", fields = 1, row = 12, lanes = {3, 0, 0}, full_bits = 60, field_names = netsync_netsync_ent_names[:], id_map = {mul = 0xa95bd5ab, xor = 0x0d91187b},
+	{name = "Netsync_Ent", fields = 1, row = 12, lanes = {3, 0, 0}, coded = 3, full_bits = 60, field_names = netsync_netsync_ent_names[:], id_map = {mul = 0xa95bd5ab, xor = 0x0d91187b},
 		capture = netsync_netsync_ent_capture, diff = netsync_netsync_ent_diff, put = netsync_netsync_ent_put, get = netsync_netsync_ent_get, apply = netsync_netsync_ent_apply, smooth_w = 3, smooth = netsync_netsync_ent_smooth, raw = netsync_netsync_ent_raw},
 }
 

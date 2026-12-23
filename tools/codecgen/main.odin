@@ -106,6 +106,7 @@ Kind :: struct {
 	lanes:     [dynamic]Lane, // wire order
 	row:       int,
 	full_bits: int,
+	coded:     int, // the lanes of code Delta or Wrap
 	map_mul:   u32,
 	map_xor:   u32,
 	counts:    [dynamic]int, // field count per struct, for the #asserts
@@ -598,6 +599,7 @@ shuffle_kind :: proc(k: ^Kind, rng: ^Rng, shuffle: bool) {
 			if l.code == .Raw && l.steps == 2 && f.n != 1 { die("%s: a 2-step raw lane shares its field", f.name) }
 			append(&all, l)
 			k.full_bits += l.bits
+			if l.code != .Raw { k.coded += 1 }
 		}
 	}
 	order := rng_perm(rng, len(all), shuffle)
@@ -728,7 +730,7 @@ emit_entry :: proc(b: ^strings.Builder, W, prefix: string, k: ^Kind, indent := "
 	lanes: [3]int // u32, u16, u8
 	for f in k.fields { lanes[2 if f.size == 1 else 1 if f.size == 2 else 0] += f.n }
 	if lanes[0] * 4 + lanes[1] * 2 + lanes[2] != k.row { die("%s: row of %d bytes is not its lanes' %v", k.name, k.row, lanes) }
-	fmt.sbprintfln(b, "%s{{name = %q, fields = %d, row = %d, lanes = {{%d, %d, %d}}, full_bits = %d, field_names = %snames[:], id_map = {{mul = 0x%08x, xor = 0x%08x}},", indent, k.name, len(k.fields), k.row, lanes[0], lanes[1], lanes[2], k.full_bits, p, k.map_mul, k.map_xor)
+	fmt.sbprintfln(b, "%s{{name = %q, fields = %d, row = %d, lanes = {{%d, %d, %d}}, coded = %d, full_bits = %d, field_names = %snames[:], id_map = {{mul = 0x%08x, xor = 0x%08x}},", indent, k.name, len(k.fields), k.row, lanes[0], lanes[1], lanes[2], k.coded, k.full_bits, p, k.map_mul, k.map_xor)
 	smooth := ""
 	if k.name != "input" { smooth = fmt.tprintf(", smooth_w = %d, smooth = %ssmooth, raw = %sraw", smooth_w(k), p, p) }
 	fmt.sbprintfln(b, "%s\tcapture = %scapture, diff = %sdiff, put = %sput, get = %sget, apply = %sapply%s}}%s", indent, p, p, p, p, p, smooth, "," if indent != "" else "")
@@ -905,19 +907,25 @@ emit_kind :: proc(b: ^strings.Builder, W, B, L, prefix: string, k: ^Kind) {
 	}
 	fmt.sbprintfln(b, "@(private = \"file\")\n%sput :: proc \"contextless\" (w: ^%sWriter, cur, base: []u8, max_n: int, l: ^%sLanes) {{", p, B, W)
 	fmt.sbprintln(b, "\tbase := base if base != nil else cur // c_ids is empty with no base")
+	coded := false // a Delta or Wrap lane: only those read prev
+	for l in k.lanes { coded |= l.code != .Raw }
+	if coded { fmt.sbprintln(b, "\tprev := l.prev if l.ratio != 0 else cur") }
 	fmt.sbprintfln(b, "\tli := %slanes_split(l, max_n, %d)", W, len(k.fields))
 	for l in k.lanes {
 		f := &k.fields[l.field]
-		fmt.sbprintfln(b, "\t%slane_put(w, %s, %s, li.s[%d], li.c[%d], %s)", W, lane_of(W, f, "cur", l.comp), lane_of(W, f, "base", l.comp), f.bit, f.bit, lane_args(f, l))
+		ext := "" if l.code == .Raw else fmt.tprintf(", %s, l.ratio", lane_of(W, f, "prev", l.comp))
+		fmt.sbprintfln(b, "\t%slane_put(w, %s, %s, li.s[%d], li.c[%d], %s%s)", W, lane_of(W, f, "cur", l.comp), lane_of(W, f, "base", l.comp), f.bit, f.bit, lane_args(f, l), ext)
 	}
 	fmt.sbprintln(b, "}\n")
 
 	fmt.sbprintfln(b, "@(private = \"file\")\n%sget :: proc \"contextless\" (r: ^%sReader, blk: []u8, max_n: int, l: ^%sLanes) -> %sFault {{", p, B, W, W)
+	if coded { fmt.sbprintln(b, "\tprev := l.prev if l.ratio != 0 else blk") }
 	fmt.sbprintfln(b, "\tli := %slanes_split(l, max_n, %d)", W, len(k.fields))
 	fmt.sbprintln(b, "\tok := true")
 	for l in k.lanes {
 		f := &k.fields[l.field]
-		fmt.sbprintfln(b, "\tok &= %slane_get(r, %s, li.s[%d], li.c[%d], %s)", W, lane_of(W, f, "blk", l.comp), f.bit, f.bit, lane_args(f, l))
+		ext := "" if l.code == .Raw else fmt.tprintf(", %s, l.ratio", lane_of(W, f, "prev", l.comp))
+		fmt.sbprintfln(b, "\tok &= %slane_get(r, %s, li.s[%d], li.c[%d], %s%s)", W, lane_of(W, f, "blk", l.comp), f.bit, f.bit, lane_args(f, l), ext)
 	}
 	fmt.sbprintln(b, "\tif r.bad { return .Truncated }")
 	fmt.sbprintln(b, "\tif !ok { return .Range }")
