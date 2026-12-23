@@ -3,6 +3,7 @@ package codec
 import "core:mem"
 import "core:testing"
 import "core:time"
+import "../transport"
 
 // Ticks run to the last u32 and stop there: MAX is captured, sent, acked, predicted and replayed
 // like any other tick. A loop over ticks that ends at MAX must not wait for a tick past it, so the
@@ -172,6 +173,12 @@ limit_gather_lists :: proc(t: ^testing.T) {
 	}
 }
 
+@(private = "file", thread_local)
+limit_errors: int
+
+@(private = "file")
+limit_count :: proc(level: transport.Log_Level, msg: string) { limit_errors += int(level != .Info) }
+
 // The clock runs the ticks up to MAX and none after it, whatever time passes and however far
 // behind the server says it is. It keeps the host's time, by which the caller smooths.
 @(test)
@@ -214,4 +221,51 @@ limit_clock_start :: proc(t: ^testing.T) {
 		testing.expect_value(t, client_clock(&cl, &c, 1 + 9 * cl.period), left)
 		testing.expect_value(t, cl.tick, MAX)
 	}
+}
+
+// Input tick MAX is taken with one error, the last one: what comes after is refused without one.
+@(test)
+limit_input_capture :: proc(t: ^testing.T) {
+	limit_errors = 0
+	c, _ := test_codec()
+	cl: Input_Client
+	testing.expect(t, input_client_init(&cl, &c, context.allocator, limit_count))
+	defer input_client_destroy(&cl)
+	move: Test_Move
+	aim: Test_Aim
+	testing.expect(t, input_client_capture(&cl, MAX - 1, {&move, &aim}))
+	testing.expect_value(t, limit_errors, 0)
+	testing.expect(t, !input_client_capture(&cl, MAX - 1, {&move, &aim}))
+	testing.expect_value(t, limit_errors, 1)
+	testing.expect(t, input_client_capture(&cl, MAX, {&move, &aim}))
+	testing.expect_value(t, limit_errors, 2)
+	for tick in ([4]u32{MAX, 0, 1, MAX - 1}) { testing.expect(t, !input_client_capture(&cl, tick, {&move, &aim})) }
+	testing.expect_value(t, limit_errors, 2)
+	testing.expect_value(t, cl.newest, MAX)
+}
+
+// The server takes tick MAX with one error, the last one: later captures are refused without one,
+// and leave the state MAX was captured in.
+@(test)
+limit_capture :: proc(t: ^testing.T) {
+	limit_errors = 0
+	w: Filter_World
+	if !world_make(t, &w, 64, 8, false) { return }
+	defer world_free(&w)
+	w.s.log = limit_count
+	id, ok := server_spawn(&w.s, 0)
+	if !testing.expect(t, ok) { return }
+	server_start_at(&w.s, MAX - 3)
+	for i in 0 ..< 3 {
+		testing.expect_value(t, limit_errors, 0)
+		ship_set(&w, id, f32(i) + 1)
+		testing.expect(t, server_capture(&w.s))
+	}
+	testing.expect_value(t, w.s.tick, MAX)
+	testing.expect_value(t, limit_errors, 1)
+	st := w.s.stats
+	for _ in 0 ..< 100 { testing.expect(t, !server_capture(&w.s)) }
+	testing.expect_value(t, limit_errors, 1)
+	testing.expect_value(t, w.s.tick, MAX)
+	testing.expect_value(t, w.s.stats, st)
 }

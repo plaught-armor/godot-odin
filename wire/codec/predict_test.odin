@@ -439,7 +439,7 @@ limit_replay :: proc(t: ^testing.T) {
 	st := s.pred.stats
 	testing.expectf(t, st.mispredicts == before.mispredicts + 5 && st.forced == before.forced, "%v, before %v", st, before)
 	for id in s.owned { testing.expectf(t, ship_dist(s.got[id], s.ships[id]) < 0.05, "ship %d: %v, server %v", id, s.got[id], s.ships[id]) }
-	testing.expect_value(t, perrors, 0)
+	testing.expect_value(t, perrors, 2) // each side took its last tick
 }
 
 // A round trip past the ring: every snapshot is taken as it is, none replays.
