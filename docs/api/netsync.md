@@ -149,7 +149,8 @@ interface; a server does answer a client that has one.
 
 `cfg.transport.mtu` is the largest UDP payload this side sends: `MTU_DEFAULT` (1200) to `MTU_MAX` (1472).
 Every side receives up to `MTU_MAX`, so the two ends may differ. Only raise it where the whole path
-carries it: a larger packet is split into IP fragments, and a lost fragment loses the packet.
+carries it: a larger packet is split into IP fragments, a lost fragment loses the packet, and GSO does
+not work for it.
 
 ### Transport backends
 

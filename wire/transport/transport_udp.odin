@@ -271,8 +271,9 @@ udp_close :: proc(t: ^Transport) {
 }
 
 // Sends dgs in order; returns how many left. An entry the kernel refuses for itself (an address it
-// cannot send to: port 0, a broadcast address, no route, a firewall rule) is dropped alone, with
-// its whole GSO run, and the rest still goes. A full socket buffer drops the rest.
+// cannot send to: port 0, a broadcast address, no route, a firewall rule) is dropped alone, and the
+// rest still goes; a GSO run is first tried again one datagram at a time. A full socket buffer drops
+// the rest.
 @(private)
 udp_send :: proc(t: ^Transport, dgs: []Datagram) -> int {
 	u := &t.udp
@@ -302,8 +303,18 @@ udp_send :: proc(t: ^Transport, dgs: []Datagram) -> int {
 				tx_count(t, nil, len(dgs) - pos)
 				return sent
 			}
-			tx_count(t, nil, u.scount[done])
-			pos += u.scount[done]
+			n := u.scount[done]
+			if n > 1 {
+				k, full := udp_send_singly(t, done, dgs[pos:pos + n])
+				sent += k
+				if full {
+					tx_count(t, nil, len(dgs) - pos - n)
+					return sent
+				}
+			} else {
+				tx_count(t, nil, 1)
+			}
+			pos += n
 			done += 1
 			continue
 		}
@@ -315,6 +326,40 @@ udp_send :: proc(t: ^Transport, dgs: []Datagram) -> int {
 		done += r
 	}
 	return sent
+}
+
+// Sends the datagrams of entry j, a GSO run the kernel refused, one at a time: it refuses a run whose
+// datagrams are over the path's MTU, where it would send each alone in IP fragments. If the first is
+// refused too, the address is at fault and the run is dropped. Returns how many left; full is true
+// when the socket buffer took no more. Counts them all.
+@(private)
+udp_send_singly :: proc(t: ^Transport, j: int, run: []Datagram) -> (sent: int, full: bool) {
+	u := &t.udp
+	h := u.smsg[j].hdr
+	iov := h.iov
+	assert(len(iov) == len(run) && len(h.control) >= CTRL_SEGMENT)
+	h.control = h.control[CTRL_SEGMENT:] // the address to leave from, if any, stays
+	for i in 0 ..< len(run) {
+		h.iov = iov[i:i + 1]
+		r := linux.syscall(linux.SYS_sendmsg, uintptr(u.fd), &h, uintptr(MSG_DONTWAIT))
+		t.stats.tx_calls += 1
+		if r >= 0 {
+			tx_count(t, run[i:i + 1], 1)
+			sent += 1
+			continue
+		}
+		#partial switch linux.Errno(-r) {
+		case .EAGAIN, .ENOBUFS:
+			tx_count(t, nil, len(run) - i)
+			return sent, true
+		}
+		if i == 0 {
+			tx_count(t, nil, len(run))
+			return 0, false
+		}
+		tx_count(t, nil, 1)
+	}
+	return sent, false
 }
 
 // Tests only: makes a send fail as a full socket buffer would, which loopback cannot do (it frees

@@ -216,7 +216,7 @@ test_udp_send_refused :: proc(t: ^testing.T) {
 	}
 }
 
-// The same for GSO runs: a refused run is dropped whole, and a run the kernel answers with EIO
+// The same for GSO runs: a run to a refused address is dropped whole, and a run the kernel answers with EIO
 // after it goes out datagram by datagram.
 @(test)
 test_udp_send_refused_gso :: proc(t: ^testing.T) {
@@ -241,6 +241,40 @@ test_udp_send_refused_gso :: proc(t: ^testing.T) {
 		testing.expect_value(t, a.stats.tx_bytes, 20 * 200)
 		testing.expect_value(t, refused_drain(t, &b, 200, 0, bad[:]), 20)
 	}
+}
+
+// A GSO run the kernel refuses for another reason, as it does when the datagrams are over the path's
+// MTU, goes out one datagram at a time, each from the address it names, and GSO stays on for the
+// runs after it.
+@(test)
+test_udp_gso_run_refused :: proc(t: ^testing.T) {
+	a, b: Transport
+	ok := open(&a, {backend = .Udp, gso = true}, context.allocator)
+	ok = open(&b, {backend = .Udp, bind = addr4(127, 0, 0, 1, 0)}, context.allocator) && ok
+	defer { close(&a); close(&b) }
+	if !testing.expect(t, ok) || !a.udp.gso { return }
+	tx := tx_begin(&a, 30)
+	for &d, i in tx {
+		fill(&d, 200, i, local(&b))
+		if i / 10 == 2 { d.addr.ip[3] = 77 } // the third run goes to nobody
+		if i / 10 == 1 { d.addr, d.local = local(&b), {ip = {0 = 127, 3 = 2}} }
+	}
+	udp_send_fault = {.EINVAL, 1} // the second run
+	testing.expect_value(t, send_batch(&a, 30, 0), 30)
+	testing.expect_value(t, a.udp.gso, true)
+	testing.expect_value(t, a.stats.tx_datagrams, 30)
+	testing.expect_value(t, a.stats.tx_dropped, 0)
+	testing.expect_value(t, a.stats.tx_bytes, 30 * 200)
+	got := 0
+	for spin := 0; got < 20 && spin < 100_000; spin += 1 {
+		for d in recv_batch(&b, 0) {
+			testing.expect(t, same(d, 200, got))
+			testing.expect_value(t, d.addr, addr4(127, 0, 0, 1 if got < 10 else 2, local(&a).port))
+			got += 1
+		}
+		recv_done(&b)
+	}
+	testing.expect_value(t, got, 20)
 }
 
 // A side receives up to MTU_MAX bytes whatever its own mtu is; a longer datagram is dropped, and the
