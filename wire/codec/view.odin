@@ -185,10 +185,12 @@ Worker :: struct {
 	rel:     []u32, // a relevant list with the owned ids joined in: the largest max_n + OWNED_MAX
 	scratch: []Kind_Scratch, // per kind: lists and masks (the server's own for main_worker)
 	bits:    []u64, // bits.ids_put scratch
+	planes:  []u64, // planes_put scratch, 8 flags for each id of the largest kind (worker_scratch)
 	out:     []u8, // the packet being written, endpoint.MAX_MESSAGE
-	// The bits the last encode_ops' shared masks saved over the per-id masks (one less per kind
+	// The bits the last encode_ops' shared masks saved over the per-id masks (two less per kind
 	// that sent per-id masks): est_scale learns from the per-id cost, so a packet whose masks
-	// differ never runs past the estimate a shared one taught.
+	// differ never runs past the estimate a shared one taught. Masks sent field by field count as
+	// they are: how ids differ holds from one packet to the next, and the budget is to fill.
 	mask_saved: int,
 	stats:   ^Stats, // the server's for main_worker, else own
 	own:     Stats,
@@ -295,7 +297,8 @@ worker_scratch :: proc(s: ^Server, wk: ^Worker) -> bool {
 	for kd, k in s.codec.kinds { gb += kd.row * s.max_n[k] }
 	pb := 0
 	for kd, k in s.codec.kinds { pb = max(pb, kd.row * s.max_n[k]) }
-	errs: [10]mem.Allocator_Error
+	errs: [11]mem.Allocator_Error
+	wk.planes, errs[10] = make([]u64, 8 * mw, s.allocator)
 	wk.prevs, errs[8] = make([]u8, pb, s.allocator)
 	wk.rows, errs[9] = make([]i32, mn, s.allocator)
 	wk.snap_kinds, errs[6] = make([]Snap_Kind, 2 * nk, s.allocator)
@@ -330,6 +333,7 @@ worker_free :: proc(wk: ^Worker) {
 	delete(wk.gather, wk.allocator)
 	delete(wk.prevs, wk.allocator)
 	delete(wk.rows, wk.allocator)
+	delete(wk.planes, wk.allocator)
 	if !wk.direct {
 		delete(wk.scratch, wk.allocator)
 		delete(wk.lists, wk.allocator)
@@ -1417,28 +1421,44 @@ encode_ops :: proc(s: ^Server, wk: ^Worker, p: ^Peer, cur, base: ^Snap, full: bo
 		lw := w // in registers: see lane_put
 		if ns + nc > 0 {
 			// 1 and one mask when every S and C id has it and that is the smaller form, else 0 and
-			// the per-id masks.
+			// the smaller of the per-id masks and a flag per id and field.
 			shared := sc.masks[sc.s[0] if ns > 0 else sc.c[0]]
-			same := true
+			some, every, prev, runs := u64(0), ~u64(0), u64(0), 0
 			for list in ([2][]u32{sc.s[:ns], sc.c[:nc]}) {
 				for id in list {
-					if sc.masks[id] != shared {
-						same = false
-						break
-					}
+					mask := sc.masks[id]
+					some |= mask
+					every &= mask
+					runs += int(mask != prev)
+					prev = mask
 				}
 			}
-			// The per-id form of one shared mask: F + 1 bits for the first, 1 for each after, or 1
-			// for each when it is 0 (only S ids: "the same as" the 0 before the first).
-			per := ns + nc + (kd.fields if shared != 0 else 0)
-			same &= kd.fields < per
+			// The per-id form: 1 bit an id, and F for each that differs from the one before (from 0,
+			// the first).
+			per := ns + nc + kd.fields * runs
+			same := some == every && kd.fields < per
 			bits.put(&lw, u32(same), 1)
-			v.mask_saved += per - 1 - kd.fields if same else -1
+			planes := false
+			if !same {
+				// 2 bits for a field all ids agree on; else 2 and a flag each, or at least 9.
+				differ := int(intrinsics.count_ones(some ~ every))
+				if 2 * kd.fields + differ * min(ns + nc, 7) < per {
+					before := lw
+					from := bits.written(&lw)
+					bits.put(&lw, 1, 1)
+					planes_put(&lw, sc.masks, sc.s[:ns], sc.c[:nc], kd.fields, wk.planes)
+					planes = bits.written(&lw) - from - 1 < per
+					if !planes { lw = before }
+				}
+				if !planes { bits.put(&lw, 0, 1) }
+			}
 			if same {
+				v.mask_saved += per - 1 - kd.fields
 				when ODIN_TEST { if nc > 0 { shared_mask_at = bits.written(&lw) } }
 				mask_put(&lw, shared, kd.fields)
-			} else {
-				prev: u64
+			} else if !planes {
+				v.mask_saved -= 2
+				prev = 0
 				for list in ([2][]u32{sc.s[:ns], sc.c[:nc]}) {
 					for id in list {
 						mask := sc.masks[id]
@@ -1458,7 +1478,10 @@ encode_ops :: proc(s: ^Server, wk: ^Worker, p: ^Peer, cur, base: ^Snap, full: bo
 		if l.ratio != 0 {
 			bits.put(&w, u32(all), 1)
 			// An id with the base's row there codes the same either way.
-			if !all { for id in sc.c[:nc] { bits.put(&w, u32(l.rows[id] >= 0), 1) } }
+			if !all {
+				for id, i in sc.c[:nc] { wk.bits[i >> 6] |= u64(l.rows[id] >= 0) << uint(i & 63) }
+				bits.flags_put(&w, wk.bits, nc)
+			}
 		}
 		when WIRE_BIT_TRACE { bit_trace.masks += bits.written(&w) - at; at = bits.written(&w) }
 		kd.put(&w, cur.kinds[k].blk, nil if full else base.kinds[k].blk, s.max_n[k], &l)

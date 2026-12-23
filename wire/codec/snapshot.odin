@@ -36,11 +36,13 @@ package codec
 //   per kind, in the codec's wire order: 1 bit, 0 for no change. Else three id sets (bits.ids_put):
 //   spawned S (absent in the baseline), despawned D (present in it), changed C (present in both,
 //   some field differs); then, when S or C holds an id, the field masks: 1 bit, then 1 and one F-bit
-//   mask every S and C id has, or 0 and a mask per S and C id, in that order (1 bit for "the same
-//   as the previous mask", else 0 and F bits); a C mask is never 0; then, with a gap, a C id and a
-//   lane the kind codes as a difference, 1 bit for whether the kind extrapolates, and if so 1 bit for
-//   all of its C ids or else a bit for each, in order; then the kind's put. An extrapolated id's
-//   lanes may be coded against base + (base - prev) * offset / gap (codec.lane_pred).
+//   mask every S and C id has, or 0 and 1 bit for one of two forms over the S and C ids, in that
+//   order: 0 and a mask per id (1 bit for "the same as the previous mask", else 0 and F bits), or 1
+//   and per field a flag per id (bits.flags_put); a C mask is never 0; then, with a gap, a C id and
+//   a lane the kind codes as a difference, 1 bit for whether the kind extrapolates, and if so 1 bit
+//   for all of its C ids or else a flag for each (bits.flags_put); then the kind's put. An
+//   extrapolated id's lanes may be coded against base + (base - prev) * offset / gap
+//   (codec.lane_pred).
 //   The stream ends with zero bits up to the byte. A full snapshot has only S sets.
 //
 // The server's baseline for a client is the newest tick it acked and the server folded (view.odin
@@ -565,6 +567,79 @@ mask_get :: #force_inline proc "contextless" (r: ^bits.Reader, f: int) -> u64 {
 	return u64(bits.get(r, uint(f)))
 }
 
+// The masks of the S and C ids as one flag per id and field, field by field. words is
+// Worker.planes, 8 words per 64 ids, all clear on entry and on return.
+@(private)
+planes_put :: proc "contextless" (w: ^bits.Writer, masks: []u64, s, c: []u32, f: int, words: []u64) {
+	n := len(s) + len(c)
+	nw := (n + 63) / 64
+	to := mem.slice_to_bytes(words)
+	for g := 0; g < f; g += 8 {
+		// Eight fields at a time: a byte of the mask of each of eight ids makes a byte of flags for
+		// each of the eight fields.
+		m := min(f - g, 8)
+		x: u64
+		i := 0
+		for list in ([2][]u32{s, c}) {
+			for id in list {
+				x |= (masks[id] >> uint(g) & 255) << (uint(i & 7) * 8)
+				if i & 7 == 7 {
+					x = flip_8x8(x)
+					#no_bounds_check for b in 0 ..< m { to[b * nw * 8 + i >> 3] = u8(x >> (uint(b) * 8)) }
+					x = 0
+				}
+				i += 1
+			}
+		}
+		if n & 7 != 0 {
+			x = flip_8x8(x)
+			for b in 0 ..< m { to[b * nw * 8 + n >> 3] = u8(x >> (uint(b) * 8)) }
+		}
+		for b in 0 ..< m { bits.flags_put(w, words[b * nw:][:nw], n) }
+	}
+}
+
+// Bit j of byte i to bit i of byte j.
+@(private)
+flip_8x8 :: #force_inline proc "contextless" (v: u64) -> u64 {
+	x := v
+	t := (x ~ x >> 7) & 0x00AA00AA00AA00AA
+	x ~= t ~ t << 7
+	t = (x ~ x >> 14) & 0x0000CCCC0000CCCC
+	x ~= t ~ t << 14
+	t = (x ~ x >> 28) & 0x00000000F0F0F0F0
+	return x ~ t ~ t << 28
+}
+
+// words is the scratch of ids_put, all clear on entry and on return: S and C are disjoint, so there
+// are no more flags than ids.
+@(private)
+planes_get :: proc "contextless" (r: ^bits.Reader, sc: ^Kind_Scratch, f: int, words: []u64) -> Fault {
+	for id in sc.s[:sc.ns] { sc.masks[id] = 0 }
+	for id in sc.c[:sc.nc] { sc.masks[id] = 0 }
+	n := sc.ns + sc.nc
+	most: u64
+	for fi in 0 ..< uint(f) {
+		m, ok := bits.flags_get(r, words, n)
+		if !ok { return .Truncated if r.bad else .Mask }
+		most |= u64(m) << fi
+		for &word, wi in words[:(n + 63) / 64] {
+			for left := word; left != 0; left &= left - 1 {
+				i := wi * 64 + int(intrinsics.count_trailing_zeros(left))
+				sc.masks[sc.s[i] if i < sc.ns else sc.c[i - sc.ns]] ~= 1 << fi
+			}
+			word = 0
+		}
+	}
+	for id in sc.s[:sc.ns] { sc.masks[id] ~= most }
+	zero := false
+	for id in sc.c[:sc.nc] {
+		sc.masks[id] ~= most
+		zero |= sc.masks[id] == 0
+	}
+	return .Mask if zero else .None
+}
+
 // dst holds one ^#soa[]Kind per kind, max_n[k] long, in the codec's kind order; it must outlive
 // the client. An applied packet writes its spawned and changed entities there.
 client_init :: proc(c: ^Client, codec: ^Codec, max_n: []int, dst: []rawptr, allocator: mem.Allocator, log: transport.Log_Proc = nil) -> bool {
@@ -812,7 +887,12 @@ decode_kind :: proc(c: ^Client, k: int, base, before: ^Snap, ratio: i64, on_prev
 			if sc.nc > 0 && shared == 0 { return .Truncated if r.bad else .Mask }
 			for id in sc.s[:sc.ns] { sc.masks[id] = shared }
 			for id in sc.c[:sc.nc] { sc.masks[id] = shared }
+			when ODIN_TEST { mask_forms[.Shared] += 1 }
+		} else if bits.get(r, 1) == 1 {
+			if f := planes_get(r, sc, kd.fields, c.bits); f != .None { return f }
+			when ODIN_TEST { mask_forms[.Planes] += 1 }
 		} else {
+			when ODIN_TEST { mask_forms[.Each] += 1 }
 			prev: u64
 			for list, li in ([2][]u32{sc.s[:sc.ns], sc.c[:sc.nc]}) {
 				for id in list {
@@ -841,14 +921,19 @@ decode_kind :: proc(c: ^Client, k: int, base, before: ^Snap, ratio: i64, on_prev
 		whole: bool
 		l.prev, l.prev_n, whole = history_rows_lists(h, kd, base.tick, c.rows)
 		if !all {
-			for id in sc.c[:sc.nc] {
-				if bits.get(r, 1) == 0 {
+			most, ok := bits.flags_get(r, c.bits, sc.nc)
+			if !ok { return .Truncated if r.bad else .Id }
+			absent := false
+			for id, i in sc.c[:sc.nc] {
+				if id_has(c.bits, u32(i)) == most {
 					c.rows[id] = -1
 					continue
 				}
-				if !id_has(there, id) { return .Truncated if r.bad else .Id }
+				absent |= !id_has(there, id)
 				if whole { c.rows[id] = i32(id) }
 			}
+			mem.zero_slice(c.bits[:(sc.nc + 63) / 64])
+			if absent { return .Id }
 		}
 		if r.bad { return .Truncated }
 		when ODIN_TEST {
@@ -919,6 +1004,13 @@ Pred_Form :: enum { Base, Pred, All, Some, Gap, Whole }
 
 @(private, thread_local)
 pred_forms: [Pred_Form]int
+
+// ODIN_TEST: the forms of the masks the decoder read, declared as capture_forms is.
+@(private)
+Mask_Form :: enum { Shared, Each, Planes }
+
+@(private, thread_local)
+mask_forms: [Mask_Form]int
 
 when ODIN_TEST {
 	// Scratch kept per test thread on the heap, reused: a fresh allocation each capture would

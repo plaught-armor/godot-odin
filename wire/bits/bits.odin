@@ -439,6 +439,104 @@ ids_put_scan :: proc "contextless" (w: ^Writer, m: Id_Map, ids: []u32, scratch: 
 	}
 }
 
+// n flags, bit i of words[i / 64], n > 0. 1 bit, then 1 and the value they all have, or 0 and one
+// of two forms, whichever is cheaper: a 0 bit and the n flags, or a 1 bit, the value fewer of them
+// have, gamma(the count of those), 5 bits k and the gaps between them (the first's index, then
+// index - previous - 1), each in exp-Golomb of order k.
+//
+// The bits of words past n must be zero; flags_put clears words.
+flags_put :: proc "contextless" (w: ^Writer, words: []u64, n: int) {
+	nw := (n + 63) / 64
+	count := 0
+	for word in words[:nw] { count += int(intrinsics.count_ones(word)) }
+	if count == 0 || count == n {
+		put(w, 1 | u32(count == n) << 1, 2)
+		for &word in words[:nw] { word = 0 }
+		return
+	}
+	put(w, 0, 1)
+	rare := count * 2 <= n
+	flip := u64(0) if rare else ~u64(0)
+	if !rare { count = n - count }
+	last := ~u64(0) >> (uint(-n) & 63) // the bits of the last word below n
+	k := length(u32((n - count) / count)) - 1
+	head := 6 + gamma_bits(u32(count))
+	// Past a third the gaps cost more than the flags, or save next to nothing: no walk to find out.
+	gaps := count * 3 < n
+	if gaps {
+		cost := head
+		prev := -1
+		for wi in 0 ..< nw {
+			word := (words[wi] ~ flip) & (last if wi == nw - 1 else ~u64(0))
+			for word != 0 {
+				v := wi * 64 + int(intrinsics.count_trailing_zeros(word))
+				word &= word - 1
+				cost += egk_bits(u32(v - prev - 1), k)
+				prev = v
+			}
+		}
+		gaps = cost < n
+	}
+	put(w, u32(gaps), 1)
+	if gaps {
+		put(w, u32(rare), 1)
+		gamma_put(w, u32(count))
+		put(w, u32(k), 5)
+	}
+	prev := -1
+	for wi in 0 ..< nw {
+		word := words[wi]
+		words[wi] = 0
+		if !gaps {
+			nb := min(64, n - wi * 64)
+			put(w, u32(word), uint(min(nb, 32)))
+			if nb > 32 { put(w, u32(word >> 32), uint(nb - 32)) }
+			continue
+		}
+		word = (word ~ flip) & (last if wi == nw - 1 else ~u64(0))
+		for word != 0 {
+			v := wi * 64 + int(intrinsics.count_trailing_zeros(word))
+			word &= word - 1
+			egk_put(w, u32(v - prev - 1), k)
+			prev = v
+		}
+	}
+}
+
+// flags_get reads n flags as the set bits of words, all clear on entry, and most, the value of the
+// flags whose bit is clear: flag i is bit i of words, not when most is set. The set bits are the
+// fewer in the gap form, so a caller that visits them alone does little work. ok is false for a
+// code no writer makes or past the end; words is then clear.
+flags_get :: proc "contextless" (r: ^Reader, words: []u64, n: int) -> (most, ok: bool) {
+	if get(r, 1) == 1 {
+		most = get(r, 1) == 1
+		return most, !r.bad
+	}
+	nw := (n + 63) / 64
+	if get(r, 1) == 0 {
+		for wi in 0 ..< nw {
+			nb := min(64, n - wi * 64)
+			words[wi] = u64(get(r, uint(min(nb, 32))))
+			if nb > 32 { words[wi] |= u64(get(r, uint(nb - 32))) << 32 }
+		}
+		ok = !r.bad
+	} else {
+		most = get(r, 1) == 0
+		count := gamma_get(r)
+		k := uint(get(r, 5))
+		ok = !r.bad && int(count) <= n
+		at := -1
+		for _ in 0 ..< count {
+			if !ok { break }
+			at += int(egk_get(r, k)) + 1
+			ok = !r.bad && at < n
+			if ok { words[at >> 6] |= 1 << uint(at & 63) }
+		}
+	}
+	if !ok { for &word in words[:nw] { word = 0 } }
+	return
+}
+
 // gap_form picks the cheaper gap form for count gaps: exp-Golomb of order k at eg bits, or fixed
 // width, the width of widest (the gaps ORed), at count * width bits. Ties keep exp-Golomb. It
 // returns whether the fixed form wins and the 5-bit k or width.
