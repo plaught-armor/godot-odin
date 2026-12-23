@@ -827,7 +827,8 @@ decode_kind :: proc(c: ^Client, k: int, base, before: ^Snap, ratio: i64, on_prev
 	l := Lanes{s_ids = sc.s[:sc.ns], c_ids = sc.c[:sc.nc], masks = sc.masks, ids = sc.lanes}
 	if before != nil && sc.nc > 0 && kd.coded > 0 && bits.get(r, 1) == 1 {
 		all := bits.get(r, 1) == 1
-		l.prev, l.prev_n = history_rows_lists(h, kd, n, sc.c[:sc.nc], base.tick, c.rows)
+		whole: bool
+		l.prev, l.prev_n, whole = history_rows_lists(h, kd, n, sc.c[:sc.nc], base.tick, c.rows, all)
 		// A lane's extrapolation bit follows the packet's gap, so with no record every id stays.
 		if l.prev_n == 0 {
 			l.prev, l.prev_n = h.cur, n
@@ -842,7 +843,7 @@ decode_kind :: proc(c: ^Client, k: int, base, before: ^Snap, ratio: i64, on_prev
 			if !id_has(before.kinds[k].present, id) { return .Truncated if r.bad else .Id }
 		}
 		if r.bad { return .Truncated }
-		l.rows, l.ratio = c.rows, ratio
+		l.rows, l.ratio = nil if whole else c.rows, ratio
 	}
 	if f := kd.get(r, h.cur, n, &l); f != .None { return f }
 	// D+S: move the id from both lists to the changes, with every field. Both lists are sorted

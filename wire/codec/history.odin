@@ -285,18 +285,20 @@ history_gather_lists :: proc(h: ^History, kd: ^Kind, n: int, ids: []u32, set: []
 
 // The client's: where the rows of ids at the tick applied just before tick b are, in b's record:
 // the record's block, its slot count, and per id its slot in rows, or -1 for one the record does
-// not hold, which has the row it has at b. The last is all of them, with n 0, when b has none.
+// not hold, which has the row it has at b. The last is all of them, with n 0, when b has none. For
+// all, a dense record leaves rows alone and returns whole: each id is at its own slot.
 @(private)
-history_rows_lists :: proc "contextless" (h: ^History, kd: ^Kind, n: int, ids: []u32, b: u32, rows: []i32) -> (prev: []u8, prev_n: int) {
+history_rows_lists :: proc "contextless" (h: ^History, kd: ^Kind, n: int, ids: []u32, b: u32, rows: []i32, all: bool) -> (prev: []u8, prev_n: int, whole: bool) {
 	rec := h.rec[b % SNAP_RING]
-	if rec.tick != b || rec.m == 0 { return nil, 0 }
+	if rec.tick != b || rec.m == 0 { return nil, 0, false }
 	if rec.dense {
+		if all { return h.arena[rec.at:][:rec.m * kd.row], rec.m, true }
 		for id in ids { rows[id] = i32(id) }
 	} else {
 		for id in ids { rows[id] = -1 }
 		for id, i in record_ids(h, kd, rec) { rows[id] = i32(i) }
 	}
-	return h.arena[rec.at:][:rec.m * kd.row], rec.m
+	return h.arena[rec.at:][:rec.m * kd.row], rec.m, false
 }
 
 // The server's: the slot of id's row in the record rec, or -1 when it holds none.

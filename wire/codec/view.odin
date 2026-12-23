@@ -1335,6 +1335,12 @@ prev_rows :: proc(s: ^Server, wk: ^Worker, pk: ^Peer_Kind, k: int, ids: []u32, a
 	}
 	if can * PREV_MIN_SHARE < len(ids) { return false }
 	kd, n := &s.codec.kinds[k], s.max_n[k]
+	if rec := s.hist[k].rec[b % SNAP_RING]; can == len(ids) && b == a + 1 && rec.dense {
+		assert(rec.tick == b, "wire: codec: prev_rows: a ring tick has no record")
+		if rec.m * PREV_MIN_SHARE < len(ids) { return false } // m counts its changed ids
+		l.prev, l.prev_n, l.ratio = s.hist[k].arena[rec.at:][:n * kd.row], n, ratio
+		return true
+	}
 	l.prev, l.prev_n = history_rows(&s.hist[k], kd, n, ids, a, b, rows, wk.prevs[:n * kd.row])
 	if l.prev_n == 0 { return false }
 	moved := 0
