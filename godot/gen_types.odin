@@ -4165,6 +4165,8 @@ OpenXRSpatialComponentPlaneSemanticLabelList_PlaneSemanticLabel :: enum i64 {
 	PLANE_SEMANTIC_LABEL_WALL = 3,
 	PLANE_SEMANTIC_LABEL_CEILING = 4,
 	PLANE_SEMANTIC_LABEL_TABLE = 5,
+	PLANE_SEMANTIC_LABEL_DOOR = 6,
+	PLANE_SEMANTIC_LABEL_WINDOW = 7,
 }
 OpenXRSpatialComponentPolygon2DList :: distinct rawptr
 OpenXRSpatialContainerExtension :: distinct rawptr
@@ -4211,6 +4213,7 @@ OpenXRSpatialEntityTracker_EntityTrackingState :: enum i64 {
 	ENTITY_TRACKING_STATE_PAUSED = 2,
 	ENTITY_TRACKING_STATE_TRACKING = 3,
 }
+OpenXRSpatialFilterArchetype :: distinct rawptr
 OpenXRSpatialMarkerTrackingCapability :: distinct rawptr
 OpenXRSpatialMarkerTrackingCapability_MarkerTypeFlags :: distinct i64
 OpenXRSpatialMarkerTrackingCapability_MarkerTypeFlags_MARKER_QR_CODE :: OpenXRSpatialMarkerTrackingCapability_MarkerTypeFlags(1)
@@ -6554,6 +6557,11 @@ SplitContainer_DraggerVisibility :: enum i64 {
 SpotLight3D :: distinct rawptr
 SpringArm3D :: distinct rawptr
 SpringBoneCollision3D :: distinct rawptr
+SpringBoneCollision3D_CollideMode :: enum i64 {
+	COLLIDE_MODE_JOINT = 0,
+	COLLIDE_MODE_INSIDE = 1,
+	COLLIDE_MODE_CHAIN = 2,
+}
 SpringBoneCollisionCapsule3D :: distinct rawptr
 SpringBoneCollisionPlane3D :: distinct rawptr
 SpringBoneCollisionSphere3D :: distinct rawptr

@@ -79,16 +79,27 @@ Point a `.gdextension` file at the library, and `Walker` is an engine class GDSc
   runtime-only classes.
 - Virtuals that scripts override, engine singletons, editor plugins.
 - Hot reload, a build-on-save editor plugin, and editor help pages from your comments.
+- `await` in Odin: typed signals, timers and coroutines on stacks of their own (Linux x86_64).
+- Odin classes and `parallel_for` on any thread, with temp memory per thread.
+- Data-oriented tools: generational handle pools and sets over dense columns, and bulk calls for
+  physics bodies, MultiMesh and RenderingServer instances with no node each.
+- Compute shaders with std430 layouts checked at build time, and typed node paths generated from
+  your scenes.
+- Bulk save and load of whole tables in one checked file, with versioned columns.
 - Real-time audio: `_mix` and `_process` on the audio thread with no allocation or logging,
   checked and counted, lock-free rings to talk to them, and hot reload while they play.
-- Errors and warnings logged with the Odin file and line.
+- Server-authoritative netcode: encrypted UDP, quantized snapshot deltas, interest culling,
+  prediction and reconciliation, room codes with NAT traversal and a relay, connect tokens, cheat
+  flags with clips, and live network graphs (sockets are Linux only). See
+  [snapshot sync](docs/api/netsync.md).
+- Errors and warnings logged with the Odin file and line, and a crash report with the Odin stack.
 
 ## Status
 
 - **Engine:** Godot **4.7** or later. The core uses interface functions that 4.7 added
   (`classdb_construct_object3`, `classdb_register_extension_class6`, `variant_get_type_by_name`),
   so 4.6 and older will not load it. The bindings in `godot/gen_*` are generated from the
-  latest **4.9-dev** master (`4e91a806c8`, 2026-12-16); the example's tests pass on 4.7-stable,
+  latest **4.9-dev** master (`1d0a6fe97e`, 2026-12-22); the example's tests pass on 4.7-stable,
   4.8-stable and that 4.9-dev build. CI tests on 4.8-stable, the newest official release.
 - **Compiler:** Odin **dev-2026-12**. Older releases fail to build the core: it uses the
   `core:simd/x86` carry-less multiply, the `strconv` float flags and the pointer variants of
@@ -111,6 +122,7 @@ Each tag names the Odin release it builds with and the engine its bindings come 
 
 | Tag | Odin | Bindings from | Loads on |
 |---|---|---|---|
+| v0.4.0 | dev-2026-12 | 4.9-dev (`1d0a6fe97e`) | 4.7 or later |
 | v0.3.0 | dev-2026-12 | 4.9-dev (`4e91a806c8`) | 4.7 or later |
 | v0.2.0 | dev-2026-12 | 4.8-stable | 4.7 or later |
 | v0.1.0 | dev-2026-10 | 4.7.2-stable | 4.7 or later |

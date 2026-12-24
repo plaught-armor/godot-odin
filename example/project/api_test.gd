@@ -72,6 +72,9 @@ func _default_failures(values: Array, ours: Dictionary, older: bool) -> PackedSt
 		var api: int = ClassDB.class_get_api_type(c)
 		if api != ClassDB.API_CORE and api != ClassDB.API_EDITOR:
 			continue
+		# A class no API dump lists. 4.7 gives it two public methods, resume and is_valid.
+		if c == "GDScriptFunctionState":
+			continue
 		for m: Dictionary in ClassDB.class_get_method_list(c, true):
 			# An engine method the API dump leaves out, as LineEdit's _set_text.
 			if m.name.begins_with("_"):

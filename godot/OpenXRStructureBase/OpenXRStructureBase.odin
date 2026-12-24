@@ -10,4 +10,5 @@ OpenXRStructureBase :: godot.OpenXRStructureBase
 get_header         :: godot.open_xr_structure_base_get_header
 get_next           :: godot.open_xr_structure_base_get_next
 get_structure_type :: godot.open_xr_structure_base_get_structure_type
+has_structure_type :: godot.open_xr_structure_base_has_structure_type
 set_next           :: godot.open_xr_structure_base_set_next

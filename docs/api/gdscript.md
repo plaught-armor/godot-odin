@@ -34,7 +34,7 @@ no proc of the same name.
 | `range(a, b, step)` | `for i in a ..< b`, or `for i := a; i < b; i += step`. |
 | `char(code)` | `godot.string_chr(code)` |
 | `ord(char)` | `godot.string_unicode_at(&s, 0)`. For an Odin string, the first rune of `for r in s`. |
-| `Color8(r, g, b, a)` | `godot.color_from_rgba8(r, g, b, a)`. `a` has no default. |
+| `Color8(r, g, b, a)` | `godot.color_from_rgba8(r, g, b, a)` |
 | `convert(what, type)` | `godot.utility_type_convert(v, type)` |
 | `type_exists(name)` | `godot.class_db_class_exists(godot.class_db_singleton(), name)` |
 | `assert(condition, message)` | Odin's `assert`. A failure stops the process with a crash report, where a script goes on. |
