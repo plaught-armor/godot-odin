@@ -2,14 +2,14 @@
 
 Part of the [API outline](../api.md). The doc comment above each proc in the source is the full contract.
 
-Two parts do the work. `wire/` is plain Odin with no Godot in it, in eight packages:
+Two parts do the work. `wire/` is plain Odin with no Godot in it, in nine packages:
 `wire:bits` (the bit writer and reader), `wire:transport` (Linux UDP with `sendmmsg`/`recvmmsg`,
 GSO and GRO, or an in-process ring, and the log type), `wire:crypto` (Noise handshakes and
 sessions), `wire:endpoint` (connections, channels and fragments; channels live in the endpoint
-package, there is no `wire:channel`), `wire:codec` (the snapshot and input sync and the codec
-helpers), `wire:interest` (which entities a client may see), `wire:watch` (flags inputs no hand
-made), and `wire:replay` (a log of the last seconds, and clips of it). `tools/codecgen` writes the
-codec, the procs that quantize and bit-pack a game's synced structs. `godot/Netsync` is the Godot side: wire's
+package, there is no `wire:channel`), `wire:token` (connect tokens from a login server),
+`wire:codec` (the snapshot and input sync and the codec helpers), `wire:interest` (which entities a
+client may see), `wire:watch` (flags inputs no hand made), and `wire:replay` (a log of the last
+seconds, and clips of it). `tools/codecgen` writes the codec, the procs that quantize and bit-pack a game's synced structs. `godot/Netsync` is the Godot side: wire's
 log messages turned into engine errors, and the frame loop that ties snapshots and inputs to an
 endpoint's channels.
 
@@ -206,6 +206,57 @@ that changes its channel list or anything else on the wire mixes that into the h
   can read packets, inject them, and take over a connection.** Use it only in-process (the ring
   transport), on a LAN you control, or between trusted hosts, such as a server and a relay inside
   one data center.
+
+### Connect tokens
+
+By default a server takes anyone who reaches it with the right build. A game with its own login server
+can demand a connect token instead, and then only players that login server let in get a connection.
+The login server and the game server share a `token.Key`; for each player who has logged in, the login
+server makes a ticket for one game server:
+
+```odin
+expires := time.time_to_unix(time.now()) + 60 // long enough to connect, at most an hour
+ticket, ok := token.issue(&token_key, server_public, account_id, expires)
+if !ok { return }
+text := token.ticket_text(ticket) // base64, for the reply to the player over HTTPS
+```
+
+The game server sets the same key before `endpoint.open`:
+
+```odin
+cfg.tokens, cfg.token_key = true, token_key
+```
+
+The player's client passes the ticket on, which also names the server's public key:
+
+```odin
+ticket, ok := token.ticket_parse(text)
+if !ok || !endpoint.connect(&ep, server_addr, nil, now_ns, &ticket) { return }
+```
+
+The server's `Connected` event then holds `player`, the number the login server gave `issue`, and
+`token`, up to 136 bytes of the game's own that it may add (a team, a skin, a rank). Trust those rather
+than anything the client says about itself.
+
+- A token works once. Each connect needs a new one, a reconnect too. The server forgets a used token
+  only after it has expired. It remembers them in memory, per endpoint, so make a new `token_key`
+  (`token.key_generate`) each time a game server starts, and tell the login server.
+- A token copied off the network is useless: the secret that goes with it never leaves the ticket,
+  and the handshake fails without it. The ticket itself is the player's way in, so it travels over
+  HTTPS only. In `.Plaintext` there is no handshake, and whoever copies a token can use it first.
+- **The token key never goes in a client build.** Whoever has it can let anyone in; `endpoint.open`
+  refuses a client that has one.
+- The server opens the token before the handshake's elliptic curve work and before the limit on all
+  hellos, so a flood of hellos with forged tokens takes no connection slot and about 0.6 µs each. A
+  forged handshake costs a server without tokens about 65 µs (`wire/bench hello`).
+- The two clocks must agree to within the life of a token. A client that comes too late is refused
+  with `.Token_Expired`; the other reasons are `.Token_Missing`, `.Token_Bad` (forged, or for another
+  server) and `.Token_Used`. A ticket for a server that takes none gives `.Config_Mismatch`.
+- `token_table` is how many used tokens the server can remember, at least 1024. With the table full
+  it refuses new clients as `.Full` and logs an error. Tokens that live a minute keep it nearly empty.
+
+A login server in another language makes the 296 bytes itself: the layout is at the top of
+`wire/token/token.odin`. It needs XChaCha20-Poly1305, which libsodium has.
 
 ### Ciphers
 
@@ -1030,6 +1081,7 @@ clip's buffer.
 |---|---|
 | Channels, per connection | `chunks_per_conn × FRAG_BYTES` + `chunks_per_conn × 2` + `sent_packets × 88`, plus `2 × 256 × 144` for each `.Reliable` channel |
 | All connections | that, plus 64, times `max_conns`; plus a record of about 13 KiB per connection (its handshake state, keys, and the hello payload it holds while pending) |
+| Connect tokens (`Config.tokens`) | 200 bytes per connection, and 16 for each of `token_table` used tokens (at least 1024) |
 | UDP receive pool | `rx_slots × MTU_MAX` (1472), or `rx_slots × GRO_SLOT_BYTES` (64 KiB) with GRO on |
 | io_uring receive pool (`.Uring`) | `nbufs × stride`: `nbufs` is `rx_slots` rounded up to a power of two, and `stride` is `URING_HDR` (112) plus the UDP slot, rounded up to 64; plus a 16-byte buffer-ring entry per buffer, the ring (4 submissions, `2 × nbufs` completions), and `nbufs` Datagram views (`× GSO_MAX_SEGMENTS` with GRO on) |
 | Snapshot ring | `SNAP_RING × max_n × slot bytes` per kind on each side, plus one more snapshot (two on the client) and 24 bytes per id of bitsets, ranks, ids and masks; plus one `MAX_MESSAGE` buffer on the server |
@@ -1383,4 +1435,4 @@ mispredictions replaying 600 × D ticks otherwise.
 4. Done: replication with interest culling: each client gets only the entities it may see, so hidden information never reaches it.
 5. Done: client prediction and reconciliation, with a clock that keeps the inputs on time and smoothed corrections.
 6. Done: bot detection that flags players rather than banning them (`wire:watch`), and clips of what they did (`wire:replay`).
-7. NAT traversal, connect tokens, and tools to inspect traffic.
+7. Connect tokens from a login server are done (`wire:token`). Next: NAT traversal, and tools to inspect traffic.

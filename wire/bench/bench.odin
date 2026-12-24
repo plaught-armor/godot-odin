@@ -279,8 +279,8 @@ bench_seal :: proc(cipher: crypto.Cipher, n: int, tag_bytes := crypto.TAG_BYTES)
 main :: proc() {
 	// "wbench snapshot" runs only the codec rows, "wbench messages" only the message rows, for
 	// profiling them, "wbench io" only the cipher, transport and endpoint rows, "wbench uring" only the .Uring gate and "wbench flood" only the flood gate
-	// (flood.odin), "wbench rekey" only the rekey rows (rekey.odin), "wbench view" only the culling
-	// and budget rows (view.odin), "wbench layout" only the layout rows (layout.odin), "wbench predict" only the
+	// (flood.odin), "wbench rekey" only the rekey rows (rekey.odin), "wbench hello" only the forged
+	// hello rows (hello.odin), "wbench view" only the culling and budget rows (view.odin), "wbench layout" only the layout rows (layout.odin), "wbench predict" only the
 	// prediction rows (predict.odin), "wbench watch" only the watch rows (watch.odin), "wbench record" only the record and replay
 	// rows (record.odin). Every row runs even when a gate before it failed; the failures are printed
 	// together at the end, and any fails the run.
@@ -291,6 +291,7 @@ main :: proc() {
 	case "flood": bench_flood()
 	case "predict": bench_predict()
 	case "rekey": bench_rekey()
+	case "hello": bench_hello()
 	case "record": bench_record()
 	case "watch": bench_watch()
 	case "view": bench_view()
@@ -317,6 +318,7 @@ main :: proc() {
 		if arg != "snapshot" && arg != "messages" { bench_io() }
 		if arg == "" {
 			bench_rekey()
+			bench_hello()
 			bench_uring()
 			bench_flood()
 			bench_view()

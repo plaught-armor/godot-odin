@@ -104,11 +104,11 @@ Cipher :: enum u8 {
 }
 
 @(private)
-noise_protocol :: proc "contextless" (c: Cipher) -> string {
+noise_protocol :: proc "contextless" (c: Cipher, psk := false) -> string {
 	#partial switch c {
-	case .AES: return "Noise_NK_25519_AESGCM_BLAKE2s"
+	case .AES: return "Noise_NKpsk0_25519_AESGCM_BLAKE2s" if psk else "Noise_NK_25519_AESGCM_BLAKE2s"
 	}
-	return "Noise_NK_25519_ChaChaPoly_BLAKE2s"
+	return "Noise_NKpsk0_25519_ChaChaPoly_BLAKE2s" if psk else "Noise_NK_25519_ChaChaPoly_BLAKE2s"
 }
 
 cipher_name :: proc "contextless" (c: Cipher) -> string {
@@ -565,24 +565,26 @@ Handshake :: struct {
 }
 
 // handshake_client_begin writes message 1 into dst, which must hold HANDSHAKE_OVERHEAD +
-// len(payload) bytes.
-handshake_client_begin :: proc(h: ^Handshake, cipher: Cipher, server_public: Key, prologue, payload, dst: []u8) -> (msg: []u8, ok: bool) {
+// len(payload) bytes. With psk, a secret both sides already share, the handshake is NKpsk0: message 1
+// opens only for a server that has it too, and only a client that has it can write one.
+handshake_client_begin :: proc(h: ^Handshake, cipher: Cipher, server_public: Key, prologue, payload, dst: []u8, psk: ^Key = nil) -> (msg: []u8, ok: bool) {
 	rs: ecdh.Public_Key
 	pk := server_public
 	if !ecdh.public_key_set_bytes(&rs, .X25519, pk[:]) { return }
-	if noise.handshake_init(&h.hs, true, prologue, nil, &rs, noise_protocol(cipher)) != .Ok { return }
+	if noise.handshake_init(&h.hs, true, prologue, nil, &rs, noise_protocol(cipher, psk != nil), psk[:] if psk != nil else nil) != .Ok { return }
 	h.active = true
 	m, st := noise.handshake_write_message(&h.hs, payload, dst)
 	if st != .Ok && st != .Handshake_Pending { handshake_reset(h); return }
 	return m, true
 }
 
-// handshake_server_read reads message 1 and returns its payload, written into dst.
-handshake_server_read :: proc(h: ^Handshake, cipher: Cipher, kp: ^Keypair, prologue, msg, dst: []u8) -> (payload: []u8, ok: bool) {
+// handshake_server_read reads message 1 and returns its payload, written into dst. psk: as in
+// handshake_client_begin; both sides have one, or neither.
+handshake_server_read :: proc(h: ^Handshake, cipher: Cipher, kp: ^Keypair, prologue, msg, dst: []u8, psk: ^Key = nil) -> (payload: []u8, ok: bool) {
 	s: ecdh.Private_Key
 	defer ecdh.private_key_clear(&s)
 	if !ecdh.private_key_set_bytes(&s, .X25519, kp.private[:]) { return }
-	if noise.handshake_init(&h.hs, false, prologue, &s, nil, noise_protocol(cipher)) != .Ok { return }
+	if noise.handshake_init(&h.hs, false, prologue, &s, nil, noise_protocol(cipher, psk != nil), psk[:] if psk != nil else nil) != .Ok { return }
 	h.active = true
 	if len(msg) < HANDSHAKE_OVERHEAD || len(dst) < len(msg) - HANDSHAKE_OVERHEAD { handshake_reset(h); return }
 	p, st := noise.handshake_read_message(&h.hs, msg, dst[:len(msg) - HANDSHAKE_OVERHEAD])
