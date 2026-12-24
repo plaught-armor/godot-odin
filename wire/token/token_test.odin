@@ -97,3 +97,38 @@ test_token_text :: proc(t: ^testing.T) {
 	_, parsed := ticket_parse(string(twin[:]))
 	testing.expect(t, !parsed, "spare bits set, and it still parses")
 }
+
+// A token works once, for as long as it is remembered, and a full table takes no more.
+@(test)
+test_token_used :: proc(t: ^testing.T) {
+	NOW :: 1000
+	key, server := key_generate(), counted(crypto.Key, 1)
+	u: Used
+	if !used_init(&u, 2) { testing.fail_now(t, "no memory") }
+	defer used_destroy(&u)
+	ticket :: proc(key: ^Key, server: crypto.Key, expires: i64) -> [SEALED_BYTES]u8 {
+		a, _ := issue(key, server, 7, expires)
+		return a.sealed
+	}
+	verdict :: proc(key: ^Key, server: crypto.Key, u: ^Used, sealed: [SEALED_BYTES]u8, now: i64) -> Verdict {
+		sealed := sealed
+		_, v := read(key, server, u, sealed[:], now)
+		return v
+	}
+	late, long := ticket(&key, server, NOW), ticket(&key, server, NOW + LIFE_MAX_S + 1)
+	testing.expect_value(t, verdict(&key, server, &u, late, NOW), Verdict.Expired)
+	testing.expect_value(t, verdict(&key, server, &u, long, NOW), Verdict.Too_Long)
+	testing.expect_value(t, verdict(&key, counted(crypto.Key, 2), &u, late, NOW), Verdict.Bad)
+	a, b, c := ticket(&key, server, NOW + 1), ticket(&key, server, NOW + LIFE_MAX_S), ticket(&key, server, NOW + 60)
+	for _ in 0 ..< 2 { testing.expect_value(t, verdict(&key, server, &u, a, NOW), Verdict.Ok) }
+	testing.expect_value(t, used_add(&u, id_of(a[:]), NOW + 1, NOW), Verdict.Ok)
+	testing.expect_value(t, used_add(&u, id_of(a[:]), NOW + 1, NOW), Verdict.Used)
+	testing.expect_value(t, verdict(&key, server, &u, a, NOW), Verdict.Used)
+	testing.expect_value(t, used_add(&u, id_of(b[:]), NOW + LIFE_MAX_S, NOW), Verdict.Ok)
+	testing.expect_value(t, verdict(&key, server, &u, c, NOW), Verdict.Full)
+	testing.expect_value(t, used_add(&u, id_of(c[:]), NOW + 60, NOW), Verdict.Full)
+	// a's place is free KEEP_S after it expired, and not before.
+	testing.expect_value(t, used_add(&u, id_of(c[:]), NOW + 60, NOW + KEEP_S), Verdict.Full)
+	testing.expect_value(t, used_add(&u, id_of(c[:]), NOW + 60, NOW + 1 + KEEP_S), Verdict.Ok)
+	testing.expect_value(t, verdict(&key, server, &u, b, NOW + 1 + KEEP_S), Verdict.Used)
+}

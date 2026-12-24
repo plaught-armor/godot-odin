@@ -533,7 +533,7 @@ Endpoint :: struct {
 	ticket:     token.Ticket, // client: while connecting with one
 	has_ticket: bool,
 	grants:     []Grant, // server, Config.tokens: per connection slot
-	used:       Used_Tokens,
+	used:       token.Used,
 	side:       Side, // set it between polls
 	token_logged: bit_set[Refuse_Reason; u16],
 }

@@ -23,7 +23,7 @@ package token
 //     the pre-shared key (NKpsk0). Someone who copies a token off the network cannot use it.
 //   - A server drops a forged token before the handshake's elliptic curve work, so forged hellos
 //     take no connection slot and little time.
-//   - A token works once (endpoint keeps the used ones until they expire), and for at most LIFE_MAX_S.
+//   - A token works once (a server keeps the used ones until they expire: Used), and for at most LIFE_MAX_S.
 // In endpoint's .Plaintext mode there is no handshake to put the secret in, so there whoever copies
 // a token can use it first.
 //
@@ -119,7 +119,7 @@ seal :: proc(key: ^Key, t: ^Ticket, player: u64, expires: i64, data: []u8, nonce
 
 // Game server: opens the sealed part of a ticket made for the server with this public key. False
 // for one that is forged, damaged, or made with another key or for another server. It checks neither
-// the time nor whether the token was used: endpoint does.
+// the time nor whether the token was used: read does.
 @(require_results)
 open :: proc(key: ^Key, server: crypto.Key, sealed: []u8) -> (g: Grant, ok: bool) {
 	if len(sealed) != SEALED_BYTES { return }

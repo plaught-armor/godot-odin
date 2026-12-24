@@ -361,7 +361,7 @@ test_token_stolen :: proc(t: ^testing.T) {
 	testing.expect(t, door_enter(t, &d, &ticket), "the player's own token was spent by the thief")
 }
 
-// A full table lets nobody in until a token in it has expired, and TOKEN_KEEP_S more: a second
+// A full table lets nobody in until a token in it has expired, and token.KEEP_S more: a second
 // connection with the same token could still confirm until then.
 @(test)
 test_token_table_full :: proc(t: ^testing.T) {
@@ -378,7 +378,7 @@ test_token_table_full :: proc(t: ^testing.T) {
 	testing.expect(t, !door_enter(t, &d, &third) && d.p.rc.refuse == .Full)
 	testing.expect_value(t, d.p.s.stats.token_full, 1)
 	testing.expect(t, logs_have("all 2 places"))
-	unix_test += 60 + TOKEN_KEEP_S - 1
+	unix_test += 60 + token.KEEP_S - 1
 	testing.expect(t, !door_enter(t, &d, &third) && d.p.rc.refuse == .Full)
 	unix_test += 1
 	testing.expect(t, door_enter(t, &d, &third))
