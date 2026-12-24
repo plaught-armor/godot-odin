@@ -730,7 +730,7 @@ endpoint_free :: proc(e: ^Endpoint) {
 
 // Connections ----------------------------------------------------------------------------------
 
-@(private)
+// The handle of connection slot ci, of 0 ..< len(conns): one of no connection when the slot has none.
 handle_of :: #force_inline proc "contextless" (e: ^Endpoint, ci: int) -> Conn_Handle {
 	return {u32(ci), e.conns[ci].gen}
 }

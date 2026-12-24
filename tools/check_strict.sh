@@ -44,7 +44,7 @@ names=()
 list=$(printf '%s\n' "${names[@]}" | sort -u | paste -sd,)
 odin check "$work/all" "${flags[@]}" -vet-packages:"$list" -collection:repo="$repo" -collection:wire="$repo/wire"
 
-for dir in bench meetd meet/nat; do
+for dir in bench meetd netreport meet/nat; do
 	odin check "$repo/wire/$dir" "${flags[@]}"
 done
 

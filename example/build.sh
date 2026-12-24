@@ -226,7 +226,7 @@ wire_test() {
 }
 for pkg in ../wire ../wire/*/; do
 	pkg=${pkg%/}
-	case $pkg in ../wire/bench | ../wire/meetd) continue ;; esac
+	case $pkg in ../wire/bench | ../wire/meetd | ../wire/netreport) continue ;; esac
 	if ! compgen -G "$pkg/*.odin" >/dev/null; then continue; fi
 	wire_test "$pkg"
 done
@@ -257,6 +257,7 @@ codecs=(
 	"codec/codec_gen_msg_one_test.odin|../wire/codec --package codec --wire ../ --prefix one_ --message Test_Purchase --seed 0x6d73"
 	"codec/codec_gen_msg_plain_test.odin|../wire/codec --package codec --wire ../ --prefix plainmsg_ --message Test_Purchase --message Test_Chat --message Test_Wrap --no-shuffle"
 	"replay/codec_gen_test.odin|../wire/replay --package replay --wire ../ --prefix rep_ --state Rep_Ship --state Rep_Mine --input Rep_Move --input Rep_Fire --seed 0x5e1a"
+	"inspect/codec_gen_test.odin|../wire/inspect --package inspect --wire ../ --prefix cap_ --state Cap_Ship --state Cap_Mine --input Cap_Move --message Cap_Buy --message Cap_Say --seed 0xca9e"
 )
 for entry in "${codecs[@]}"; do
 	file=${entry%%|*}
