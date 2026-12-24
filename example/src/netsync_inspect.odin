@@ -35,6 +35,25 @@ net_real_path :: proc(path: string) -> string {
 	return godot.utf8_string(global, context.temp_allocator)
 }
 
+// Monitors in a group that has some already are refused whole, with an error, and what was there
+// stays: a server's own, and a graph the game added, which is found only after nine were added.
+net_monitors_refused :: proc(s: ^Net_Sim) -> bool {
+	p := godot.performance_singleton()
+	id := godot.name_of("Test game/players")
+	defer godot.destroy[.STRING_NAME](&id)
+	seven := 7.0
+	read := godot.callable_data(&seven, proc(v: ^f64) -> f64 { return v^ }, nil)
+	godot.performance_add_custom_monitor(p, id, read)
+	godot.destroy[.CALLABLE](&read)
+	defer godot.performance_remove_custom_monitor(p, id)
+	for group in ([?]string{"Test server", "Test game"}) {
+		m: Netsync.Monitors
+		if Netsync.server_monitors(&m, &s.server, &s.se, s.now, group) { Netsync.monitors_remove(&m); return false }
+		if m.e != nil { return false }
+	}
+	return net_monitor("Test server/players") == 0 && net_monitor("Test game/players") == 7 && net_monitor("Test game/in per second") == -1
+}
+
 // The monitors of both sides at 10% loss, over three looks: each against what the endpoints counted
 // since the one before. None before they are added, none after they are removed.
 net_case_monitors :: proc() -> (string, bool) {
@@ -50,6 +69,7 @@ net_case_monitors :: proc() -> (string, bool) {
 		return "monitors: refused", false
 	}
 	zero := net_monitor("Test server/players") == 0 && net_monitor("Test client/out per second") == 0
+	if !net_monitors_refused(s) { return "monitors: a second group of the same name was not refused", false }
 	was_s, was_c := s.se.stats, s.ce.stats
 	snap_bytes, snaps := s.server.snap.stats.bytes_out, s.server.snap.stats.fulls + s.server.snap.stats.deltas
 	last := s.now
