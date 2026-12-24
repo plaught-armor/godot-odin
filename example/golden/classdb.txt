@@ -439,6 +439,14 @@ class Blank : RefCounted
   method table() -> Dictionary usage=6 flags=1
   method writes() -> int usage=6 flags=1
   signal emptied() -> Nil usage=6 flags=1
+class Countdown : RefCounted
+  property start: int usage=6
+    get get_start set set_start
+  method _iter_get(at: Nil usage=131078) -> int usage=6 flags=1
+  method _iter_init(iter: Array usage=6) -> bool usage=6 flags=1
+  method _iter_next(iter: Array usage=6) -> bool usage=6 flags=1
+  method get_start() -> int usage=6 flags=5
+  method set_start(value: int usage=6) -> Nil usage=6 flags=1
 class ExamplePlugin : EditorPlugin (not instantiable)
 class FloorSpace : PhysicsDirectSpaceState3DExtension
 class Gauge : Resource

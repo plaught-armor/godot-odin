@@ -1783,3 +1783,25 @@
 	<constants>
 	</constants>
 </class>
+<class name="Countdown" inherits="RefCounted">
+	<brief_description>Counts from [code]start[/code] down to 1.</brief_description>
+	<description>The loop's place is in the Array the engine passes, not in the struct, so two loops can walk one Countdown at once.</description>
+	<methods>
+		<method name="_iter_init">
+			<description>Both answer whether there is a value to read.</description>
+		</method>
+		<method name="_iter_next">
+			<description></description>
+		</method>
+		<method name="_iter_get">
+			<description></description>
+		</method>
+	</methods>
+	<members>
+		<member name="start" type=""></member>
+	</members>
+	<signals>
+	</signals>
+	<constants>
+	</constants>
+</class>

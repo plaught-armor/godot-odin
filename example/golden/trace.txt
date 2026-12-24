@@ -300,6 +300,11 @@ class Blank
   set_rows(Array(1, 2, 3)) = null
   table() = {}
   writes() = 0
+class Countdown
+  str "<Countdown#id>"
+  property start: 0 then 3
+  get_start() = 3
+  set_start(3) = null
 class FloorSpace
   str "<FloorSpace#id>"
 class Gauge

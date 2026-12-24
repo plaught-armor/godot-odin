@@ -94,6 +94,7 @@ func _initialize() -> void:
 	_stops("an object with no _iter_get", Unread.new(), [], "odin: a value being walked cannot be read")
 	_check_freed()
 	_check_kept()
+	_check_odin_class()
 	OS.remove_logger(_counter)
 	if _failures == 0:
 		print("walk: PASS %d checks" % _checks)
@@ -237,3 +238,21 @@ func _check_kept() -> void:
 	hook.call(into)
 	hook.call(into)
 	_expect("a Callable made on the temp allocator", into, [7, 7])
+
+
+# An Odin class with the `_iter_` methods, walked by GDScript and by `variant_next`.
+func _check_odin_class() -> void:
+	var down: Countdown = Countdown.new()
+	down.start = 3
+	var pairs: Array = []
+	for a: int in down:
+		for b: int in down:
+			pairs.append(a * 10 + b)
+	_expect("two loops over one Odin object", pairs, [33, 32, 31, 23, 22, 21, 13, 12, 11])
+	var seen: Array = []
+	_expect("steps of variant_next over it", _looper.walk(down, seen.append), 3)
+	_expect("variant_next over it", seen, [3, 2, 1])
+	down.start = 0
+	for a: int in down:
+		seen.append(a)
+	_expect("a loop over an empty one", seen, [3, 2, 1])
