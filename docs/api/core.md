@@ -108,6 +108,40 @@ it is made, before the engine can send or take an RPC for it, and again after a 
 godot.method(c, "ping", ping, {"n"}, rpc = {mode = .ANY_PEER, transfer = .UNRELIABLE_ORDERED, call_local = true, channel = 1})
 ```
 
+`rpc(self, f, values...)` calls the RPC `f` on every connected peer, and `rpc_id(self, peer, f,
+values...)` on one, as `f.rpc(values...)` and `f.rpc_id(peer, values...)` do in GDScript. `f` is the
+proc given to `method`, and returns nothing. The compiler checks the values against its parameters,
+so a wrong type or count fails the build. Both answer the engine's `Error`. A proc that `method` did
+not register with an `rpc` mode logs an error and answers `.ERR_UNCONFIGURED`.
+
+```odin
+godot.rpc(self, ping, 5)
+godot.rpc_id(self, 1, ping, 5) // the server
+```
+
+### Calls by name
+
+For a method or property that Odin cannot name, such as a script's. The values are plain Odin
+values, converted as `variant` does and copied, so you keep yours. `object` is an Odin instance or an
+engine object, and every name is a constant. For a name made at run time, use `object_call` and the
+other engine methods, which take Variants.
+
+| Call | GDScript | Use |
+|---|---|---|
+| `call(object, "name", values...)` | `object.call("name", ...)` | Calls the method and drops its result. A missing method or a refused value logs an error. |
+| `call_ret(object, "name", values...) -> Variant` | the same | Calls the method for its result, which you own: read it, then destroy it. |
+| `call_deferred(object, "name", values...)` | `object.call_deferred("name", ...)` | Calls the method at the end of the frame, unless the object is freed first. |
+| `call_group(tree, "group", "name", values...)` | `get_tree().call_group(...)` | Calls the method of every node in the group that has it. |
+| `set(object, "name", value)` | `object.set("name", value)` | Sets the property. A property the object does not have is ignored. |
+| `set_deferred(object, "name", value)` | `object.set_deferred("name", value)` | Sets it at the end of the frame. |
+| `tween_property(tween, object, "path", value, seconds) -> PropertyTweener` | `tween.tween_property(...)` | Moves the property to `value`. `path` can name a part, such as `"position:x"`. `value` must have the property's own type, except that the engine converts between an integer and a float. You own the reference of the result: release it. |
+
+```odin
+godot.call(door, "open", 0.5, "key")
+godot.set_deferred(shape, "disabled", true)
+godot.release(godot.tween_property(tween, self, "position:x", 40.0, 0.5))
+```
+
 Ownership across a registered method:
 
 - Counted parameters (String, Array...) are borrowed for the call. A return is handed to the caller.

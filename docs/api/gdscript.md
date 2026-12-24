@@ -53,7 +53,9 @@ no proc of the same name.
 | `@export`, `@onready` | [Fields](core.md#fields) and their tags |
 | `var x: set = f`, `var x: set(value): ...` | `godot.on_set(c, "x", hook)` before `godot.fields`: the hook runs after each write, with the value before; see [A hook on a write](core.md#a-hook-on-a-write). |
 | `var x: get = f` | `godot.property(c, "x", get, set)`; see [Methods and properties](core.md#methods-and-properties) |
-| `@rpc` | [Methods and properties](core.md#methods-and-properties) |
+| `@rpc` | The `rpc` argument of `godot.method`; see [Methods and properties](core.md#methods-and-properties) |
+| `f.rpc(x)`, `f.rpc_id(peer, x)` | `godot.rpc(self, f, x)`, `godot.rpc_id(self, peer, f, x)`, checked against `f`'s parameters |
+| `obj.call("f", x)`, `obj.set("p", x)`, `call_deferred`, `set_deferred`, `call_group`, `tween_property` | The procs of the same names, with plain Odin values; see [Calls by name](core.md#calls-by-name) |
 | `@tool` | The default. `Options.runtime` turns it off; see [Options](core.md#options). |
 | `signal`, `emit`, `connect` | [Signals and Callables](core.md#signals-and-callables) |
 | `await` | `godot.await`, `godot.wait_seconds`; see [Coroutines and waits](runtime.md#coroutines-and-waits) |

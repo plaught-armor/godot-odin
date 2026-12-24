@@ -1324,6 +1324,7 @@ def emit_calls():
         out.append(f"\twhen COUNT > {k} {{ take_slot(intrinsics.type_proc_parameter_type(P, FIRST + {k}), COUNT, {k}, slots, own, made, built) }}\n")
     out.append("}\n")
     out.append(emit_signal_calls())
+    out.append(emit_dynamic_calls())
     return "".join(out)
 
 
@@ -1367,6 +1368,63 @@ def emit_signal_calls():
                    "\treturn is_connected_hook(object_from(from), s.name, self, f)\n}\n")
     return "".join(out)
 
+
+def emit_dynamic_calls():
+    """call / call_ret / call_deferred / call_group by name and rpc / rpc_id by proc, with plain Odin
+    values: one overload per number of values. See godot/dynamic.odin."""
+    most = MOST_PARAMS - 1
+    group = lambda name: ", ".join(f"{name}_{n}" for n in range(most + 1))
+    out = ["\n// Calls method `name` of `self`'s object, an Odin instance or an engine object, with plain Odin\n"
+           "// values, as GDScript's `obj.call(\"name\", values...)` does, and drops what it returns. The engine\n"
+           "// checks the values as the call runs, and logs an error when the method is missing or refuses\n"
+           "// one. A method Odin can name is better called as a proc, which the compiler checks.\n"
+           "call :: proc{" + group("call") + "}\n\n"
+           "// `call` for the method's result, a Variant the caller owns: read it, then destroy it.\n"
+           "call_ret :: proc{" + group("call_ret") + "}\n\n"
+           "// Calls once at the end of this frame, on the main thread, as GDScript's `call_deferred` does.\n"
+           "// `call_deferred(self, \"name\", values...)` calls a method of `self`'s object by name, with plain Odin\n"
+           "// values. `call_deferred(self, f, binds..)` calls the proc `f` with `self`, an Odin instance, and\n"
+           "// `call_deferred(f, binds..)` a plain proc; their Variants are all of `f`'s arguments and move in,\n"
+           "// as `callable`'s do. The engine skips the call if `self`'s object is freed first.\n"
+           "call_deferred :: proc{call_deferred_method, call_deferred_proc, " + group("call_deferred") + "}\n\n"
+           "// Calls method `name` of every node in `group` with plain Odin values, as GDScript's\n"
+           "// `get_tree().call_group(\"group\", \"name\", values...)` does. Nodes without the method are skipped.\n"
+           "call_group :: proc{" + group("call_group") + "}\n\n"
+           "// Calls RPC `f` of `self`'s node on every connected peer, as GDScript's `f.rpc(values...)` does.\n"
+           "// `f` is the proc `method` registered with an `rpc` mode, and returns nothing; the compiler checks\n"
+           "// the values against its parameters. The engine logs the error it answers.\n"
+           "rpc :: proc{" + group("rpc") + "}\n\n"
+           "// `rpc` on one peer: 1 is the server, and a negative id every peer but that one.\n"
+           "rpc_id :: proc{" + group("rpc_id") + "}\n"]
+    for n in range(most + 1):
+        out.append(emit_dynamic_arity(n))
+    return "".join(out)
+
+
+def emit_dynamic_arity(n):
+    """The forms of `emit_dynamic_calls` that take `n` values."""
+    plain = "".join(f", a{i}: $A{i}" for i in range(n))
+    typed = "".join(f", a{i}: A{i}" for i in range(n))
+    shape = "proc(^T" + "".join(f", $A{i}" for i in range(n)) + ")"
+    pack = f"\targs: [{n}]Variant = ---\n" if n else ""
+    pack += "".join(f"\tvariant_into(&args[{i}], a{i})\n" for i in range(n))
+    args = "args[:]" if n else "nil"
+    named = "self: $S, $name: string" + plain
+    forms = [
+        (f"call_{n}", named, "", f"\tret := dynamic_call(object_from(self), intern(name), {args})\n\tgde.variant_destroy(&ret)\n"),
+        (f"call_ret_{n}", named, " -> Variant", f"\treturn dynamic_call(object_from(self), intern(name), {args})\n"),
+        (f"call_deferred_{n}", named, "", f"\tdynamic_deferred(object_from(self), intern(name), {args})\n"),
+        (f"call_group_{n}", "tree: SceneTree, $group, $name: string" + plain, "",
+         f"\tdynamic_group(tree, intern(group), intern(name), {args})\n"),
+        (f"rpc_{n}", f"self: ^$T, $f: {shape}{typed}, loc := #caller_location", " -> Error", f"\treturn rpc_send(object_of(self), 0, rpc_slot(f), {args}, loc)\n"),
+        (f"rpc_id_{n}", f"self: ^$T, peer: i64, $f: {shape}{typed}, loc := #caller_location", " -> Error",
+         f"\treturn rpc_send(object_of(self), peer, rpc_slot(f), {args}, loc)\n"),
+    ]
+    out = []
+    for name, params, ret, body in forms:
+        checked = "@(private, require_results)" if name.startswith("call_ret") else "@(private)"
+        out.append(f"\n{checked}\n{name} :: proc \"contextless\" ({params}){ret} {{\n{pack}{body}}}\n")
+    return "".join(out)
 
 
 def emit_await_calls():

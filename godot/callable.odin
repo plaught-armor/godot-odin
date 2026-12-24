@@ -77,12 +77,7 @@ callable_odin_self :: proc "contextless" (c: ^Callable) -> (self: rawptr, ok: bo
 	return h.self, true
 }
 
-// Calls `f` once on the main thread at the end of this frame, as GDScript's `call_deferred` does,
-// with `binds` as its arguments, which move in. The forms are `callable`'s: `call_deferred(self,
-// f, binds..)` for an instance method, which the engine skips if `self`'s object is freed first,
-// and `call_deferred(f, binds..)` for a plain proc.
-call_deferred :: proc{call_deferred_method, call_deferred_proc}
-
+// The forms of `call_deferred` (gen_calls.odin) that take a proc.
 @(private)
 call_deferred_method :: proc(self: ^$T, f: $P, binds: ..Variant) where intrinsics.type_is_proc(P) {
 	assert(len(binds) == intrinsics.type_proc_parameter_count(P) - 1, "godot_odin: call_deferred takes one bind per parameter after self")

@@ -1151,7 +1151,10 @@ method :: proc(c: ^Class($T), name: cstring, $f: $P, args: []cstring = nil, defa
 	gde.classdb_register_extension_class_method(library, &c.name, &info)
 	destroy[.STRING_NAME](&method_name)
 	for i in 0 ..< int(m.count) { destroy[.STRING_NAME](&d.names[i]) }
-	if rpc.mode != .NONE { add_rpc(c, name, rpc) }
+	if rpc.mode != .NONE {
+		add_rpc(c, name, rpc)
+		when SELF { rpc_name(rpc_slot(f), name) }
+	}
 }
 
 // What registering a method tells the engine about its parameters, filled by `describe_params`.

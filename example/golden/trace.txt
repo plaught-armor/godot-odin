@@ -590,6 +590,7 @@ class Taker
   property kept: Array[RefCounted]() then Array[RefCounted](<RefCounted>, <RefCounted>, <RefCounted>)
   property act: Callable(invalid) then Callable(2) -> 2
   both_callable() = Callable(2, 3) -> null
+  by_name(<Node2D>, Array(1, 2, 3)) = -1
   dropped() = 0
   get_act() = Callable(2) -> 2
   get_dict() = {"a": 1, "b": 2}
@@ -603,6 +604,9 @@ class Taker
   ghost_callable() = Callable(2) -> null
   listen() = null
   node_callable() = Callable(2) -> null
+  send_node(3, <Node>) = 3
+  send_strings(Array[String]("w1", "w2", "w3")) = 3
+  send_unlisted(<Node>) = 3
   set_act(Callable(2) -> 2) = null
   set_dict({"a": 1, "b": 2}) = null
   set_held(<Node>) = null

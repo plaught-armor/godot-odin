@@ -830,6 +830,7 @@ class Taker : Node
   property act: Callable usage=6
     get get_act set set_act
   method both_callable() -> Callable usage=6 flags=1
+  method by_name(node: Object class=Node2D usage=6, list: Array usage=6) -> int usage=6 flags=1
   method dropped() -> int usage=6 flags=33
   method get_act() -> Callable usage=6 flags=5
   method get_dict() -> Dictionary usage=6 flags=5
@@ -843,6 +844,9 @@ class Taker : Node
   method ghost_callable() -> Callable usage=6 flags=1
   method listen() -> Nil usage=6 flags=1
   method node_callable() -> Callable usage=6 flags=1
+  method send_node(peer: int usage=6, node: Object class=Node usage=6) -> int usage=6 flags=1
+  method send_strings(list: Array hint=31 "String" usage=6) -> int usage=6 flags=1
+  method send_unlisted(node: Object class=Node usage=6) -> int usage=6 flags=1
   method set_act(value: Callable usage=6) -> Nil usage=6 flags=1
   method set_dict(value: Dictionary usage=6) -> Nil usage=6 flags=1
   method set_held(value: Object class=Node hint=34 "Node" usage=6) -> Nil usage=6 flags=1

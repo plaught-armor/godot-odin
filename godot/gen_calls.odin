@@ -545,3 +545,1089 @@ disconnect_13 :: proc(from: $F, s: TypedSignal(proc($A0, $A1, $A2, $A3, $A4, $A5
 is_connected_13 :: proc(from: $F, s: TypedSignal(proc($A0, $A1, $A2, $A3, $A4, $A5, $A6, $A7, $A8, $A9, $A10, $A11, $A12)), self: ^$T, f: proc(^T, A0, A1, A2, A3, A4, A5, A6, A7, A8, A9, A10, A11, A12)) -> bool {
 	return is_connected_hook(object_from(from), s.name, self, f)
 }
+
+// Calls method `name` of `self`'s object, an Odin instance or an engine object, with plain Odin
+// values, as GDScript's `obj.call("name", values...)` does, and drops what it returns. The engine
+// checks the values as the call runs, and logs an error when the method is missing or refuses
+// one. A method Odin can name is better called as a proc, which the compiler checks.
+call :: proc{call_0, call_1, call_2, call_3, call_4, call_5, call_6, call_7, call_8, call_9, call_10, call_11, call_12, call_13}
+
+// `call` for the method's result, a Variant the caller owns: read it, then destroy it.
+call_ret :: proc{call_ret_0, call_ret_1, call_ret_2, call_ret_3, call_ret_4, call_ret_5, call_ret_6, call_ret_7, call_ret_8, call_ret_9, call_ret_10, call_ret_11, call_ret_12, call_ret_13}
+
+// Calls once at the end of this frame, on the main thread, as GDScript's `call_deferred` does.
+// `call_deferred(self, "name", values...)` calls a method of `self`'s object by name, with plain Odin
+// values. `call_deferred(self, f, binds..)` calls the proc `f` with `self`, an Odin instance, and
+// `call_deferred(f, binds..)` a plain proc; their Variants are all of `f`'s arguments and move in,
+// as `callable`'s do. The engine skips the call if `self`'s object is freed first.
+call_deferred :: proc{call_deferred_method, call_deferred_proc, call_deferred_0, call_deferred_1, call_deferred_2, call_deferred_3, call_deferred_4, call_deferred_5, call_deferred_6, call_deferred_7, call_deferred_8, call_deferred_9, call_deferred_10, call_deferred_11, call_deferred_12, call_deferred_13}
+
+// Calls method `name` of every node in `group` with plain Odin values, as GDScript's
+// `get_tree().call_group("group", "name", values...)` does. Nodes without the method are skipped.
+call_group :: proc{call_group_0, call_group_1, call_group_2, call_group_3, call_group_4, call_group_5, call_group_6, call_group_7, call_group_8, call_group_9, call_group_10, call_group_11, call_group_12, call_group_13}
+
+// Calls RPC `f` of `self`'s node on every connected peer, as GDScript's `f.rpc(values...)` does.
+// `f` is the proc `method` registered with an `rpc` mode, and returns nothing; the compiler checks
+// the values against its parameters. The engine logs the error it answers.
+rpc :: proc{rpc_0, rpc_1, rpc_2, rpc_3, rpc_4, rpc_5, rpc_6, rpc_7, rpc_8, rpc_9, rpc_10, rpc_11, rpc_12, rpc_13}
+
+// `rpc` on one peer: 1 is the server, and a negative id every peer but that one.
+rpc_id :: proc{rpc_id_0, rpc_id_1, rpc_id_2, rpc_id_3, rpc_id_4, rpc_id_5, rpc_id_6, rpc_id_7, rpc_id_8, rpc_id_9, rpc_id_10, rpc_id_11, rpc_id_12, rpc_id_13}
+
+@(private)
+call_0 :: proc "contextless" (self: $S, $name: string) {
+	ret := dynamic_call(object_from(self), intern(name), nil)
+	gde.variant_destroy(&ret)
+}
+
+@(private, require_results)
+call_ret_0 :: proc "contextless" (self: $S, $name: string) -> Variant {
+	return dynamic_call(object_from(self), intern(name), nil)
+}
+
+@(private)
+call_deferred_0 :: proc "contextless" (self: $S, $name: string) {
+	dynamic_deferred(object_from(self), intern(name), nil)
+}
+
+@(private)
+call_group_0 :: proc "contextless" (tree: SceneTree, $group, $name: string) {
+	dynamic_group(tree, intern(group), intern(name), nil)
+}
+
+@(private)
+rpc_0 :: proc "contextless" (self: ^$T, $f: proc(^T), loc := #caller_location) -> Error {
+	return rpc_send(object_of(self), 0, rpc_slot(f), nil, loc)
+}
+
+@(private)
+rpc_id_0 :: proc "contextless" (self: ^$T, peer: i64, $f: proc(^T), loc := #caller_location) -> Error {
+	return rpc_send(object_of(self), peer, rpc_slot(f), nil, loc)
+}
+
+@(private)
+call_1 :: proc "contextless" (self: $S, $name: string, a0: $A0) {
+	args: [1]Variant = ---
+	variant_into(&args[0], a0)
+	ret := dynamic_call(object_from(self), intern(name), args[:])
+	gde.variant_destroy(&ret)
+}
+
+@(private, require_results)
+call_ret_1 :: proc "contextless" (self: $S, $name: string, a0: $A0) -> Variant {
+	args: [1]Variant = ---
+	variant_into(&args[0], a0)
+	return dynamic_call(object_from(self), intern(name), args[:])
+}
+
+@(private)
+call_deferred_1 :: proc "contextless" (self: $S, $name: string, a0: $A0) {
+	args: [1]Variant = ---
+	variant_into(&args[0], a0)
+	dynamic_deferred(object_from(self), intern(name), args[:])
+}
+
+@(private)
+call_group_1 :: proc "contextless" (tree: SceneTree, $group, $name: string, a0: $A0) {
+	args: [1]Variant = ---
+	variant_into(&args[0], a0)
+	dynamic_group(tree, intern(group), intern(name), args[:])
+}
+
+@(private)
+rpc_1 :: proc "contextless" (self: ^$T, $f: proc(^T, $A0), a0: A0, loc := #caller_location) -> Error {
+	args: [1]Variant = ---
+	variant_into(&args[0], a0)
+	return rpc_send(object_of(self), 0, rpc_slot(f), args[:], loc)
+}
+
+@(private)
+rpc_id_1 :: proc "contextless" (self: ^$T, peer: i64, $f: proc(^T, $A0), a0: A0, loc := #caller_location) -> Error {
+	args: [1]Variant = ---
+	variant_into(&args[0], a0)
+	return rpc_send(object_of(self), peer, rpc_slot(f), args[:], loc)
+}
+
+@(private)
+call_2 :: proc "contextless" (self: $S, $name: string, a0: $A0, a1: $A1) {
+	args: [2]Variant = ---
+	variant_into(&args[0], a0)
+	variant_into(&args[1], a1)
+	ret := dynamic_call(object_from(self), intern(name), args[:])
+	gde.variant_destroy(&ret)
+}
+
+@(private, require_results)
+call_ret_2 :: proc "contextless" (self: $S, $name: string, a0: $A0, a1: $A1) -> Variant {
+	args: [2]Variant = ---
+	variant_into(&args[0], a0)
+	variant_into(&args[1], a1)
+	return dynamic_call(object_from(self), intern(name), args[:])
+}
+
+@(private)
+call_deferred_2 :: proc "contextless" (self: $S, $name: string, a0: $A0, a1: $A1) {
+	args: [2]Variant = ---
+	variant_into(&args[0], a0)
+	variant_into(&args[1], a1)
+	dynamic_deferred(object_from(self), intern(name), args[:])
+}
+
+@(private)
+call_group_2 :: proc "contextless" (tree: SceneTree, $group, $name: string, a0: $A0, a1: $A1) {
+	args: [2]Variant = ---
+	variant_into(&args[0], a0)
+	variant_into(&args[1], a1)
+	dynamic_group(tree, intern(group), intern(name), args[:])
+}
+
+@(private)
+rpc_2 :: proc "contextless" (self: ^$T, $f: proc(^T, $A0, $A1), a0: A0, a1: A1, loc := #caller_location) -> Error {
+	args: [2]Variant = ---
+	variant_into(&args[0], a0)
+	variant_into(&args[1], a1)
+	return rpc_send(object_of(self), 0, rpc_slot(f), args[:], loc)
+}
+
+@(private)
+rpc_id_2 :: proc "contextless" (self: ^$T, peer: i64, $f: proc(^T, $A0, $A1), a0: A0, a1: A1, loc := #caller_location) -> Error {
+	args: [2]Variant = ---
+	variant_into(&args[0], a0)
+	variant_into(&args[1], a1)
+	return rpc_send(object_of(self), peer, rpc_slot(f), args[:], loc)
+}
+
+@(private)
+call_3 :: proc "contextless" (self: $S, $name: string, a0: $A0, a1: $A1, a2: $A2) {
+	args: [3]Variant = ---
+	variant_into(&args[0], a0)
+	variant_into(&args[1], a1)
+	variant_into(&args[2], a2)
+	ret := dynamic_call(object_from(self), intern(name), args[:])
+	gde.variant_destroy(&ret)
+}
+
+@(private, require_results)
+call_ret_3 :: proc "contextless" (self: $S, $name: string, a0: $A0, a1: $A1, a2: $A2) -> Variant {
+	args: [3]Variant = ---
+	variant_into(&args[0], a0)
+	variant_into(&args[1], a1)
+	variant_into(&args[2], a2)
+	return dynamic_call(object_from(self), intern(name), args[:])
+}
+
+@(private)
+call_deferred_3 :: proc "contextless" (self: $S, $name: string, a0: $A0, a1: $A1, a2: $A2) {
+	args: [3]Variant = ---
+	variant_into(&args[0], a0)
+	variant_into(&args[1], a1)
+	variant_into(&args[2], a2)
+	dynamic_deferred(object_from(self), intern(name), args[:])
+}
+
+@(private)
+call_group_3 :: proc "contextless" (tree: SceneTree, $group, $name: string, a0: $A0, a1: $A1, a2: $A2) {
+	args: [3]Variant = ---
+	variant_into(&args[0], a0)
+	variant_into(&args[1], a1)
+	variant_into(&args[2], a2)
+	dynamic_group(tree, intern(group), intern(name), args[:])
+}
+
+@(private)
+rpc_3 :: proc "contextless" (self: ^$T, $f: proc(^T, $A0, $A1, $A2), a0: A0, a1: A1, a2: A2, loc := #caller_location) -> Error {
+	args: [3]Variant = ---
+	variant_into(&args[0], a0)
+	variant_into(&args[1], a1)
+	variant_into(&args[2], a2)
+	return rpc_send(object_of(self), 0, rpc_slot(f), args[:], loc)
+}
+
+@(private)
+rpc_id_3 :: proc "contextless" (self: ^$T, peer: i64, $f: proc(^T, $A0, $A1, $A2), a0: A0, a1: A1, a2: A2, loc := #caller_location) -> Error {
+	args: [3]Variant = ---
+	variant_into(&args[0], a0)
+	variant_into(&args[1], a1)
+	variant_into(&args[2], a2)
+	return rpc_send(object_of(self), peer, rpc_slot(f), args[:], loc)
+}
+
+@(private)
+call_4 :: proc "contextless" (self: $S, $name: string, a0: $A0, a1: $A1, a2: $A2, a3: $A3) {
+	args: [4]Variant = ---
+	variant_into(&args[0], a0)
+	variant_into(&args[1], a1)
+	variant_into(&args[2], a2)
+	variant_into(&args[3], a3)
+	ret := dynamic_call(object_from(self), intern(name), args[:])
+	gde.variant_destroy(&ret)
+}
+
+@(private, require_results)
+call_ret_4 :: proc "contextless" (self: $S, $name: string, a0: $A0, a1: $A1, a2: $A2, a3: $A3) -> Variant {
+	args: [4]Variant = ---
+	variant_into(&args[0], a0)
+	variant_into(&args[1], a1)
+	variant_into(&args[2], a2)
+	variant_into(&args[3], a3)
+	return dynamic_call(object_from(self), intern(name), args[:])
+}
+
+@(private)
+call_deferred_4 :: proc "contextless" (self: $S, $name: string, a0: $A0, a1: $A1, a2: $A2, a3: $A3) {
+	args: [4]Variant = ---
+	variant_into(&args[0], a0)
+	variant_into(&args[1], a1)
+	variant_into(&args[2], a2)
+	variant_into(&args[3], a3)
+	dynamic_deferred(object_from(self), intern(name), args[:])
+}
+
+@(private)
+call_group_4 :: proc "contextless" (tree: SceneTree, $group, $name: string, a0: $A0, a1: $A1, a2: $A2, a3: $A3) {
+	args: [4]Variant = ---
+	variant_into(&args[0], a0)
+	variant_into(&args[1], a1)
+	variant_into(&args[2], a2)
+	variant_into(&args[3], a3)
+	dynamic_group(tree, intern(group), intern(name), args[:])
+}
+
+@(private)
+rpc_4 :: proc "contextless" (self: ^$T, $f: proc(^T, $A0, $A1, $A2, $A3), a0: A0, a1: A1, a2: A2, a3: A3, loc := #caller_location) -> Error {
+	args: [4]Variant = ---
+	variant_into(&args[0], a0)
+	variant_into(&args[1], a1)
+	variant_into(&args[2], a2)
+	variant_into(&args[3], a3)
+	return rpc_send(object_of(self), 0, rpc_slot(f), args[:], loc)
+}
+
+@(private)
+rpc_id_4 :: proc "contextless" (self: ^$T, peer: i64, $f: proc(^T, $A0, $A1, $A2, $A3), a0: A0, a1: A1, a2: A2, a3: A3, loc := #caller_location) -> Error {
+	args: [4]Variant = ---
+	variant_into(&args[0], a0)
+	variant_into(&args[1], a1)
+	variant_into(&args[2], a2)
+	variant_into(&args[3], a3)
+	return rpc_send(object_of(self), peer, rpc_slot(f), args[:], loc)
+}
+
+@(private)
+call_5 :: proc "contextless" (self: $S, $name: string, a0: $A0, a1: $A1, a2: $A2, a3: $A3, a4: $A4) {
+	args: [5]Variant = ---
+	variant_into(&args[0], a0)
+	variant_into(&args[1], a1)
+	variant_into(&args[2], a2)
+	variant_into(&args[3], a3)
+	variant_into(&args[4], a4)
+	ret := dynamic_call(object_from(self), intern(name), args[:])
+	gde.variant_destroy(&ret)
+}
+
+@(private, require_results)
+call_ret_5 :: proc "contextless" (self: $S, $name: string, a0: $A0, a1: $A1, a2: $A2, a3: $A3, a4: $A4) -> Variant {
+	args: [5]Variant = ---
+	variant_into(&args[0], a0)
+	variant_into(&args[1], a1)
+	variant_into(&args[2], a2)
+	variant_into(&args[3], a3)
+	variant_into(&args[4], a4)
+	return dynamic_call(object_from(self), intern(name), args[:])
+}
+
+@(private)
+call_deferred_5 :: proc "contextless" (self: $S, $name: string, a0: $A0, a1: $A1, a2: $A2, a3: $A3, a4: $A4) {
+	args: [5]Variant = ---
+	variant_into(&args[0], a0)
+	variant_into(&args[1], a1)
+	variant_into(&args[2], a2)
+	variant_into(&args[3], a3)
+	variant_into(&args[4], a4)
+	dynamic_deferred(object_from(self), intern(name), args[:])
+}
+
+@(private)
+call_group_5 :: proc "contextless" (tree: SceneTree, $group, $name: string, a0: $A0, a1: $A1, a2: $A2, a3: $A3, a4: $A4) {
+	args: [5]Variant = ---
+	variant_into(&args[0], a0)
+	variant_into(&args[1], a1)
+	variant_into(&args[2], a2)
+	variant_into(&args[3], a3)
+	variant_into(&args[4], a4)
+	dynamic_group(tree, intern(group), intern(name), args[:])
+}
+
+@(private)
+rpc_5 :: proc "contextless" (self: ^$T, $f: proc(^T, $A0, $A1, $A2, $A3, $A4), a0: A0, a1: A1, a2: A2, a3: A3, a4: A4, loc := #caller_location) -> Error {
+	args: [5]Variant = ---
+	variant_into(&args[0], a0)
+	variant_into(&args[1], a1)
+	variant_into(&args[2], a2)
+	variant_into(&args[3], a3)
+	variant_into(&args[4], a4)
+	return rpc_send(object_of(self), 0, rpc_slot(f), args[:], loc)
+}
+
+@(private)
+rpc_id_5 :: proc "contextless" (self: ^$T, peer: i64, $f: proc(^T, $A0, $A1, $A2, $A3, $A4), a0: A0, a1: A1, a2: A2, a3: A3, a4: A4, loc := #caller_location) -> Error {
+	args: [5]Variant = ---
+	variant_into(&args[0], a0)
+	variant_into(&args[1], a1)
+	variant_into(&args[2], a2)
+	variant_into(&args[3], a3)
+	variant_into(&args[4], a4)
+	return rpc_send(object_of(self), peer, rpc_slot(f), args[:], loc)
+}
+
+@(private)
+call_6 :: proc "contextless" (self: $S, $name: string, a0: $A0, a1: $A1, a2: $A2, a3: $A3, a4: $A4, a5: $A5) {
+	args: [6]Variant = ---
+	variant_into(&args[0], a0)
+	variant_into(&args[1], a1)
+	variant_into(&args[2], a2)
+	variant_into(&args[3], a3)
+	variant_into(&args[4], a4)
+	variant_into(&args[5], a5)
+	ret := dynamic_call(object_from(self), intern(name), args[:])
+	gde.variant_destroy(&ret)
+}
+
+@(private, require_results)
+call_ret_6 :: proc "contextless" (self: $S, $name: string, a0: $A0, a1: $A1, a2: $A2, a3: $A3, a4: $A4, a5: $A5) -> Variant {
+	args: [6]Variant = ---
+	variant_into(&args[0], a0)
+	variant_into(&args[1], a1)
+	variant_into(&args[2], a2)
+	variant_into(&args[3], a3)
+	variant_into(&args[4], a4)
+	variant_into(&args[5], a5)
+	return dynamic_call(object_from(self), intern(name), args[:])
+}
+
+@(private)
+call_deferred_6 :: proc "contextless" (self: $S, $name: string, a0: $A0, a1: $A1, a2: $A2, a3: $A3, a4: $A4, a5: $A5) {
+	args: [6]Variant = ---
+	variant_into(&args[0], a0)
+	variant_into(&args[1], a1)
+	variant_into(&args[2], a2)
+	variant_into(&args[3], a3)
+	variant_into(&args[4], a4)
+	variant_into(&args[5], a5)
+	dynamic_deferred(object_from(self), intern(name), args[:])
+}
+
+@(private)
+call_group_6 :: proc "contextless" (tree: SceneTree, $group, $name: string, a0: $A0, a1: $A1, a2: $A2, a3: $A3, a4: $A4, a5: $A5) {
+	args: [6]Variant = ---
+	variant_into(&args[0], a0)
+	variant_into(&args[1], a1)
+	variant_into(&args[2], a2)
+	variant_into(&args[3], a3)
+	variant_into(&args[4], a4)
+	variant_into(&args[5], a5)
+	dynamic_group(tree, intern(group), intern(name), args[:])
+}
+
+@(private)
+rpc_6 :: proc "contextless" (self: ^$T, $f: proc(^T, $A0, $A1, $A2, $A3, $A4, $A5), a0: A0, a1: A1, a2: A2, a3: A3, a4: A4, a5: A5, loc := #caller_location) -> Error {
+	args: [6]Variant = ---
+	variant_into(&args[0], a0)
+	variant_into(&args[1], a1)
+	variant_into(&args[2], a2)
+	variant_into(&args[3], a3)
+	variant_into(&args[4], a4)
+	variant_into(&args[5], a5)
+	return rpc_send(object_of(self), 0, rpc_slot(f), args[:], loc)
+}
+
+@(private)
+rpc_id_6 :: proc "contextless" (self: ^$T, peer: i64, $f: proc(^T, $A0, $A1, $A2, $A3, $A4, $A5), a0: A0, a1: A1, a2: A2, a3: A3, a4: A4, a5: A5, loc := #caller_location) -> Error {
+	args: [6]Variant = ---
+	variant_into(&args[0], a0)
+	variant_into(&args[1], a1)
+	variant_into(&args[2], a2)
+	variant_into(&args[3], a3)
+	variant_into(&args[4], a4)
+	variant_into(&args[5], a5)
+	return rpc_send(object_of(self), peer, rpc_slot(f), args[:], loc)
+}
+
+@(private)
+call_7 :: proc "contextless" (self: $S, $name: string, a0: $A0, a1: $A1, a2: $A2, a3: $A3, a4: $A4, a5: $A5, a6: $A6) {
+	args: [7]Variant = ---
+	variant_into(&args[0], a0)
+	variant_into(&args[1], a1)
+	variant_into(&args[2], a2)
+	variant_into(&args[3], a3)
+	variant_into(&args[4], a4)
+	variant_into(&args[5], a5)
+	variant_into(&args[6], a6)
+	ret := dynamic_call(object_from(self), intern(name), args[:])
+	gde.variant_destroy(&ret)
+}
+
+@(private, require_results)
+call_ret_7 :: proc "contextless" (self: $S, $name: string, a0: $A0, a1: $A1, a2: $A2, a3: $A3, a4: $A4, a5: $A5, a6: $A6) -> Variant {
+	args: [7]Variant = ---
+	variant_into(&args[0], a0)
+	variant_into(&args[1], a1)
+	variant_into(&args[2], a2)
+	variant_into(&args[3], a3)
+	variant_into(&args[4], a4)
+	variant_into(&args[5], a5)
+	variant_into(&args[6], a6)
+	return dynamic_call(object_from(self), intern(name), args[:])
+}
+
+@(private)
+call_deferred_7 :: proc "contextless" (self: $S, $name: string, a0: $A0, a1: $A1, a2: $A2, a3: $A3, a4: $A4, a5: $A5, a6: $A6) {
+	args: [7]Variant = ---
+	variant_into(&args[0], a0)
+	variant_into(&args[1], a1)
+	variant_into(&args[2], a2)
+	variant_into(&args[3], a3)
+	variant_into(&args[4], a4)
+	variant_into(&args[5], a5)
+	variant_into(&args[6], a6)
+	dynamic_deferred(object_from(self), intern(name), args[:])
+}
+
+@(private)
+call_group_7 :: proc "contextless" (tree: SceneTree, $group, $name: string, a0: $A0, a1: $A1, a2: $A2, a3: $A3, a4: $A4, a5: $A5, a6: $A6) {
+	args: [7]Variant = ---
+	variant_into(&args[0], a0)
+	variant_into(&args[1], a1)
+	variant_into(&args[2], a2)
+	variant_into(&args[3], a3)
+	variant_into(&args[4], a4)
+	variant_into(&args[5], a5)
+	variant_into(&args[6], a6)
+	dynamic_group(tree, intern(group), intern(name), args[:])
+}
+
+@(private)
+rpc_7 :: proc "contextless" (self: ^$T, $f: proc(^T, $A0, $A1, $A2, $A3, $A4, $A5, $A6), a0: A0, a1: A1, a2: A2, a3: A3, a4: A4, a5: A5, a6: A6, loc := #caller_location) -> Error {
+	args: [7]Variant = ---
+	variant_into(&args[0], a0)
+	variant_into(&args[1], a1)
+	variant_into(&args[2], a2)
+	variant_into(&args[3], a3)
+	variant_into(&args[4], a4)
+	variant_into(&args[5], a5)
+	variant_into(&args[6], a6)
+	return rpc_send(object_of(self), 0, rpc_slot(f), args[:], loc)
+}
+
+@(private)
+rpc_id_7 :: proc "contextless" (self: ^$T, peer: i64, $f: proc(^T, $A0, $A1, $A2, $A3, $A4, $A5, $A6), a0: A0, a1: A1, a2: A2, a3: A3, a4: A4, a5: A5, a6: A6, loc := #caller_location) -> Error {
+	args: [7]Variant = ---
+	variant_into(&args[0], a0)
+	variant_into(&args[1], a1)
+	variant_into(&args[2], a2)
+	variant_into(&args[3], a3)
+	variant_into(&args[4], a4)
+	variant_into(&args[5], a5)
+	variant_into(&args[6], a6)
+	return rpc_send(object_of(self), peer, rpc_slot(f), args[:], loc)
+}
+
+@(private)
+call_8 :: proc "contextless" (self: $S, $name: string, a0: $A0, a1: $A1, a2: $A2, a3: $A3, a4: $A4, a5: $A5, a6: $A6, a7: $A7) {
+	args: [8]Variant = ---
+	variant_into(&args[0], a0)
+	variant_into(&args[1], a1)
+	variant_into(&args[2], a2)
+	variant_into(&args[3], a3)
+	variant_into(&args[4], a4)
+	variant_into(&args[5], a5)
+	variant_into(&args[6], a6)
+	variant_into(&args[7], a7)
+	ret := dynamic_call(object_from(self), intern(name), args[:])
+	gde.variant_destroy(&ret)
+}
+
+@(private, require_results)
+call_ret_8 :: proc "contextless" (self: $S, $name: string, a0: $A0, a1: $A1, a2: $A2, a3: $A3, a4: $A4, a5: $A5, a6: $A6, a7: $A7) -> Variant {
+	args: [8]Variant = ---
+	variant_into(&args[0], a0)
+	variant_into(&args[1], a1)
+	variant_into(&args[2], a2)
+	variant_into(&args[3], a3)
+	variant_into(&args[4], a4)
+	variant_into(&args[5], a5)
+	variant_into(&args[6], a6)
+	variant_into(&args[7], a7)
+	return dynamic_call(object_from(self), intern(name), args[:])
+}
+
+@(private)
+call_deferred_8 :: proc "contextless" (self: $S, $name: string, a0: $A0, a1: $A1, a2: $A2, a3: $A3, a4: $A4, a5: $A5, a6: $A6, a7: $A7) {
+	args: [8]Variant = ---
+	variant_into(&args[0], a0)
+	variant_into(&args[1], a1)
+	variant_into(&args[2], a2)
+	variant_into(&args[3], a3)
+	variant_into(&args[4], a4)
+	variant_into(&args[5], a5)
+	variant_into(&args[6], a6)
+	variant_into(&args[7], a7)
+	dynamic_deferred(object_from(self), intern(name), args[:])
+}
+
+@(private)
+call_group_8 :: proc "contextless" (tree: SceneTree, $group, $name: string, a0: $A0, a1: $A1, a2: $A2, a3: $A3, a4: $A4, a5: $A5, a6: $A6, a7: $A7) {
+	args: [8]Variant = ---
+	variant_into(&args[0], a0)
+	variant_into(&args[1], a1)
+	variant_into(&args[2], a2)
+	variant_into(&args[3], a3)
+	variant_into(&args[4], a4)
+	variant_into(&args[5], a5)
+	variant_into(&args[6], a6)
+	variant_into(&args[7], a7)
+	dynamic_group(tree, intern(group), intern(name), args[:])
+}
+
+@(private)
+rpc_8 :: proc "contextless" (self: ^$T, $f: proc(^T, $A0, $A1, $A2, $A3, $A4, $A5, $A6, $A7), a0: A0, a1: A1, a2: A2, a3: A3, a4: A4, a5: A5, a6: A6, a7: A7, loc := #caller_location) -> Error {
+	args: [8]Variant = ---
+	variant_into(&args[0], a0)
+	variant_into(&args[1], a1)
+	variant_into(&args[2], a2)
+	variant_into(&args[3], a3)
+	variant_into(&args[4], a4)
+	variant_into(&args[5], a5)
+	variant_into(&args[6], a6)
+	variant_into(&args[7], a7)
+	return rpc_send(object_of(self), 0, rpc_slot(f), args[:], loc)
+}
+
+@(private)
+rpc_id_8 :: proc "contextless" (self: ^$T, peer: i64, $f: proc(^T, $A0, $A1, $A2, $A3, $A4, $A5, $A6, $A7), a0: A0, a1: A1, a2: A2, a3: A3, a4: A4, a5: A5, a6: A6, a7: A7, loc := #caller_location) -> Error {
+	args: [8]Variant = ---
+	variant_into(&args[0], a0)
+	variant_into(&args[1], a1)
+	variant_into(&args[2], a2)
+	variant_into(&args[3], a3)
+	variant_into(&args[4], a4)
+	variant_into(&args[5], a5)
+	variant_into(&args[6], a6)
+	variant_into(&args[7], a7)
+	return rpc_send(object_of(self), peer, rpc_slot(f), args[:], loc)
+}
+
+@(private)
+call_9 :: proc "contextless" (self: $S, $name: string, a0: $A0, a1: $A1, a2: $A2, a3: $A3, a4: $A4, a5: $A5, a6: $A6, a7: $A7, a8: $A8) {
+	args: [9]Variant = ---
+	variant_into(&args[0], a0)
+	variant_into(&args[1], a1)
+	variant_into(&args[2], a2)
+	variant_into(&args[3], a3)
+	variant_into(&args[4], a4)
+	variant_into(&args[5], a5)
+	variant_into(&args[6], a6)
+	variant_into(&args[7], a7)
+	variant_into(&args[8], a8)
+	ret := dynamic_call(object_from(self), intern(name), args[:])
+	gde.variant_destroy(&ret)
+}
+
+@(private, require_results)
+call_ret_9 :: proc "contextless" (self: $S, $name: string, a0: $A0, a1: $A1, a2: $A2, a3: $A3, a4: $A4, a5: $A5, a6: $A6, a7: $A7, a8: $A8) -> Variant {
+	args: [9]Variant = ---
+	variant_into(&args[0], a0)
+	variant_into(&args[1], a1)
+	variant_into(&args[2], a2)
+	variant_into(&args[3], a3)
+	variant_into(&args[4], a4)
+	variant_into(&args[5], a5)
+	variant_into(&args[6], a6)
+	variant_into(&args[7], a7)
+	variant_into(&args[8], a8)
+	return dynamic_call(object_from(self), intern(name), args[:])
+}
+
+@(private)
+call_deferred_9 :: proc "contextless" (self: $S, $name: string, a0: $A0, a1: $A1, a2: $A2, a3: $A3, a4: $A4, a5: $A5, a6: $A6, a7: $A7, a8: $A8) {
+	args: [9]Variant = ---
+	variant_into(&args[0], a0)
+	variant_into(&args[1], a1)
+	variant_into(&args[2], a2)
+	variant_into(&args[3], a3)
+	variant_into(&args[4], a4)
+	variant_into(&args[5], a5)
+	variant_into(&args[6], a6)
+	variant_into(&args[7], a7)
+	variant_into(&args[8], a8)
+	dynamic_deferred(object_from(self), intern(name), args[:])
+}
+
+@(private)
+call_group_9 :: proc "contextless" (tree: SceneTree, $group, $name: string, a0: $A0, a1: $A1, a2: $A2, a3: $A3, a4: $A4, a5: $A5, a6: $A6, a7: $A7, a8: $A8) {
+	args: [9]Variant = ---
+	variant_into(&args[0], a0)
+	variant_into(&args[1], a1)
+	variant_into(&args[2], a2)
+	variant_into(&args[3], a3)
+	variant_into(&args[4], a4)
+	variant_into(&args[5], a5)
+	variant_into(&args[6], a6)
+	variant_into(&args[7], a7)
+	variant_into(&args[8], a8)
+	dynamic_group(tree, intern(group), intern(name), args[:])
+}
+
+@(private)
+rpc_9 :: proc "contextless" (self: ^$T, $f: proc(^T, $A0, $A1, $A2, $A3, $A4, $A5, $A6, $A7, $A8), a0: A0, a1: A1, a2: A2, a3: A3, a4: A4, a5: A5, a6: A6, a7: A7, a8: A8, loc := #caller_location) -> Error {
+	args: [9]Variant = ---
+	variant_into(&args[0], a0)
+	variant_into(&args[1], a1)
+	variant_into(&args[2], a2)
+	variant_into(&args[3], a3)
+	variant_into(&args[4], a4)
+	variant_into(&args[5], a5)
+	variant_into(&args[6], a6)
+	variant_into(&args[7], a7)
+	variant_into(&args[8], a8)
+	return rpc_send(object_of(self), 0, rpc_slot(f), args[:], loc)
+}
+
+@(private)
+rpc_id_9 :: proc "contextless" (self: ^$T, peer: i64, $f: proc(^T, $A0, $A1, $A2, $A3, $A4, $A5, $A6, $A7, $A8), a0: A0, a1: A1, a2: A2, a3: A3, a4: A4, a5: A5, a6: A6, a7: A7, a8: A8, loc := #caller_location) -> Error {
+	args: [9]Variant = ---
+	variant_into(&args[0], a0)
+	variant_into(&args[1], a1)
+	variant_into(&args[2], a2)
+	variant_into(&args[3], a3)
+	variant_into(&args[4], a4)
+	variant_into(&args[5], a5)
+	variant_into(&args[6], a6)
+	variant_into(&args[7], a7)
+	variant_into(&args[8], a8)
+	return rpc_send(object_of(self), peer, rpc_slot(f), args[:], loc)
+}
+
+@(private)
+call_10 :: proc "contextless" (self: $S, $name: string, a0: $A0, a1: $A1, a2: $A2, a3: $A3, a4: $A4, a5: $A5, a6: $A6, a7: $A7, a8: $A8, a9: $A9) {
+	args: [10]Variant = ---
+	variant_into(&args[0], a0)
+	variant_into(&args[1], a1)
+	variant_into(&args[2], a2)
+	variant_into(&args[3], a3)
+	variant_into(&args[4], a4)
+	variant_into(&args[5], a5)
+	variant_into(&args[6], a6)
+	variant_into(&args[7], a7)
+	variant_into(&args[8], a8)
+	variant_into(&args[9], a9)
+	ret := dynamic_call(object_from(self), intern(name), args[:])
+	gde.variant_destroy(&ret)
+}
+
+@(private, require_results)
+call_ret_10 :: proc "contextless" (self: $S, $name: string, a0: $A0, a1: $A1, a2: $A2, a3: $A3, a4: $A4, a5: $A5, a6: $A6, a7: $A7, a8: $A8, a9: $A9) -> Variant {
+	args: [10]Variant = ---
+	variant_into(&args[0], a0)
+	variant_into(&args[1], a1)
+	variant_into(&args[2], a2)
+	variant_into(&args[3], a3)
+	variant_into(&args[4], a4)
+	variant_into(&args[5], a5)
+	variant_into(&args[6], a6)
+	variant_into(&args[7], a7)
+	variant_into(&args[8], a8)
+	variant_into(&args[9], a9)
+	return dynamic_call(object_from(self), intern(name), args[:])
+}
+
+@(private)
+call_deferred_10 :: proc "contextless" (self: $S, $name: string, a0: $A0, a1: $A1, a2: $A2, a3: $A3, a4: $A4, a5: $A5, a6: $A6, a7: $A7, a8: $A8, a9: $A9) {
+	args: [10]Variant = ---
+	variant_into(&args[0], a0)
+	variant_into(&args[1], a1)
+	variant_into(&args[2], a2)
+	variant_into(&args[3], a3)
+	variant_into(&args[4], a4)
+	variant_into(&args[5], a5)
+	variant_into(&args[6], a6)
+	variant_into(&args[7], a7)
+	variant_into(&args[8], a8)
+	variant_into(&args[9], a9)
+	dynamic_deferred(object_from(self), intern(name), args[:])
+}
+
+@(private)
+call_group_10 :: proc "contextless" (tree: SceneTree, $group, $name: string, a0: $A0, a1: $A1, a2: $A2, a3: $A3, a4: $A4, a5: $A5, a6: $A6, a7: $A7, a8: $A8, a9: $A9) {
+	args: [10]Variant = ---
+	variant_into(&args[0], a0)
+	variant_into(&args[1], a1)
+	variant_into(&args[2], a2)
+	variant_into(&args[3], a3)
+	variant_into(&args[4], a4)
+	variant_into(&args[5], a5)
+	variant_into(&args[6], a6)
+	variant_into(&args[7], a7)
+	variant_into(&args[8], a8)
+	variant_into(&args[9], a9)
+	dynamic_group(tree, intern(group), intern(name), args[:])
+}
+
+@(private)
+rpc_10 :: proc "contextless" (self: ^$T, $f: proc(^T, $A0, $A1, $A2, $A3, $A4, $A5, $A6, $A7, $A8, $A9), a0: A0, a1: A1, a2: A2, a3: A3, a4: A4, a5: A5, a6: A6, a7: A7, a8: A8, a9: A9, loc := #caller_location) -> Error {
+	args: [10]Variant = ---
+	variant_into(&args[0], a0)
+	variant_into(&args[1], a1)
+	variant_into(&args[2], a2)
+	variant_into(&args[3], a3)
+	variant_into(&args[4], a4)
+	variant_into(&args[5], a5)
+	variant_into(&args[6], a6)
+	variant_into(&args[7], a7)
+	variant_into(&args[8], a8)
+	variant_into(&args[9], a9)
+	return rpc_send(object_of(self), 0, rpc_slot(f), args[:], loc)
+}
+
+@(private)
+rpc_id_10 :: proc "contextless" (self: ^$T, peer: i64, $f: proc(^T, $A0, $A1, $A2, $A3, $A4, $A5, $A6, $A7, $A8, $A9), a0: A0, a1: A1, a2: A2, a3: A3, a4: A4, a5: A5, a6: A6, a7: A7, a8: A8, a9: A9, loc := #caller_location) -> Error {
+	args: [10]Variant = ---
+	variant_into(&args[0], a0)
+	variant_into(&args[1], a1)
+	variant_into(&args[2], a2)
+	variant_into(&args[3], a3)
+	variant_into(&args[4], a4)
+	variant_into(&args[5], a5)
+	variant_into(&args[6], a6)
+	variant_into(&args[7], a7)
+	variant_into(&args[8], a8)
+	variant_into(&args[9], a9)
+	return rpc_send(object_of(self), peer, rpc_slot(f), args[:], loc)
+}
+
+@(private)
+call_11 :: proc "contextless" (self: $S, $name: string, a0: $A0, a1: $A1, a2: $A2, a3: $A3, a4: $A4, a5: $A5, a6: $A6, a7: $A7, a8: $A8, a9: $A9, a10: $A10) {
+	args: [11]Variant = ---
+	variant_into(&args[0], a0)
+	variant_into(&args[1], a1)
+	variant_into(&args[2], a2)
+	variant_into(&args[3], a3)
+	variant_into(&args[4], a4)
+	variant_into(&args[5], a5)
+	variant_into(&args[6], a6)
+	variant_into(&args[7], a7)
+	variant_into(&args[8], a8)
+	variant_into(&args[9], a9)
+	variant_into(&args[10], a10)
+	ret := dynamic_call(object_from(self), intern(name), args[:])
+	gde.variant_destroy(&ret)
+}
+
+@(private, require_results)
+call_ret_11 :: proc "contextless" (self: $S, $name: string, a0: $A0, a1: $A1, a2: $A2, a3: $A3, a4: $A4, a5: $A5, a6: $A6, a7: $A7, a8: $A8, a9: $A9, a10: $A10) -> Variant {
+	args: [11]Variant = ---
+	variant_into(&args[0], a0)
+	variant_into(&args[1], a1)
+	variant_into(&args[2], a2)
+	variant_into(&args[3], a3)
+	variant_into(&args[4], a4)
+	variant_into(&args[5], a5)
+	variant_into(&args[6], a6)
+	variant_into(&args[7], a7)
+	variant_into(&args[8], a8)
+	variant_into(&args[9], a9)
+	variant_into(&args[10], a10)
+	return dynamic_call(object_from(self), intern(name), args[:])
+}
+
+@(private)
+call_deferred_11 :: proc "contextless" (self: $S, $name: string, a0: $A0, a1: $A1, a2: $A2, a3: $A3, a4: $A4, a5: $A5, a6: $A6, a7: $A7, a8: $A8, a9: $A9, a10: $A10) {
+	args: [11]Variant = ---
+	variant_into(&args[0], a0)
+	variant_into(&args[1], a1)
+	variant_into(&args[2], a2)
+	variant_into(&args[3], a3)
+	variant_into(&args[4], a4)
+	variant_into(&args[5], a5)
+	variant_into(&args[6], a6)
+	variant_into(&args[7], a7)
+	variant_into(&args[8], a8)
+	variant_into(&args[9], a9)
+	variant_into(&args[10], a10)
+	dynamic_deferred(object_from(self), intern(name), args[:])
+}
+
+@(private)
+call_group_11 :: proc "contextless" (tree: SceneTree, $group, $name: string, a0: $A0, a1: $A1, a2: $A2, a3: $A3, a4: $A4, a5: $A5, a6: $A6, a7: $A7, a8: $A8, a9: $A9, a10: $A10) {
+	args: [11]Variant = ---
+	variant_into(&args[0], a0)
+	variant_into(&args[1], a1)
+	variant_into(&args[2], a2)
+	variant_into(&args[3], a3)
+	variant_into(&args[4], a4)
+	variant_into(&args[5], a5)
+	variant_into(&args[6], a6)
+	variant_into(&args[7], a7)
+	variant_into(&args[8], a8)
+	variant_into(&args[9], a9)
+	variant_into(&args[10], a10)
+	dynamic_group(tree, intern(group), intern(name), args[:])
+}
+
+@(private)
+rpc_11 :: proc "contextless" (self: ^$T, $f: proc(^T, $A0, $A1, $A2, $A3, $A4, $A5, $A6, $A7, $A8, $A9, $A10), a0: A0, a1: A1, a2: A2, a3: A3, a4: A4, a5: A5, a6: A6, a7: A7, a8: A8, a9: A9, a10: A10, loc := #caller_location) -> Error {
+	args: [11]Variant = ---
+	variant_into(&args[0], a0)
+	variant_into(&args[1], a1)
+	variant_into(&args[2], a2)
+	variant_into(&args[3], a3)
+	variant_into(&args[4], a4)
+	variant_into(&args[5], a5)
+	variant_into(&args[6], a6)
+	variant_into(&args[7], a7)
+	variant_into(&args[8], a8)
+	variant_into(&args[9], a9)
+	variant_into(&args[10], a10)
+	return rpc_send(object_of(self), 0, rpc_slot(f), args[:], loc)
+}
+
+@(private)
+rpc_id_11 :: proc "contextless" (self: ^$T, peer: i64, $f: proc(^T, $A0, $A1, $A2, $A3, $A4, $A5, $A6, $A7, $A8, $A9, $A10), a0: A0, a1: A1, a2: A2, a3: A3, a4: A4, a5: A5, a6: A6, a7: A7, a8: A8, a9: A9, a10: A10, loc := #caller_location) -> Error {
+	args: [11]Variant = ---
+	variant_into(&args[0], a0)
+	variant_into(&args[1], a1)
+	variant_into(&args[2], a2)
+	variant_into(&args[3], a3)
+	variant_into(&args[4], a4)
+	variant_into(&args[5], a5)
+	variant_into(&args[6], a6)
+	variant_into(&args[7], a7)
+	variant_into(&args[8], a8)
+	variant_into(&args[9], a9)
+	variant_into(&args[10], a10)
+	return rpc_send(object_of(self), peer, rpc_slot(f), args[:], loc)
+}
+
+@(private)
+call_12 :: proc "contextless" (self: $S, $name: string, a0: $A0, a1: $A1, a2: $A2, a3: $A3, a4: $A4, a5: $A5, a6: $A6, a7: $A7, a8: $A8, a9: $A9, a10: $A10, a11: $A11) {
+	args: [12]Variant = ---
+	variant_into(&args[0], a0)
+	variant_into(&args[1], a1)
+	variant_into(&args[2], a2)
+	variant_into(&args[3], a3)
+	variant_into(&args[4], a4)
+	variant_into(&args[5], a5)
+	variant_into(&args[6], a6)
+	variant_into(&args[7], a7)
+	variant_into(&args[8], a8)
+	variant_into(&args[9], a9)
+	variant_into(&args[10], a10)
+	variant_into(&args[11], a11)
+	ret := dynamic_call(object_from(self), intern(name), args[:])
+	gde.variant_destroy(&ret)
+}
+
+@(private, require_results)
+call_ret_12 :: proc "contextless" (self: $S, $name: string, a0: $A0, a1: $A1, a2: $A2, a3: $A3, a4: $A4, a5: $A5, a6: $A6, a7: $A7, a8: $A8, a9: $A9, a10: $A10, a11: $A11) -> Variant {
+	args: [12]Variant = ---
+	variant_into(&args[0], a0)
+	variant_into(&args[1], a1)
+	variant_into(&args[2], a2)
+	variant_into(&args[3], a3)
+	variant_into(&args[4], a4)
+	variant_into(&args[5], a5)
+	variant_into(&args[6], a6)
+	variant_into(&args[7], a7)
+	variant_into(&args[8], a8)
+	variant_into(&args[9], a9)
+	variant_into(&args[10], a10)
+	variant_into(&args[11], a11)
+	return dynamic_call(object_from(self), intern(name), args[:])
+}
+
+@(private)
+call_deferred_12 :: proc "contextless" (self: $S, $name: string, a0: $A0, a1: $A1, a2: $A2, a3: $A3, a4: $A4, a5: $A5, a6: $A6, a7: $A7, a8: $A8, a9: $A9, a10: $A10, a11: $A11) {
+	args: [12]Variant = ---
+	variant_into(&args[0], a0)
+	variant_into(&args[1], a1)
+	variant_into(&args[2], a2)
+	variant_into(&args[3], a3)
+	variant_into(&args[4], a4)
+	variant_into(&args[5], a5)
+	variant_into(&args[6], a6)
+	variant_into(&args[7], a7)
+	variant_into(&args[8], a8)
+	variant_into(&args[9], a9)
+	variant_into(&args[10], a10)
+	variant_into(&args[11], a11)
+	dynamic_deferred(object_from(self), intern(name), args[:])
+}
+
+@(private)
+call_group_12 :: proc "contextless" (tree: SceneTree, $group, $name: string, a0: $A0, a1: $A1, a2: $A2, a3: $A3, a4: $A4, a5: $A5, a6: $A6, a7: $A7, a8: $A8, a9: $A9, a10: $A10, a11: $A11) {
+	args: [12]Variant = ---
+	variant_into(&args[0], a0)
+	variant_into(&args[1], a1)
+	variant_into(&args[2], a2)
+	variant_into(&args[3], a3)
+	variant_into(&args[4], a4)
+	variant_into(&args[5], a5)
+	variant_into(&args[6], a6)
+	variant_into(&args[7], a7)
+	variant_into(&args[8], a8)
+	variant_into(&args[9], a9)
+	variant_into(&args[10], a10)
+	variant_into(&args[11], a11)
+	dynamic_group(tree, intern(group), intern(name), args[:])
+}
+
+@(private)
+rpc_12 :: proc "contextless" (self: ^$T, $f: proc(^T, $A0, $A1, $A2, $A3, $A4, $A5, $A6, $A7, $A8, $A9, $A10, $A11), a0: A0, a1: A1, a2: A2, a3: A3, a4: A4, a5: A5, a6: A6, a7: A7, a8: A8, a9: A9, a10: A10, a11: A11, loc := #caller_location) -> Error {
+	args: [12]Variant = ---
+	variant_into(&args[0], a0)
+	variant_into(&args[1], a1)
+	variant_into(&args[2], a2)
+	variant_into(&args[3], a3)
+	variant_into(&args[4], a4)
+	variant_into(&args[5], a5)
+	variant_into(&args[6], a6)
+	variant_into(&args[7], a7)
+	variant_into(&args[8], a8)
+	variant_into(&args[9], a9)
+	variant_into(&args[10], a10)
+	variant_into(&args[11], a11)
+	return rpc_send(object_of(self), 0, rpc_slot(f), args[:], loc)
+}
+
+@(private)
+rpc_id_12 :: proc "contextless" (self: ^$T, peer: i64, $f: proc(^T, $A0, $A1, $A2, $A3, $A4, $A5, $A6, $A7, $A8, $A9, $A10, $A11), a0: A0, a1: A1, a2: A2, a3: A3, a4: A4, a5: A5, a6: A6, a7: A7, a8: A8, a9: A9, a10: A10, a11: A11, loc := #caller_location) -> Error {
+	args: [12]Variant = ---
+	variant_into(&args[0], a0)
+	variant_into(&args[1], a1)
+	variant_into(&args[2], a2)
+	variant_into(&args[3], a3)
+	variant_into(&args[4], a4)
+	variant_into(&args[5], a5)
+	variant_into(&args[6], a6)
+	variant_into(&args[7], a7)
+	variant_into(&args[8], a8)
+	variant_into(&args[9], a9)
+	variant_into(&args[10], a10)
+	variant_into(&args[11], a11)
+	return rpc_send(object_of(self), peer, rpc_slot(f), args[:], loc)
+}
+
+@(private)
+call_13 :: proc "contextless" (self: $S, $name: string, a0: $A0, a1: $A1, a2: $A2, a3: $A3, a4: $A4, a5: $A5, a6: $A6, a7: $A7, a8: $A8, a9: $A9, a10: $A10, a11: $A11, a12: $A12) {
+	args: [13]Variant = ---
+	variant_into(&args[0], a0)
+	variant_into(&args[1], a1)
+	variant_into(&args[2], a2)
+	variant_into(&args[3], a3)
+	variant_into(&args[4], a4)
+	variant_into(&args[5], a5)
+	variant_into(&args[6], a6)
+	variant_into(&args[7], a7)
+	variant_into(&args[8], a8)
+	variant_into(&args[9], a9)
+	variant_into(&args[10], a10)
+	variant_into(&args[11], a11)
+	variant_into(&args[12], a12)
+	ret := dynamic_call(object_from(self), intern(name), args[:])
+	gde.variant_destroy(&ret)
+}
+
+@(private, require_results)
+call_ret_13 :: proc "contextless" (self: $S, $name: string, a0: $A0, a1: $A1, a2: $A2, a3: $A3, a4: $A4, a5: $A5, a6: $A6, a7: $A7, a8: $A8, a9: $A9, a10: $A10, a11: $A11, a12: $A12) -> Variant {
+	args: [13]Variant = ---
+	variant_into(&args[0], a0)
+	variant_into(&args[1], a1)
+	variant_into(&args[2], a2)
+	variant_into(&args[3], a3)
+	variant_into(&args[4], a4)
+	variant_into(&args[5], a5)
+	variant_into(&args[6], a6)
+	variant_into(&args[7], a7)
+	variant_into(&args[8], a8)
+	variant_into(&args[9], a9)
+	variant_into(&args[10], a10)
+	variant_into(&args[11], a11)
+	variant_into(&args[12], a12)
+	return dynamic_call(object_from(self), intern(name), args[:])
+}
+
+@(private)
+call_deferred_13 :: proc "contextless" (self: $S, $name: string, a0: $A0, a1: $A1, a2: $A2, a3: $A3, a4: $A4, a5: $A5, a6: $A6, a7: $A7, a8: $A8, a9: $A9, a10: $A10, a11: $A11, a12: $A12) {
+	args: [13]Variant = ---
+	variant_into(&args[0], a0)
+	variant_into(&args[1], a1)
+	variant_into(&args[2], a2)
+	variant_into(&args[3], a3)
+	variant_into(&args[4], a4)
+	variant_into(&args[5], a5)
+	variant_into(&args[6], a6)
+	variant_into(&args[7], a7)
+	variant_into(&args[8], a8)
+	variant_into(&args[9], a9)
+	variant_into(&args[10], a10)
+	variant_into(&args[11], a11)
+	variant_into(&args[12], a12)
+	dynamic_deferred(object_from(self), intern(name), args[:])
+}
+
+@(private)
+call_group_13 :: proc "contextless" (tree: SceneTree, $group, $name: string, a0: $A0, a1: $A1, a2: $A2, a3: $A3, a4: $A4, a5: $A5, a6: $A6, a7: $A7, a8: $A8, a9: $A9, a10: $A10, a11: $A11, a12: $A12) {
+	args: [13]Variant = ---
+	variant_into(&args[0], a0)
+	variant_into(&args[1], a1)
+	variant_into(&args[2], a2)
+	variant_into(&args[3], a3)
+	variant_into(&args[4], a4)
+	variant_into(&args[5], a5)
+	variant_into(&args[6], a6)
+	variant_into(&args[7], a7)
+	variant_into(&args[8], a8)
+	variant_into(&args[9], a9)
+	variant_into(&args[10], a10)
+	variant_into(&args[11], a11)
+	variant_into(&args[12], a12)
+	dynamic_group(tree, intern(group), intern(name), args[:])
+}
+
+@(private)
+rpc_13 :: proc "contextless" (self: ^$T, $f: proc(^T, $A0, $A1, $A2, $A3, $A4, $A5, $A6, $A7, $A8, $A9, $A10, $A11, $A12), a0: A0, a1: A1, a2: A2, a3: A3, a4: A4, a5: A5, a6: A6, a7: A7, a8: A8, a9: A9, a10: A10, a11: A11, a12: A12, loc := #caller_location) -> Error {
+	args: [13]Variant = ---
+	variant_into(&args[0], a0)
+	variant_into(&args[1], a1)
+	variant_into(&args[2], a2)
+	variant_into(&args[3], a3)
+	variant_into(&args[4], a4)
+	variant_into(&args[5], a5)
+	variant_into(&args[6], a6)
+	variant_into(&args[7], a7)
+	variant_into(&args[8], a8)
+	variant_into(&args[9], a9)
+	variant_into(&args[10], a10)
+	variant_into(&args[11], a11)
+	variant_into(&args[12], a12)
+	return rpc_send(object_of(self), 0, rpc_slot(f), args[:], loc)
+}
+
+@(private)
+rpc_id_13 :: proc "contextless" (self: ^$T, peer: i64, $f: proc(^T, $A0, $A1, $A2, $A3, $A4, $A5, $A6, $A7, $A8, $A9, $A10, $A11, $A12), a0: A0, a1: A1, a2: A2, a3: A3, a4: A4, a5: A5, a6: A6, a7: A7, a8: A8, a9: A9, a10: A10, a11: A11, a12: A12, loc := #caller_location) -> Error {
+	args: [13]Variant = ---
+	variant_into(&args[0], a0)
+	variant_into(&args[1], a1)
+	variant_into(&args[2], a2)
+	variant_into(&args[3], a3)
+	variant_into(&args[4], a4)
+	variant_into(&args[5], a5)
+	variant_into(&args[6], a6)
+	variant_into(&args[7], a7)
+	variant_into(&args[8], a8)
+	variant_into(&args[9], a9)
+	variant_into(&args[10], a10)
+	variant_into(&args[11], a11)
+	variant_into(&args[12], a12)
+	return rpc_send(object_of(self), peer, rpc_slot(f), args[:], loc)
+}

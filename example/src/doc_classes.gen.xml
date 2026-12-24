@@ -188,6 +188,18 @@
 		<method name="dropped">
 			<description>How many waits of any Taker answered false. Not a field: such a wait may not touch its object.</description>
 		</method>
+		<method name="by_name">
+			<description>Calls [code]node[/code]'s methods and sets its properties by name with plain Odin values: at once, at the end of the frame, through its group and over 0.02 seconds. Answers the "hits" it set and read back, or -1 for a node outside the tree, which has no groups or tweens to reach.</description>
+		</method>
+		<method name="send_node">
+			<description>[code]take_node[/code] and [code]take_strings[/code] on other peers, checked against their procs, and an RPC that [code]method[/code] did not register as one, which logs an error.</description>
+		</method>
+		<method name="send_strings">
+			<description></description>
+		</method>
+		<method name="send_unlisted">
+			<description></description>
+		</method>
 	</methods>
 	<members>
 		<member name="saw" type="">The class of the object the last call brought, "null" for none, or for a [code]^Ghost[/code] parameter an object that is not a Ghost. The test sets it to "-" before each call, so "-" afterwards says that the call never ran.</member>
