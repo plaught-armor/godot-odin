@@ -75,6 +75,7 @@ register :: proc() {
 	register_walk()
 	register_api_check()
 	register_glyphs()
+	register_native()
 	register_blank()
 	register_audio()
 	register_gauge()

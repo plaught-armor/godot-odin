@@ -1603,6 +1603,36 @@
 	<constants>
 	</constants>
 </class>
+<class name="LoopStream" inherits="StreamPeerExtension">
+	<brief_description>A stream whose bytes come back in the order they went in.</brief_description>
+	<description></description>
+	<methods>
+	</methods>
+	<signals>
+	</signals>
+	<constants>
+	</constants>
+</class>
+<class name="LoopPacket" inherits="PacketPeerExtension">
+	<brief_description>Holds one packet, which the engine reads where it lies.</brief_description>
+	<description></description>
+	<methods>
+	</methods>
+	<signals>
+	</signals>
+	<constants>
+	</constants>
+</class>
+<class name="FloorSpace" inherits="PhysicsDirectSpaceState3DExtension">
+	<brief_description>A physics space that holds only the floor, y = 0.</brief_description>
+	<description></description>
+	<methods>
+	</methods>
+	<signals>
+	</signals>
+	<constants>
+	</constants>
+</class>
 <class name="Swarm" inherits="MultiMeshInstance3D">
 	<brief_description>A MultiMeshInstance3D that owns [code]count[/code] rigid spheres of radius 0.5 and draws each with its multimesh's mesh.</brief_description>
 	<description>The bodies are server RIDs alone, with no node each. They are made when the swarm enters the tree, in columns of 10 by 10 two metres apart above where the swarm stands, and freed when it leaves. The swarm then sets itself top-level at the world origin, so the bodies' world transforms serve as the instance transforms with no conversion. Every physics tick reads the transforms through the bodies' direct states and sends them in one Multimesh_Batch; with physics interpolation on, the MultiMeshInstance3D has its multimesh blend them between ticks. The scene gives the floor.</description>

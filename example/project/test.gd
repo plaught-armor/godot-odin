@@ -14,7 +14,7 @@ var _gate: ScriptErrorGate = ScriptErrorGate.new()
 # Checks that reached their end. A GDScript runtime error returns from the function it hits and
 # lets its caller go on, so a check cut short by one would otherwise pass on what it never checked.
 var _checks_ended: int = 0
-const CHECKS: int = 11
+const CHECKS: int = 12
 # Frames before the run gives up: a runtime error in `_process` aborts it before `quit`, every
 # frame, so without a cap a broken check would hang the run instead of failing it.
 const MAX_FRAMES: int = 60
@@ -131,6 +131,7 @@ func _initialize() -> void:
 	failures += _check_extras()
 	failures += _check_waits()
 	failures += _check_glyphs()
+	failures += _check_native()
 	failures += _check_unset()
 	_failures = failures
 
@@ -8755,6 +8756,42 @@ func _check_glyphs() -> int:
 	if glyphs.size() != 2 or glyphs[0].advance != 4.5 or glyphs[0].index != 77 or glyphs[1].start != 5 or glyphs[1].index != 88:
 		print("FAIL: the Odin text server's glyphs read as %s" % [glyphs])
 		failures += 1
+	var carets: Dictionary = server.shaped_text_get_carets(RID(), 7)
+	var want: Dictionary = {
+		"leading_rect": Rect2(7, 2, 3, 4),
+		"leading_direction": TextServer.DIRECTION_LTR,
+		"trailing_rect": Rect2(),
+		"trailing_direction": TextServer.DIRECTION_RTL,
+	}
+	if carets != want:
+		print("FAIL: the Odin text server's carets read as %s" % [carets])
+		failures += 1
+	_checks_ended += 1
+	return failures
+
+
+# Virtuals that take and fill the engine's buffers, counts and structures by address.
+func _check_native() -> int:
+	var failures: int = 0
+	var stream: LoopStream = LoopStream.new()
+	var sent: Array = [stream.put_data([1, 2, 3, 4, 5]), stream.get_data(2), stream.get_data(3), stream.get_data(1)[0]]
+	if sent != [OK, [OK, PackedByteArray([1, 2])], [OK, PackedByteArray([3, 4, 5])], ERR_FILE_EOF]:
+		print("FAIL: the Odin stream answered %s" % [sent])
+		failures += 1
+	var packet: LoopPacket = LoopPacket.new()
+	var put: Array = [packet.put_packet([6, 7, 8]), packet.get_packet(), packet.get_packet_error()]
+	if put != [OK, PackedByteArray([6, 7, 8]), OK]:
+		print("FAIL: the Odin packet peer answered %s" % [put])
+		failures += 1
+	var space: FloorSpace = FloorSpace.new()
+	var down: Dictionary = space.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(0, 1, 0), Vector3(4, -3, 0)))
+	if down.position != Vector3(1, 0, 0) or down.normal != Vector3.UP or down.collider != space or down.shape != 3 or down.face_index != 9:
+		print("FAIL: the Odin space's ray hit %s" % [down])
+		failures += 1
+	if not space.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3.UP, Vector3(0, 2, 0))).is_empty():
+		print("FAIL: the Odin space's ray hit with nothing below it")
+		failures += 1
+	space.free()
 	_checks_ended += 1
 	return failures
 

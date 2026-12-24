@@ -411,6 +411,24 @@ ODIN
 	if ! grep -qE "that match with the given arguments|Cannot assign value 'hit'" <<<"$bad_out"; then printf '%s\n' "$bad_out" | head -5; echo "rpc bad: FAIL wrong error"; exit 1; fi
 done
 echo "rpc bad: PASS"
+# A pointer to one of the engine's structures crosses only in an engine virtual, so a method that
+# takes one fails the build, where a pointer to a registered class's struct is an object.
+bad=$(mktemp -d "$(cd .. && pwd)/tmp/nativebad.XXXXXX")
+cat >"$bad/use.odin" <<'ODIN'
+package nativebad
+
+import "../../godot"
+
+Player :: struct {}
+
+use :: proc(c: ^godot.Class(Player)) {
+	godot.method(c, "draw", proc(self: ^Player, glyph: ^godot.Glyph) {}, {"glyph"})
+}
+ODIN
+if bad_out=$(odin check "$bad" -no-entry-point 2>&1); then rm -rf "$bad"; echo "native bad: FAIL it built"; exit 1; fi
+rm -rf "$bad"
+if ! grep -q "only an engine virtual passes one" <<<"$bad_out"; then printf '%s\n' "$bad_out" | head -5; echo "native bad: FAIL wrong error"; exit 1; fi
+echo "native bad: PASS"
 # leaks NAME TEXT: fails when the engine's shutdown in TEXT reports objects, resources or RIDs
 # left alive, which an Odin binding that drops a reference leaves behind.
 leaks() {

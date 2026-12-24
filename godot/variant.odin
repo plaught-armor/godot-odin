@@ -223,6 +223,7 @@ variant_type :: proc "contextless" ($A: typeid) -> gde.VariantType {
 	else when A == Variant { return .NIL }
 	else when A == rawptr { #panic("godot_odin: a rawptr has no Variant type; pass an engine class such as Object") }
 	else when intrinsics.type_base_type(A) == rawptr { return .OBJECT }
+	else when intrinsics.type_is_pointer(A) && intrinsics.type_is_variant_of(Native_Struct, intrinsics.type_elem_type(A)) { #panic("godot_odin: a pointer to an engine structure has no Variant type; only an engine virtual passes one") }
 	else when intrinsics.type_is_pointer(A) && intrinsics.type_is_struct(intrinsics.type_elem_type(A)) { return .OBJECT }
 	else { #panic("godot_odin: this Odin type has no Variant type") }
 }
@@ -266,7 +267,8 @@ set_of :: #force_inline proc "contextless" ($A: typeid, bits: i64) -> A where in
 // A ptrcall argument as Odin type `A`, borrowed for the call when it owns a reference. The engine
 // passes every integer as int64, every float as double, a bool as one byte, an object by pointer.
 // A pointer to a registered class's struct is the object's instance, nil when the object is null
-// or of another class. A null object may arrive as a nil slot rather than a slot holding nil. An
+// or of another class; any other pointer, which only an engine virtual passes, is the address
+// itself. A null object may arrive as a nil slot rather than a slot holding nil. An
 // Odin `string` is a UTF-8 copy in the temp allocator, valid until the engine call returns.
 from_slot :: #force_inline proc "contextless" ($A: typeid, p: gde.ConstTypePtr) -> A {
 	when A == bool { return (^u8)(p)^ != 0 }
@@ -274,6 +276,9 @@ from_slot :: #force_inline proc "contextless" ($A: typeid, p: gde.ConstTypePtr) 
 	else when intrinsics.type_is_bit_set(A) { return set_of(A, (^i64)(p)^) }
 	else when intrinsics.type_is_float(A) { return A((^f64)(p)^) }
 	else when intrinsics.type_base_type(A) == rawptr { return nil if p == nil else A((^rawptr)(p)^) }
+	else when intrinsics.type_is_multi_pointer(A) { return (^A)(p)^ }
+	else when intrinsics.type_is_pointer(A) && !intrinsics.type_is_struct(intrinsics.type_elem_type(A)) { return (^A)(p)^ }
+	else when intrinsics.type_is_pointer(A) && intrinsics.type_is_variant_of(Native_Struct, intrinsics.type_elem_type(A)) { return (^A)(p)^ }
 	else when intrinsics.type_is_pointer(A) {
 		if p == nil { return nil }
 		return A(instance_raw((^rawptr)(p)^, class_slot(intrinsics.type_elem_type(A))^))
@@ -301,14 +306,14 @@ object_to_slot :: proc "contextless" (p: gde.TypePtr, obj: rawptr) {
 
 // Writes `value` into a ptrcall return slot, which the engine has already constructed; a counted
 // value moves in, so the caller gives up its reference. An instance goes in as its object and a
-// RefCounted one moves in too: return a kept instance through `share`. A plain `rawptr`, which only
+// RefCounted one moves in too: return a kept instance through `share`. A `rawptr` or `[^]T`, which only
 // an engine virtual returns, is the address itself.
 to_slot :: #force_inline proc "contextless" (p: gde.TypePtr, value: $A) {
 	when A == bool { (^u8)(p)^ = 1 if value else 0 }
 	else when intrinsics.type_is_integer(A) || intrinsics.type_is_enum(A) { (^i64)(p)^ = i64(value) }
 	else when intrinsics.type_is_bit_set(A) { (^i64)(p)^ = bits_of(value) }
 	else when intrinsics.type_is_float(A) { (^f64)(p)^ = f64(value) }
-	else when A == rawptr { (^rawptr)(p)^ = value }
+	else when A == rawptr || intrinsics.type_is_multi_pointer(A) { (^A)(p)^ = value }
 	else when intrinsics.type_base_type(A) == rawptr { object_to_slot(p, rawptr(value)) }
 	else when intrinsics.type_is_pointer(A) { object_to_slot(p, instance_object(value) if value != nil else nil) }
 	else when A == Variant {

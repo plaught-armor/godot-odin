@@ -729,9 +729,44 @@ MEMBER_META = {"float": "f32", "int32": "i32", "double": "f64", "int64": "i64"}
 # Builtins passed to and from ptrcall as Odin scalars: ptrcall stores every int as 64 bits, every
 # float as a double, a bool as one byte.
 SCALAR = {"int": "i64", "float": "f64", "bool": "bool"}
+# The C types in the fields of the API's native structures, which hold them at their C size.
+NATIVE_FIELD = {"int": "i32", "int32_t": "i32", "uint8_t": "u8", "uint16_t": "u16", "uint64_t": "u64",
+                "float": "f32", "real_t": "f32", "Object *": "Object",
+                # The C++ enum is an int, where ptrcall's TextServer_Direction is 64 bits.
+                "TextServer::Direction": "i32"}
+# Fields the engine's structure ends with and its API dump leaves out, without which every element
+# after an array's first is read and written at the wrong place.
+NATIVE_LEFT_OUT = {"ScriptLanguageExtensionProfilingInfo": "uint64_t internal_time"}
+NATIVE_MEMBER = re.compile(r"(?P<type>[\w:]+(?: \*)?) ?(?P<name>\w+)(?:\[(?P<count>\d+)\])?(?: = (?P<default>\S+))?")
+# The pointers engine virtuals pass and answer: `[^]T` where C means an array, `^T` where it means one
+# value. Odin has no const, so a `const T*`, which the engine owns, loses it here.
+POINTER = {
+    "void*": "rawptr", "const void*": "rawptr", "const GDExtensionInitializationFunction*": "rawptr",
+    "const uint8_t*": "[^]u8", "uint8_t*": "[^]u8", "const uint8_t **": "^[^]u8",
+    "const int32_t*": "[^]i32", "int32_t*": "^i32", "float*": "^f32",
+    "const AudioFrame*": "[^]AudioFrame", "AudioFrame*": "[^]AudioFrame",
+    "const Glyph*": "[^]Glyph", "CaretInfo*": "^CaretInfo",
+    "ScriptLanguageExtensionProfilingInfo*": "[^]ScriptLanguageExtensionProfilingInfo",
+    **{f"PhysicsServer{d}DExtension{k}*": f"{p}PhysicsServer{d}DExtension{k}" for d in (2, 3)
+       for k, p in (("RayResult", "^"), ("ShapeResult", "[^]"), ("ShapeRestInfo", "^"), ("MotionResult", "^"))},
+}
 # The bits of the engine's infinity, as an f32 constant.
 INFINITY = "0h7F80_0000"
 CONFIG = "float_64"  # single-precision real_t, 64-bit pointers: this engine's build.
+
+
+def native_members(struct, text):
+    """The fields of a native structure's format, such as `int start = -1;Object *collider`."""
+    left_out = NATIVE_LEFT_OUT.get(struct)
+    if left_out and left_out.split()[-1] in text:
+        raise SystemExit(f"odin_bindgen: the API names {struct}'s `{left_out}` now: drop it from NATIVE_LEFT_OUT")
+    members = []
+    for field in text.split(";") + ([left_out] if left_out else []):
+        m = NATIVE_MEMBER.fullmatch(field.strip())
+        if m is None:
+            raise SystemExit(f"odin_bindgen: cannot read {struct}'s field `{field}`")
+        members.append(m)
+    return members
 
 
 class Api:
@@ -745,6 +780,7 @@ class Api:
                           for c in data["builtin_class_sizes"] if c["build_configuration"] == CONFIG)
         self.members = next({k["name"]: k["members"] for k in c["classes"]}
                             for c in data["builtin_class_member_offsets"] if c["build_configuration"] == CONFIG)
+        self.native_structures = {s["name"]: native_members(s["name"], s["format"]) for s in data["native_structures"]}
         self.skipped = []
 
     # Types -----------------------------------------------------------------------------------
@@ -779,7 +815,9 @@ class Api:
         if t in self.classes:
             return t
         if "*" in t:
-            return "rawptr"
+            if t not in POINTER:
+                raise SystemExit(f"odin_bindgen: no Odin type for the pointer `{t}`: add it to POINTER")
+            return POINTER[t]
         return None
 
     def emit_enum(self, name, enum):
@@ -950,8 +988,32 @@ class Api:
         return (f"override_{snake(cls)}{m['name']} :: proc(c: ^Class($T), $f: proc({', '.join(params)}){ret}) {{\n"
                 f"\toverride(c, \"{cls}\", \"{m['name']}\", {m['hash']}, f)\n}}\n")
 
+    def emit_native_structs(self):
+        """The structures engine virtuals pass by address, laid out as C lays them out."""
+        structs = self.native_structures
+        out = ["// The structures engine virtuals pass by address, with the engine's C layout. A field's comment\n"
+               "// names the value the engine starts it with, where that is not zero.\n\n"]
+        for name, members in structs.items():
+            if name == "ObjectID":
+                out.append("ObjectID :: Weak_Id\n\n")
+                continue
+            out.append(f"{name} :: struct {{\n")
+            for m in members:
+                kind = m["type"]
+                if kind not in NATIVE_FIELD and kind not in structs and kind not in self.builtins:
+                    raise SystemExit(f"odin_bindgen: no Odin type for {name}.{m['name']}, a `{kind}`: add it to NATIVE_FIELD")
+                count = f"[{m['count']}]" if m["count"] else ""
+                default = (m["default"] or "0").removesuffix(".f")
+                note = f" // starts as {default}" if default != "0" else " // a TextServer_Direction" if "::" in kind else ""
+                out.append(f"\t{m['name']}: {count}{NATIVE_FIELD.get(kind, kind)},{note}\n")
+            out.append("}\n\n")
+        out.append("// Every one of them. A pointer to one crosses as the address, where a pointer to any other struct is\n"
+                   "// an instance of a registered class.\n"
+                   "@(private)\nNative_Struct :: union {\n" + "".join(f"\t{n},\n" for n in structs if n != "ObjectID") + "}\n\n")
+        return "".join(out)
+
     def emit_virtual_procs(self):
-        out = [HEADER, "package godot\n\n"]
+        out = [HEADER, "package godot\n\n", self.emit_native_structs()]
         for name, c in self.classes.items():
             for m in c.get("methods", []):
                 if m.get("is_virtual"):

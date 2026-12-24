@@ -440,6 +440,7 @@ class Blank : RefCounted
   method writes() -> int usage=6 flags=1
   signal emptied() -> Nil usage=6 flags=1
 class ExamplePlugin : EditorPlugin (not instantiable)
+class FloorSpace : PhysicsDirectSpaceState3DExtension
 class Gauge : Resource
   property level: int hint=1 "0,100" usage=6
     get get_level set set_level
@@ -535,6 +536,8 @@ class Hints : RefCounted
   method set_secret(value: String hint=36 "" usage=6) -> Nil usage=6 flags=1
   method set_stance(value: int hint=2 "Swing 1:0,Item 2:1,A 2b:2,Hole Up:3" usage=6) -> Nil usage=6 flags=1
   method set_target(value: NodePath hint=26 "Button" usage=6) -> Nil usage=6 flags=1
+class LoopPacket : PacketPeerExtension
+class LoopStream : StreamPeerExtension
 class Looper : RefCounted
   method fill(a: Array usage=6, v: Nil usage=131078) -> Nil usage=6 flags=1
   method hook_on_temp() -> Callable usage=6 flags=1
