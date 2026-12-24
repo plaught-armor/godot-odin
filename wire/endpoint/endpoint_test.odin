@@ -1133,6 +1133,18 @@ test_endpoint_migration :: proc(t: ^testing.T) {
 	testing.expect_value(t, len(p.rs.msgs), msgs + 10)
 	st := p.s.stats
 	testing.expect_value(t, st.tag_checks - st.auth_failed, st.rx_packets)
+	// Nothing was lost, and the seqs that the probe skipped do not look like it.
+	for _ in 0 ..< 200 {
+		send(&p.s, p.rs.conn, 1, data[:], p.now)
+		flush(&p.s, p.now)
+		poll(&p.c, p.now)
+		pk := capture(&p, false)
+		defer delete(pk)
+		deliver(&p, pk, moved)
+	}
+	l, _ := link(&p.s, p.rs.conn)
+	testing.expect(t, l.tx_acked > 100)
+	testing.expect_value(t, l.tx_lost, 0)
 	testing.expect_value(t, nlogged, 0)
 }
 

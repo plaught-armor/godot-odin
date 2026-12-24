@@ -247,9 +247,9 @@ shows as a flags checklist. Array and Dictionary fields always start empty.
 | `callable_odin_self(&c) -> (rawptr, bool)` | Whether `c` was made by this library's `callable` or `callable_data`, and if so the `self` it carries (nil for the plain form and for `callable_data`). False for any other Callable. |
 | `call_deferred(self, f, binds: ..Variant)`, `call_deferred(f, binds: ..Variant)` | Calls `f` once at the end of the frame with `binds` as all its arguments, as GDScript's `call_deferred` does. The binds move in. The instance form is skipped if `self`'s object is freed first. |
 
-These procs return nothing. Where the engine wants an answer, as `performance_add_custom_monitor`,
-`Control.set_drag_forwarding` and `MultiplayerSpawner.spawn_function` do, register the proc with
-`method` and name it: `callable_new(godot.Object(godot.object_of(self)), godot.intern("queued"))`.
+`f` returns one value or none. A value is the call's result, for an engine method that asks a
+Callable: `performance_add_custom_monitor`, `Array.sort_custom`, `Control.set_drag_forwarding`,
+`MultiplayerSpawner.spawn_function`. It moves to the caller, as a method's result does.
 
 Who owns the data of `callable_data`:
 

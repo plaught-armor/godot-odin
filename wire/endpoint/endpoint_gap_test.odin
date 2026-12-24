@@ -286,13 +286,14 @@ test_rekey_window_edges :: proc(t: ^testing.T) {
 		p.s.now = p.now
 		rekey_ask(&p.s, ci)
 		testing.expect_value(t, rk.state, Rekey_State.Asked)
+		c.sess.rx.top += 2 * crypto.REPLAY_BITS // room for the switch to lie behind it
 		rk.state, rk.live_ns, rk.hi = .Live, p.now, c.sess.rx.top
 		for after in ([2]Rekey_State{.Settling, .None}) {
 			before := rk.state
-			if by_time { p.s.now += REKEY_STRAGGLE_NS - 1 } else { rk.hi = c.sess.rx.top - (crypto.REPLAY_BITS - 1) } // wraps: the difference counts
+			if by_time { p.s.now += REKEY_STRAGGLE_NS - 1 } else { rk.hi = c.sess.rx.top - (crypto.REPLAY_BITS - 1) }
 			rekey_tick(&p.s, ci)
 			testing.expect_value(t, rk.state, before)
-			if by_time { p.s.now += 1 } else { rk.hi -= 1 } // wraps: the difference counts
+			if by_time { p.s.now += 1 } else { rk.hi -= 1 }
 			rekey_tick(&p.s, ci)
 			testing.expect_value(t, rk.state, after)
 			testing.expect_value(t, p.s.stats.rekeys, 1)

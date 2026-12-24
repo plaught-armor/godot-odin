@@ -4172,3 +4172,76 @@ test_soak :: proc(t: ^testing.T) {
 	testing.expect_value(t, errors, 0)
 	for n, i in transmute([6]int)sum { testing.expectf(t, n >= SOAK_CASES / 2, "path %d of Soak_Count taken only %d times: %v", i, n, sum) }
 }
+
+// size.odin: every packet the package's tests take is measured where it is taken
+// (size_check_snapshot). Here, a cut packet is refused, and damaged or random bytes are measured or
+// refused without a read past their end. The parts of whatever is measured still add up.
+@(test)
+size_hostile :: proc(t: ^testing.T) {
+	w: World
+	testing.expect(t, world_init(t, &w, 57))
+	defer world_destroy(&w)
+	max_n := []int{SHIPS, UNITS}
+	z := new(Sizes)
+	defer free(z)
+	refused, measured := 0, 0
+	for _ in 0 ..< 200 {
+		if !world_run(t, &w, 1) { return }
+		world_step(&w, true)
+		testing.expect(t, server_capture(&w.server))
+		pkt, _ := server_encode(&w.server, &w.peer)
+		if !testing.expect(t, size_snapshot(z, &w.codec, max_n, pkt)) { return }
+		for cut in 0 ..< 16 {
+			n := rand.int_max(len(pkt), w.g) if cut > 0 else len(pkt) - 1
+			part := exact_copy(pkt[:n])
+			testing.expectf(t, !size_snapshot(z, &w.codec, max_n, part), "%d of %d bytes measured", n, len(pkt))
+			delete(part, runtime.heap_allocator())
+		}
+		for how in 0 ..< 32 {
+			bad := exact_copy(pkt)
+			if how < 24 {
+				for _ in 0 ..= how % 4 { b := rand.int_max(len(bad) * 8, w.g); bad[b / 8] ~= 1 << uint(b % 8) }
+			} else {
+				for &b in bad[4:] { b = u8(rand.uint32(w.g)) }
+			}
+			if size_snapshot(z, &w.codec, max_n, bad) {
+				measured += 1
+				testing.expect_value(t, size_sum(z), z.bits)
+			} else {
+				refused += 1
+			}
+			_ = size_input(z, &w.codec, bad) // only that it returns
+			delete(bad, runtime.heap_allocator())
+		}
+		if !world_apply(t, &w, pkt) { return }
+	}
+	testing.expectf(t, measured > 0 && refused > 0, "measured %d, refused %d", measured, refused)
+}
+
+@(test)
+size_adds_up :: proc(t: ^testing.T) {
+	w: World
+	testing.expect(t, world_init(t, &w, 58))
+	defer world_destroy(&w)
+	one, all := new(Sizes), new(Sizes)
+	defer free(one)
+	defer free(all)
+	bytes, packets, spawned := 0, 0, 0
+	for _ in 0 ..< 50 {
+		world_step(&w, true)
+		testing.expect(t, server_capture(&w.server))
+		pkt, _ := server_encode(&w.server, &w.peer)
+		if !testing.expect(t, size_snapshot(one, &w.codec, {SHIPS, UNITS}, pkt)) { return }
+		sizes_add(all, one)
+		packets += 1
+		bytes += len(pkt)
+		spawned += one.kinds[0].spawned + one.kinds[1].spawned
+		if !world_apply(t, &w, pkt) { return }
+		testing.expect(t, server_ack(&w.server, &w.peer, client_ack(&w.client)))
+	}
+	testing.expect_value(t, all.packets, packets)
+	testing.expect_value(t, all.bits, bytes * 8)
+	testing.expect_value(t, size_sum(all), all.bits)
+	testing.expect_value(t, all.kinds[0].spawned + all.kinds[1].spawned, spawned)
+	testing.expect(t, spawned > 0 && all.kinds[1].changed > 0)
+}

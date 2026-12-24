@@ -7,6 +7,7 @@ import "repo:godot/Netsync"
 import "wire:codec"
 import "wire:crypto"
 import "wire:endpoint"
+import "wire:inspect"
 import "wire:meet"
 import "wire:replay"
 import "wire:token"
@@ -27,6 +28,8 @@ ep: endpoint.Endpoint
 now_ns: i64
 tick: u32
 avatar: u32
+monitors: Netsync.Monitors
+recorder: inspect.Recorder
 
 open_server :: proc(server_keypair: crypto.Keypair, cd: codec.Codec, max_n: [1]int, game: rawptr) {
 	cd, max_n := cd, max_n
@@ -107,14 +110,24 @@ playback :: proc(cd: codec.Codec, max_n: [1]int, clip: []u8) {
 	_ = present
 }
 
-message :: proc(server: Netsync.Server, e: ^endpoint.Endpoint, conn: endpoint.Conn_Handle) {
+graphs :: proc(server: Netsync.Server) {
 	server := server
 //@ docs/api/netsync.md 16 body
 }
 
+recording :: proc(server: Netsync.Server) {
+	server := server
+//@ docs/api/netsync.md 17 body
+}
+
+message :: proc(server: Netsync.Server, e: ^endpoint.Endpoint, conn: endpoint.Conn_Handle) {
+	server := server
+//@ docs/api/netsync.md 18 body
+}
+
 interest :: proc(server: Netsync.Server, cd: codec.Codec, max_n: [1]int, src: [1]rawptr, positions: [][3]f32, conn: endpoint.Conn_Handle, eye: [3]f32, team: int, id, flag_id: u32) {
 	server, cd, max_n, src := server, cd, max_n, src
-//@ docs/api/netsync.md 17 body
+//@ docs/api/netsync.md 19 body
 	_, _ = cap, ok
 }
 

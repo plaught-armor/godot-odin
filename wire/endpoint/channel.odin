@@ -68,6 +68,8 @@ MAX_REFS :: 16 // reliable frames one packet can carry
 REASM_SLOTS :: 8
 REASM_EXPIRE_NS :: 1_000_000_000
 RTT_INITIAL_NS :: 100_000_000
+// A peer whose packets come this close together acks each of ours soon enough to time it.
+RTT_BUSY_NS :: 50_000_000
 
 #assert(MAX_FRAGS < 64) // fragment masks are one u64
 
@@ -136,12 +138,16 @@ Chan_Set :: struct {
 	reasm:      [REASM_SLOTS]Held_Msg,
 	sent:       []Sent, // pow2
 	srtt_ns:    i64,
-	rtt_seq:    u64, // newest packet an RTT sample came from
+	sent_at:    [64]u32, // when our packet seq left, by seq % 64, in 1024 ns
 	peer_top:   u64, // highest of our packet seqs the peer acked
 	rx_top:     u64, // highest packet seq received
 	rx_mask:    u64,
 	ack_due:    bool, // a packet with a reliable frame arrived since our last packet
 	tx_drain:   int, // chunks held by our sends that drain
+	out_seen:   u64, // bit i: the peer acked our packet peer_top - i
+	out_skip:   u64, // our packets up to this one do not count in out_acked and out_lost
+	out_acked:  int, // see Link.tx_acked
+	out_lost:   int,
 	rx_big:     int, // 1 + the channel whose head message holds the reserve, 0 for none (see reserve_left)
 }
 
@@ -194,8 +200,9 @@ chan_reset :: proc(cs: ^Chan_Set) {
 	for i in 0 ..< n { cs.chunk_free[i] = u16(n - 1 - i) }
 	cs.nfree = n
 	cs.reasm = {}
-	cs.srtt_ns, cs.rtt_seq, cs.peer_top, cs.rx_top, cs.rx_mask, cs.ack_due = RTT_INITIAL_NS, 0, 0, 0, 0, false
+	cs.srtt_ns, cs.peer_top, cs.rx_top, cs.rx_mask, cs.ack_due = RTT_INITIAL_NS, 0, 0, 0, false
 	cs.tx_drain, cs.rx_big = 0, 0
+	cs.out_seen, cs.out_skip, cs.out_acked, cs.out_lost = 0, 0, 0, 0
 }
 
 @(private)
@@ -267,28 +274,77 @@ ack_note :: proc "contextless" (cs: ^Chan_Set, seq: u64) {
 	}
 }
 
-// The send side: the peer acked packet ack_top and those in ack_mask. Frees acked reliable
-// fragments and messages, and takes an RTT sample.
+// Counts our packets that leave the 64 newest up to the one the peer acked, as acked or lost. When
+// ack_top moves on by more than 64, those between were never in an ack that came: they do not count.
+// Returns the acked packets that no ack told of before, bit i for ack_top - i; all of an older ack's.
 @(private)
-ack_apply :: proc(cs: ^Chan_Set, ack_top, ack_mask: u64, now_ns: i64) {
-	if ack_top == 0 { return }
-	if ack_top > cs.peer_top { cs.peer_top = ack_top }
-	n := u64(len(cs.sent))
-	for i: u64 = 0; i <= 64 && i < ack_top; i += 1 {
-		if i > 0 && ack_mask & (u64(1) << (i - 1)) == 0 { continue }
-		s := ack_top - i
-		e := &cs.sent[s & (n - 1)]
-		if e.seq != s { continue }
-		if i == 0 && s > cs.rtt_seq {
-			sample := now_ns - e.sent_ns
-			if sample < 0 { sample = 0 }
-			cs.srtt_ns += (sample - cs.srtt_ns) / 8
-			cs.rtt_seq = s
+out_count :: proc "contextless" (cs: ^Chan_Set, ack_top, ack_mask: u64) -> (fresh: u64) {
+	seen := ack_mask << 1 | 1 // drops the packet 64 back, already counted
+	if ack_top < cs.peer_top { return seen } // the last ack counted what this one tells
+	d := ack_top - cs.peer_top
+	if d > 0 {
+		n := min(d, 64)
+		gone := cs.out_seen >> (64 - n) // the n that leave, the newest in the lowest bit
+		newest := i64(cs.peer_top + n) - 64
+		if k := u64(clamp(newest - i64(cs.out_skip), 0, i64(n))); k > 0 {
+			acked := int(intrinsics.count_ones(gone & (max(u64) >> (64 - k))))
+			cs.out_acked += acked
+			cs.out_lost += int(k) - acked
 		}
-		for r in e.refs[:e.nrefs] { ref_acked(cs, r) }
-		e.nrefs = 0
-		e.seq = 0
+		cs.out_seen = cs.out_seen << d // 0 from 64 on
 	}
+	fresh = seen &~ cs.out_seen
+	cs.out_seen |= seen
+	return
+}
+
+// A round trip sample from the first ack of our packet ack_top. The peer answers a reliable frame at
+// its next poll. Any other packet waits for the next one the peer sends, so it is a sample only
+// while the peer is busy: between keepalives it would measure the wait.
+// wraps: sent_at holds the low bits of a time, and the difference is taken in them
+@(private)
+rtt_sample :: proc "contextless" (cs: ^Chan_Set, ack_top, tx_seq: u64, now_ns: i64, busy: bool) {
+	sample: i64
+	if e := &cs.sent[ack_top & u64(len(cs.sent) - 1)]; e.seq == ack_top {
+		sample = now_ns - e.sent_ns
+	} else if busy && tx_seq - ack_top < len(cs.sent_at) {
+		sample = i64(sent_time(now_ns) - cs.sent_at[ack_top % len(cs.sent_at)]) << 10
+	} else {
+		return
+	}
+	cs.srtt_ns += (clamp(sample, 0, TIMEOUT_NS) - cs.srtt_ns) / 8
+}
+
+@(private)
+sent_time :: #force_inline proc "contextless" (now_ns: i64) -> u32 { return u32(u64(now_ns) >> 10 & 0xFFFF_FFFF) }
+
+// The send side: the peer acked packet ack_top and those in ack_mask, of ours up to tx_seq. Frees
+// acked reliable fragments and messages, and takes an RTT sample (see rtt_sample for busy).
+@(private)
+ack_apply :: proc(cs: ^Chan_Set, ack_top, ack_mask, tx_seq: u64, now_ns: i64, busy: bool) {
+	if ack_top == 0 { return }
+	fresh := out_count(cs, ack_top, ack_mask)
+	if ack_top > cs.peer_top {
+		rtt_sample(cs, ack_top, tx_seq, now_ns, busy)
+		cs.peer_top = ack_top
+	}
+	// Most packets that arrive tell of one or two of ours, or none.
+	for left := fresh; left != 0; left &= left - 1 {
+		i := intrinsics.count_trailing_zeros(left)
+		if i >= ack_top { break }
+		sent_acked(cs, ack_top - i)
+	}
+	if ack_mask >> 63 != 0 && ack_top > 64 { sent_acked(cs, ack_top - 64) } // past what fresh holds
+}
+
+// Our packet seq arrived: so did its reliable frames. Nothing when that is known.
+@(private)
+sent_acked :: #force_inline proc "contextless" (cs: ^Chan_Set, seq: u64) {
+	e := &cs.sent[seq & u64(len(cs.sent) - 1)]
+	if e.seq != seq { return }
+	for r in e.refs[:e.nrefs] { ref_acked(cs, r) }
+	e.nrefs = 0
+	e.seq = 0
 }
 
 @(private)
@@ -447,8 +503,10 @@ chan_resend :: proc(e: ^Endpoint, ci: int) {
 			}
 			for f in 0 ..< int(m.nfrag) {
 				if m.mask & (u64(1) << uint(f)) != 0 { continue }
-				if pkt_frame(e, ci, u8(i), id, held_piece(cs, m, f), f, int(m.nfrag), true) != .Ok || conn.gen != gen { return }
+				piece := held_piece(cs, m, f)
+				if pkt_frame(e, ci, u8(i), id, piece, f, int(m.nfrag), true) != .Ok || conn.gen != gen { return }
 				e.stats.resent_frags += 1
+				e.stats.resent_bytes += len(piece)
 			}
 		}
 	}
@@ -538,9 +596,19 @@ rel_store :: proc(e: ^Endpoint, cs: ^Chan_Set, f: ^Frame) -> bool {
 	return true
 }
 
-// One decrypted data packet body: the ack block, then frames.
+// One message for the game. The callback may end the connection.
 @(private)
-chan_receive :: proc(e: ^Endpoint, ci: int, seq: u64, body: []u8) {
+message_in :: #force_inline proc(e: ^Endpoint, ci, channel: int, data: []u8) {
+	h := handle_of(e, ci)
+	if e.tap.on_message != nil && !e.closing {
+		e.tap.on_message(e.tap.user, {conn = h, channel = channel, data = data, now_ns = e.now})
+	}
+	emit(e, {kind = .Message, conn = h, channel = channel, data = data})
+}
+
+// One decrypted data packet body: the ack block, then frames. busy: see rtt_sample.
+@(private)
+chan_receive :: proc(e: ^Endpoint, ci: int, seq: u64, body: []u8, busy := false) {
 	conn := &e.conns[ci]
 	cs := &conn.cs
 	ack_top := endian.unchecked_get_u64le(body)
@@ -564,7 +632,7 @@ chan_receive :: proc(e: ^Endpoint, ci: int, seq: u64, body: []u8) {
 		}
 	}
 	// The acks count even when the frames find no room: they may free the very chunks that lack.
-	ack_apply(cs, ack_top, ack_mask, e.now)
+	ack_apply(cs, ack_top, ack_mask, conn.sess.tx_seq, e.now, busy)
 	// Pass 2: store and deliver, frame by frame. A callback may send, which takes chunks, or end the
 	// connection: stop when gen moves.
 	gen := conn.gen
@@ -582,7 +650,7 @@ chan_receive :: proc(e: ^Endpoint, ci: int, seq: u64, body: []u8) {
 			if f.id - ch.rx_next < WINDOW { // wraps: sequence space
 				if f.id == ch.rx_next && f.count == 1 && !ch.rx_msgs[f.id % WINDOW].live {
 					head_advance(cs, int(f.chan))
-					emit(e, {kind = .Message, conn = handle_of(e, ci), channel = int(f.chan), data = f.data})
+					message_in(e, ci, int(f.chan), f.data)
 					if conn.gen != gen { return }
 				} else if !rel_store(e, cs, &f) {
 					e.stats.no_memory += 1
@@ -596,7 +664,7 @@ chan_receive :: proc(e: ^Endpoint, ci: int, seq: u64, body: []u8) {
 				msg := held_gather(cs, m, e.scratch)
 				held_release(cs, m, false)
 				head_advance(cs, int(f.chan))
-				emit(e, {kind = .Message, conn = handle_of(e, ci), channel = int(f.chan), data = msg})
+				message_in(e, ci, int(f.chan), msg)
 				if conn.gen != gen { return }
 			}
 		case .Unreliable, .Sequenced:
@@ -609,7 +677,7 @@ chan_receive :: proc(e: ^Endpoint, ci: int, seq: u64, body: []u8) {
 				if ch.rx_have && !newer(f.id, ch.rx_last) { continue }
 				ch.rx_have, ch.rx_last = true, f.id
 			}
-			emit(e, {kind = .Message, conn = handle_of(e, ci), channel = int(f.chan), data = msg})
+			message_in(e, ci, int(f.chan), msg)
 			if conn.gen != gen { return }
 		}
 	}

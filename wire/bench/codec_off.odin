@@ -26,6 +26,9 @@ OFF_BUILD_HASH :: u64(0x124dbc88a2d7a5f0)
 off_bench_unit_names := [?]string{"Bench_Unit.pos", "Bench_Unit.hp", "Bench_Unit.kind", "Bench_Unit.alive"}
 
 @(private = "file")
+off_bench_unit_wire := [?]codec.Lane_Wire{{0, 0, 20, .Coded}, {0, 0, 20, .Coded}, {0, 0, 20, .Coded}, {1, 1, 14, .Coded}, {2, 2, 8, .Bits}, {3, 3, 1, .Flip}}
+
+@(private = "file")
 off_bench_unit_capture :: proc(src: []rawptr, cur: []u8, masks: []u64, max_n: int, ids: []u32, sel: []u64, write_back: bool, cs: ^codec.Capture_Stats, log: transport.Log_Proc) {
 	s0 := (^#soa[]Bench_Unit)(src[0])^
 	codec.cap_f32(([^]f32)(raw_data(s0.pos)), codec.lane_region(u32, cur, 0, 3, max_n), masks, ids, sel, max_n, cs, log, "Bench_Unit.pos", 3, 0x1, -4096.0, 0.01, 100.0, 819201, false, 0.0)
@@ -174,7 +177,7 @@ off_bench_unit_apply :: proc "contextless" (dst: []rawptr, blk: []u8, max_n: int
 
 @(private = "file")
 off_kinds := [?]codec.Kind{
-	{name = "Bench_Unit", fields = 4, row = 16, lanes = {3, 1, 2}, coded = 4, full_bits = 83, field_names = off_bench_unit_names[:], id_map = {mul = 0x00000001, xor = 0x00000000},
+	{name = "Bench_Unit", fields = 4, row = 16, lanes = {3, 1, 2}, coded = 4, full_bits = 83, field_names = off_bench_unit_names[:], wire = off_bench_unit_wire[:], id_map = {mul = 0x00000001, xor = 0x00000000},
 		capture = off_bench_unit_capture, diff = off_bench_unit_diff, put = off_bench_unit_put, get = off_bench_unit_get, apply = off_bench_unit_apply, smooth_w = 4, smooth = off_bench_unit_smooth, raw = off_bench_unit_raw},
 }
 
@@ -201,6 +204,6 @@ off_codec :: proc(log: transport.Log_Proc = nil) -> (c: codec.Codec, ok: bool) {
 		if log != nil { log(.Error, "wire: Bench_Unit.alive's tag changed since tools/codecgen ran: rerun it") }
 		return {}, false
 	}
-	c = codec.Codec{kinds = off_kinds[:], wire_order = off_wire_order[:], build_hash = OFF_BUILD_HASH, gen_version = 5}
+	c = codec.Codec{kinds = off_kinds[:], wire_order = off_wire_order[:], build_hash = OFF_BUILD_HASH, gen_version = 6}
 	return c, true
 }

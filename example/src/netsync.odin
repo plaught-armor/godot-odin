@@ -1486,6 +1486,9 @@ bag_netsync_check :: proc(self: ^Bag) -> godot.String {
 		net_case_limit,
 		net_case_replay,
 		net_case_watch,
+		net_case_monitors,
+		net_case_monitors_predict,
+		net_case_record,
 	}
 	b := strings.builder_make(context.temp_allocator)
 	all := true

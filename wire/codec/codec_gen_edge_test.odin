@@ -152,6 +152,9 @@ EDGE_BUILD_HASH :: u64(0x126f9bdfdbf216e3)
 edge_edge_row_names := [?]string{"Edge_Row.rot", "Edge_Row.turn", "Edge_Row.part", "Edge_Row.low", "Edge_Row.dip", "Edge_Row.b", "Edge_Row.sb", "Edge_Row.h", "Edge_Row.sh", "Edge_Row.w", "Edge_Row.sw", "Edge_Row.d", "Edge_Row.sd", "Edge_Row.e", "Edge_Row.se", "Edge_Row.raw"}
 
 @(private = "file")
+edge_edge_row_wire := [?]Lane_Wire{{0, 0, 2, .Bits}, {0, 0, 3, .Coded}, {0, 0, 3, .Coded}, {0, 0, 3, .Coded}, {1, 1, 10, .Coded}, {2, 2, 2, .Coded}, {3, 3, 3, .Coded}, {4, 4, 2, .Coded}, {5, 5, 8, .Coded}, {6, 6, 8, .Coded}, {7, 7, 16, .Coded}, {8, 8, 16, .Coded}, {9, 9, 32, .Bits}, {10, 10, 32, .Bits}, {11, 11, 10, .Coded}, {12, 12, 10, .Coded}, {13, 13, 10, .Coded}, {14, 14, 10, .Coded}, {15, 15, 32, .Bits}}
+
+@(private = "file")
 edge_edge_row_capture :: proc(src: []rawptr, cur: []u8, masks: []u64, max_n: int, ids: []u32, sel: []u64, write_back: bool, cs: ^Capture_Stats, log: transport.Log_Proc) {
 	s0 := (^#soa[]Edge_Row)(src[0])^
 	cap_quat(([^][4]f32)(raw_data(s0.rot)), lane_region(u8, cur, 26, 4, max_n), masks, ids, max_n, cs, log, "Edge_Row.rot", 0x1, 3)
@@ -426,6 +429,9 @@ edge_edge_row_apply :: proc "contextless" (dst: []rawptr, blk: []u8, max_n: int,
 
 @(private = "file")
 edge_input_names := [?]string{"Edge_Input.rot", "Edge_Input.turn", "Edge_Input.part", "Edge_Input.low", "Edge_Input.dip", "Edge_Input.b", "Edge_Input.sb", "Edge_Input.h", "Edge_Input.sh", "Edge_Input.w", "Edge_Input.sw", "Edge_Input.d", "Edge_Input.sd", "Edge_Input.e", "Edge_Input.se", "Edge_Input.raw"}
+
+@(private = "file")
+edge_input_wire := [?]Lane_Wire{{0, 0, 2, .Bits}, {0, 0, 3, .Coded}, {0, 0, 3, .Coded}, {0, 0, 3, .Coded}, {1, 1, 10, .Coded}, {2, 2, 2, .Coded}, {3, 3, 3, .Coded}, {4, 4, 2, .Coded}, {5, 5, 8, .Coded}, {6, 6, 8, .Coded}, {7, 7, 16, .Coded}, {8, 8, 16, .Coded}, {9, 9, 32, .Bits}, {10, 10, 32, .Bits}, {11, 11, 10, .Coded}, {12, 12, 10, .Coded}, {13, 13, 10, .Coded}, {14, 14, 10, .Coded}, {15, 15, 32, .Bits}}
 
 @(private = "file")
 edge_input_capture :: proc(src: []rawptr, cur: []u8, masks: []u64, max_n: int, ids: []u32, sel: []u64, write_back: bool, cs: ^Capture_Stats, log: transport.Log_Proc) {
@@ -1034,6 +1040,9 @@ edge_msg_leaves := [?]string{
 	"Edge_Trail.marks",
 }
 
+@(private = "file")
+edge_msg_names := [8]string{0 = "Edge_Note", 1 = "Edge_Pair", 2 = "Edge_Far", 3 = "Edge_Heat", 4 = "Edge_Reach", 5 = "Edge_Trail"}
+
 // Queues m on o's open batch (codec.msg_put). False, and an error logged, when it was refused.
 edge_msg_put :: proc(o: ^Msg_Out, m: Edge_Msg) -> bool {
 	m := m
@@ -1047,7 +1056,7 @@ edge_msg_decode :: proc(c: ^Codec, data: []u8, out: []Edge_Msg, a: ^Msg_Arena, s
 
 @(private = "file")
 edge_kinds := [?]Kind{
-	{name = "Edge_Row", fields = 16, row = 35, lanes = {3, 7, 9}, coded = 15, full_bits = 212, field_names = edge_edge_row_names[:], id_map = {mul = 0x00000001, xor = 0x00000000},
+	{name = "Edge_Row", fields = 16, row = 35, lanes = {3, 7, 9}, coded = 15, full_bits = 212, field_names = edge_edge_row_names[:], wire = edge_edge_row_wire[:], id_map = {mul = 0x00000001, xor = 0x00000000},
 		capture = edge_edge_row_capture, diff = edge_edge_row_diff, put = edge_edge_row_put, get = edge_edge_row_get, apply = edge_edge_row_apply, smooth_w = 8, smooth = edge_edge_row_smooth, raw = edge_edge_row_raw},
 }
 
@@ -1314,9 +1323,9 @@ edge_codec :: proc(log: transport.Log_Proc = nil) -> (c: Codec, ok: bool) {
 		if log != nil { log(.Error, "wire: Edge_Trail.marks's tag changed since tools/codecgen ran: rerun it") }
 		return {}, false
 	}
-	c = Codec{kinds = edge_kinds[:], wire_order = edge_wire_order[:], build_hash = EDGE_BUILD_HASH, gen_version = 5}
-	c.input = {name = "input", fields = 16, row = 35, lanes = {3, 7, 9}, coded = 15, full_bits = 212, field_names = edge_input_names[:], id_map = {mul = 0x00000001, xor = 0x00000000},
+	c = Codec{kinds = edge_kinds[:], wire_order = edge_wire_order[:], build_hash = EDGE_BUILD_HASH, gen_version = 6}
+	c.input = {name = "input", fields = 16, row = 35, lanes = {3, 7, 9}, coded = 15, full_bits = 212, field_names = edge_input_names[:], wire = edge_input_wire[:], id_map = {mul = 0x00000001, xor = 0x00000000},
 	capture = edge_input_capture, diff = edge_input_diff, put = edge_input_put, get = edge_input_get, apply = edge_input_apply}
-	c.msgs = Msg_Table{count = 6, id_bits = 3, put = edge_msg_put_any, get = edge_msg_get_any, leaf_names = edge_msg_leaves[:], stride = size_of(Edge_Msg), arena = EDGE_MSG_ARENA}
+	c.msgs = Msg_Table{count = 6, id_bits = 3, put = edge_msg_put_any, get = edge_msg_get_any, leaf_names = edge_msg_leaves[:], names = edge_msg_names[:], stride = size_of(Edge_Msg), arena = EDGE_MSG_ARENA}
 	return c, true
 }

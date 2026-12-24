@@ -58,6 +58,9 @@ TEST_BUILD_HASH :: u64(0x512e084663973c5b)
 test_test_ship_names := [?]string{"Test_Ship.pos", "Test_Ship.rot", "Test_Ship.vel", "Test_Ship.hp", "Test_Ship.team", "Test_Ship.flags", "Test_Ship.alive", "Test_Ship.heat", "Test_Ship.score", "Test_Ship.yaw"}
 
 @(private = "file")
+test_test_ship_wire := [?]Lane_Wire{{0, 0, 20, .Coded}, {2, 7, 13, .Coded}, {2, 7, 13, .Coded}, {5, 8, 5, .Bits}, {1, 4, 10, .Coded}, {0, 0, 20, .Coded}, {2, 7, 13, .Coded}, {7, 9, 32, .Bits}, {0, 0, 20, .Coded}, {8, 2, 32, .Bits}, {4, 6, 2, .Coded}, {1, 4, 10, .Coded}, {9, 5, 12, .Coded}, {1, 4, 2, .Bits}, {1, 4, 10, .Coded}, {3, 1, 10, .Coded}, {6, 3, 1, .Flip}}
+
+@(private = "file")
 test_test_ship_capture :: proc(src: []rawptr, cur: []u8, masks: []u64, max_n: int, ids: []u32, sel: []u64, write_back: bool, cs: ^Capture_Stats, log: transport.Log_Proc) {
 	s0 := (^#soa[]Test_Ship)(src[0])^
 	cap_f32(([^]f32)(raw_data(s0.pos)), lane_region(u32, cur, 0, 3, max_n), masks, ids, sel, max_n, cs, log, "Test_Ship.pos", 3, 0x1, -4096.0, 0.01, 100.0, 819201, false, 0.0)
@@ -281,6 +284,9 @@ test_test_ship_apply :: proc "contextless" (dst: []rawptr, blk: []u8, max_n: int
 test_test_unit_names := [?]string{"Test_Unit.pos", "Test_Unit.hp", "Test_Unit.kind", "Test_Unit.alive"}
 
 @(private = "file")
+test_test_unit_wire := [?]Lane_Wire{{1, 2, 14, .Coded}, {2, 3, 8, .Bits}, {3, 1, 1, .Flip}, {0, 0, 20, .Coded}, {0, 0, 20, .Coded}, {0, 0, 20, .Coded}}
+
+@(private = "file")
 test_test_unit_capture :: proc(src: []rawptr, cur: []u8, masks: []u64, max_n: int, ids: []u32, sel: []u64, write_back: bool, cs: ^Capture_Stats, log: transport.Log_Proc) {
 	s0 := (^#soa[]Test_Unit)(src[0])^
 	cap_f32(([^]f32)(raw_data(s0.pos)), lane_region(u32, cur, 0, 3, max_n), masks, ids, sel, max_n, cs, log, "Test_Unit.pos", 3, 0x1, -4096.0, 0.01, 100.0, 819201, false, 0.0)
@@ -431,6 +437,9 @@ test_test_unit_apply :: proc "contextless" (dst: []rawptr, blk: []u8, max_n: int
 test_input_names := [?]string{"Test_Move.stick", "Test_Move.yaw", "Test_Move.keys", "Test_Aim.target", "Test_Aim.fire"}
 
 @(private = "file")
+test_input_wire := [?]Lane_Wire{{0, 1, 8, .Coded}, {0, 1, 8, .Coded}, {4, 2, 1, .Flip}, {2, 0, 5, .Bits}, {3, 4, 12, .Coded}, {1, 3, 12, .Coded}}
+
+@(private = "file")
 test_input_capture :: proc(src: []rawptr, cur: []u8, masks: []u64, max_n: int, ids: []u32, sel: []u64, write_back: bool, cs: ^Capture_Stats, log: transport.Log_Proc) {
 	s0 := (^Test_Move)(src[0])
 	s1 := (^Test_Aim)(src[1])
@@ -570,9 +579,9 @@ test_input_apply :: proc "contextless" (dst: []rawptr, blk: []u8, max_n: int, l:
 
 @(private = "file")
 test_kinds := [?]Kind{
-	{name = "Test_Ship", fields = 10, row = 41, lanes = {5, 9, 3}, coded = 12, full_bits = 225, field_names = test_test_ship_names[:], id_map = {mul = 0x3f48b12d, xor = 0xb7b50e87},
+	{name = "Test_Ship", fields = 10, row = 41, lanes = {5, 9, 3}, coded = 12, full_bits = 225, field_names = test_test_ship_names[:], wire = test_test_ship_wire[:], id_map = {mul = 0x3f48b12d, xor = 0xb7b50e87},
 		capture = test_test_ship_capture, diff = test_test_ship_diff, put = test_test_ship_put, get = test_test_ship_get, apply = test_test_ship_apply, smooth_w = 11, smooth = test_test_ship_smooth, raw = test_test_ship_raw},
-	{name = "Test_Unit", fields = 4, row = 16, lanes = {3, 1, 2}, coded = 4, full_bits = 83, field_names = test_test_unit_names[:], id_map = {mul = 0x9eb0dcdb, xor = 0xe89cd156},
+	{name = "Test_Unit", fields = 4, row = 16, lanes = {3, 1, 2}, coded = 4, full_bits = 83, field_names = test_test_unit_names[:], wire = test_test_unit_wire[:], id_map = {mul = 0x9eb0dcdb, xor = 0xe89cd156},
 		capture = test_test_unit_capture, diff = test_test_unit_diff, put = test_test_unit_put, get = test_test_unit_get, apply = test_test_unit_apply, smooth_w = 4, smooth = test_test_unit_smooth, raw = test_test_unit_raw},
 }
 
@@ -659,8 +668,8 @@ test_codec :: proc(log: transport.Log_Proc = nil) -> (c: Codec, ok: bool) {
 		if log != nil { log(.Error, "wire: Test_Aim.fire's tag changed since tools/codecgen ran: rerun it") }
 		return {}, false
 	}
-	c = Codec{kinds = test_kinds[:], wire_order = test_wire_order[:], build_hash = TEST_BUILD_HASH, gen_version = 5}
-	c.input = {name = "input", fields = 5, row = 8, lanes = {0, 2, 4}, coded = 4, full_bits = 46, field_names = test_input_names[:], id_map = {mul = 0xb91b6ee5, xor = 0x1fcb806f},
+	c = Codec{kinds = test_kinds[:], wire_order = test_wire_order[:], build_hash = TEST_BUILD_HASH, gen_version = 6}
+	c.input = {name = "input", fields = 5, row = 8, lanes = {0, 2, 4}, coded = 4, full_bits = 46, field_names = test_input_names[:], wire = test_input_wire[:], id_map = {mul = 0xb91b6ee5, xor = 0x1fcb806f},
 	capture = test_input_capture, diff = test_input_diff, put = test_input_put, get = test_input_get, apply = test_input_apply}
 	return c, true
 }

@@ -211,8 +211,8 @@ golden docgen "$scratch/docgen/doc_classes.gen.xml"
 python3 ../tools/odin_docgen.py src
 mkdir -p project/bin
 # wire's packages and their tests: the bit coding, the transport, the handshake, the channels
-# and the snapshots. wire/bench and wire/meetd are programs: the bench step and check_strict.sh
-# build them, and they hold no tests.
+# and the snapshots. wire/bench, wire/meetd and wire/netreport are programs: the bench step and
+# check_strict.sh build them, and they hold no tests.
 # A failing run prints its whole report, which names the failing tests; a passing one, its summary.
 # A leak or a bad free in a test fails it; without the define it is only a warning nobody sees.
 wire_test() {
@@ -226,7 +226,7 @@ wire_test() {
 }
 for pkg in ../wire ../wire/*/; do
 	pkg=${pkg%/}
-	case $pkg in ../wire/bench | ../wire/meetd) continue ;; esac
+	case $pkg in ../wire/bench | ../wire/meetd | ../wire/netreport) continue ;; esac
 	if ! compgen -G "$pkg/*.odin" >/dev/null; then continue; fi
 	wire_test "$pkg"
 done
@@ -257,6 +257,7 @@ codecs=(
 	"codec/codec_gen_msg_one_test.odin|../wire/codec --package codec --wire ../ --prefix one_ --message Test_Purchase --seed 0x6d73"
 	"codec/codec_gen_msg_plain_test.odin|../wire/codec --package codec --wire ../ --prefix plainmsg_ --message Test_Purchase --message Test_Chat --message Test_Wrap --no-shuffle"
 	"replay/codec_gen_test.odin|../wire/replay --package replay --wire ../ --prefix rep_ --state Rep_Ship --state Rep_Mine --input Rep_Move --input Rep_Fire --seed 0x5e1a"
+	"inspect/codec_gen_test.odin|../wire/inspect --package inspect --wire ../ --prefix cap_ --state Cap_Ship --state Cap_Mine --input Cap_Move --message Cap_Buy --message Cap_Say --seed 0xca9e"
 )
 for entry in "${codecs[@]}"; do
 	file=${entry%%|*}
@@ -554,6 +555,14 @@ if [ $# -gt 0 ]; then
 	errors netsync "$netsync"
 	grep '^netsync:' <<<"$netsync"
 	grep -q '^netsync: PASS' <<<"$netsync" || exit 1
+	# It left a recording of its server: the report program reads it, and names the kinds and fields.
+	odin build ../wire/netreport -out:"$scratch/netreport" -vet
+	bandwidth=$("$scratch/netreport" project/bin/netsync_server.wirecap) || { printf '%s\n' "$bandwidth"; echo "netreport: FAIL exit"; exit 1; }
+	for want in Net_Unit pos Net_Buy delta; do
+		grep -qw "$want" <<<"$bandwidth" || { printf '%s\n' "$bandwidth"; echo "netreport: FAIL no $want"; exit 1; }
+	done
+	rm project/bin/netsync_server.wirecap
+	echo "netreport: PASS"
 	# An Odin class whose parent is an extension class is refused: one engine error names both, for a
 	# parent of this library and one of example/peer, built here and loaded by the test. A parent
 	# not registered yet the engine refuses. The engine never learns the classes; nothing leaks.

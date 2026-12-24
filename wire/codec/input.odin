@@ -275,6 +275,7 @@ input_server_take :: proc(s: ^Input_Server, pkt: []u8, now: u32) -> (ack: Ack, o
 		s.stats.faults[fault] += 1
 		return {}, false
 	}
+	when ODIN_TEST { size_check_input(s, pkt) }
 	s.newest = max(s.newest, newest)
 	for i in 0 ..< n {
 		t := newest - u32(n - 1 - i)

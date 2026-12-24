@@ -864,3 +864,68 @@ test_bits_put_fast :: proc(t: ^testing.T) {
 		testing.expect_value(t, a, b)
 	}
 }
+
+// ids_count and flags_count end where ids_get and flags_get do, with their counts, and refuse what
+// they refuse for its form.
+@(test)
+test_bits_counts :: proc(t: ^testing.T) {
+	state := rand.create(77)
+	context.random_generator = rand.default_random_generator(&state)
+	MAX :: 700
+	buf: [2048]u8
+	scratch: [1024 / 64]u64
+	order, ids, got: [MAX]u32
+	words: [(MAX + 63) / 64]u64
+	for round in 0 ..< 4000 {
+		max_n := 1 + rand.int_max(MAX)
+		share := rand.float32() if round % 3 != 0 else rand.float32() * 0.03
+		if round % 50 == 0 { share = f32(round / 50 % 2) }
+		map_bits := length(u32(max_n - 1))
+		m := Id_Map{bits = map_bits, mul = 1, inv = 1}
+		n := 0
+		for id in 0 ..< max_n {
+			if rand.float32() >= share { continue }
+			ids[n] = u32(id)
+			n += 1
+		}
+		split := rand.int_max(max_n + 1)
+		first, rest := 0, 0
+		for id in ids[:n] {
+			words[id >> 6] |= 1 << (id & 63)
+			first += int(int(id) < split)
+			rest += int(int(id) >= split)
+		}
+		w := writer(buf[:])
+		ids_put(&w, m, ids[:n], scratch[:], order[:])
+		flags_put(&w, words[:], max_n)
+		put(&w, 5, 3)
+		words = {}
+		bytes, ok := finish(&w)
+		testing.expect(t, ok)
+		a, b := reader(buf[:bytes]), reader(buf[:bytes])
+		_, ok = ids_get(&a, m, max_n, got[:])
+		testing.expect(t, ok)
+		ids_end := a.pos
+		_, ok = flags_get(&a, words[:], max_n)
+		testing.expect(t, ok)
+		words = {}
+		nb: int
+		nb, ok = ids_count(&b, map_bits, max_n)
+		if !testing.expect(t, ok && nb == n && b.pos == ids_end) { return }
+		fb, rb: int
+		fb, rb, ok = flags_count(&b, max_n, split)
+		if !testing.expect(t, ok && fb == first && rb == rest && b.pos == a.pos) { return }
+		testing.expect_value(t, get(&b, 3), 5)
+		// Cut short or random, both stay inside the bytes and end.
+		cut := reader(buf[:rand.int_max(bytes)])
+		_, ok = ids_count(&cut, map_bits, max_n)
+		if ok { _, _, ok = flags_count(&cut, max_n, split) }
+		testing.expect(t, !ok || left(&cut) >= 0)
+		for &x in buf[:64] { x = u8(rand.uint32()) }
+		noise := reader(buf[:64])
+		nb, ok = ids_count(&noise, map_bits, max_n)
+		testing.expect(t, !ok || nb <= max_n)
+		fb, rb, ok = flags_count(&noise, max_n, split)
+		testing.expect(t, !ok || (fb >= 0 && fb <= split && rb >= 0 && rb <= max_n - split))
+	}
+}

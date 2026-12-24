@@ -197,6 +197,9 @@ msg_msg_leaves := [?]string{
 	"Bench_Entity.alive",
 }
 
+@(private = "file")
+msg_msg_names := [2]string{0 = "Bench_Purchase", 1 = "Bench_World"}
+
 // Queues m on o's open batch (codec.msg_put). False, and an error logged, when it was refused.
 msg_msg_put :: proc(o: ^codec.Msg_Out, m: Msg_Msg) -> bool {
 	m := m
@@ -240,7 +243,7 @@ msg_codec :: proc(log: transport.Log_Proc = nil) -> (c: codec.Codec, ok: bool) {
 		if log != nil { log(.Error, "wire: Bench_World.ents's tag changed since tools/codecgen ran: rerun it") }
 		return {}, false
 	}
-	c = codec.Codec{kinds = nil, build_hash = MSG_BUILD_HASH, gen_version = 5}
-	c.msgs = codec.Msg_Table{count = 2, id_bits = 1, put = msg_msg_put_any, get = msg_msg_get_any, leaf_names = msg_msg_leaves[:], stride = size_of(Msg_Msg), arena = MSG_MSG_ARENA}
+	c = codec.Codec{kinds = nil, build_hash = MSG_BUILD_HASH, gen_version = 6}
+	c.msgs = codec.Msg_Table{count = 2, id_bits = 1, put = msg_msg_put_any, get = msg_msg_get_any, leaf_names = msg_msg_leaves[:], names = msg_msg_names[:], stride = size_of(Msg_Msg), arena = MSG_MSG_ARENA}
 	return c, true
 }

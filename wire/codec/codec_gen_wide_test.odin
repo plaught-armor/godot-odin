@@ -76,6 +76,9 @@ WIDE_BUILD_HASH :: u64(0x12180a0f8bcc4d75)
 wide_test_wide_names := [?]string{"Test_Wide.p0", "Test_Wide.p1", "Test_Wide.p2", "Test_Wide.p3", "Test_Wide.r0", "Test_Wide.r1", "Test_Wide.h0", "Test_Wide.h1", "Test_Wide.h2", "Test_Wide.h3", "Test_Wide.h4", "Test_Wide.h5", "Test_Wide.h6", "Test_Wide.h7", "Test_Wide.s0", "Test_Wide.s1", "Test_Wide.s2", "Test_Wide.s3", "Test_Wide.s4", "Test_Wide.s5", "Test_Wide.s6", "Test_Wide.s7", "Test_Wide.team", "Test_Wide.flags", "Test_Wide.alive"}
 
 @(private = "file")
+wide_test_wide_wire := [?]Lane_Wire{{22, 15, 2, .Coded}, {5, 20, 15, .Coded}, {24, 8, 1, .Flip}, {11, 5, 32, .Bits}, {3, 16, 31, .Coded}, {2, 10, 31, .Coded}, {5, 20, 15, .Coded}, {1, 7, 31, .Coded}, {0, 19, 31, .Coded}, {21, 23, 32, .Bits}, {3, 16, 31, .Coded}, {4, 14, 15, .Coded}, {18, 2, 32, .Bits}, {13, 13, 32, .Bits}, {19, 22, 32, .Bits}, {0, 19, 31, .Coded}, {10, 3, 32, .Bits}, {12, 0, 32, .Bits}, {3, 16, 31, .Coded}, {9, 9, 32, .Bits}, {4, 14, 15, .Coded}, {5, 20, 2, .Bits}, {17, 21, 32, .Bits}, {4, 14, 15, .Coded}, {0, 19, 31, .Coded}, {7, 17, 32, .Bits}, {20, 4, 32, .Bits}, {5, 20, 15, .Coded}, {14, 6, 32, .Bits}, {8, 24, 32, .Bits}, {23, 12, 5, .Bits}, {2, 10, 31, .Coded}, {16, 11, 32, .Bits}, {15, 1, 32, .Bits}, {1, 7, 31, .Coded}, {4, 14, 2, .Bits}, {2, 10, 31, .Coded}, {6, 18, 32, .Bits}, {1, 7, 31, .Coded}}
+
+@(private = "file")
 wide_test_wide_capture :: proc(src: []rawptr, cur: []u8, masks: []u64, max_n: int, ids: []u32, sel: []u64, write_back: bool, cs: ^Capture_Stats, log: transport.Log_Proc) {
 	s0 := (^#soa[]Test_Wide)(src[0])^
 	cap_f32(([^]f32)(raw_data(s0.p0)), lane_region(u32, cur, 0, 3, max_n), masks, ids, sel, max_n, cs, log, "Test_Wide.p0", 3, 0x80000, -100000.0, 0.0001, 10000.0, 2000000001, false, 0.0)
@@ -466,6 +469,9 @@ wide_test_wide_apply :: proc "contextless" (dst: []rawptr, blk: []u8, max_n: int
 wide_test_unit_names := [?]string{"Test_Unit.pos", "Test_Unit.hp", "Test_Unit.kind", "Test_Unit.alive"}
 
 @(private = "file")
+wide_test_unit_wire := [?]Lane_Wire{{0, 0, 20, .Coded}, {2, 1, 8, .Bits}, {0, 0, 20, .Coded}, {3, 3, 1, .Flip}, {1, 2, 14, .Coded}, {0, 0, 20, .Coded}}
+
+@(private = "file")
 wide_test_unit_capture :: proc(src: []rawptr, cur: []u8, masks: []u64, max_n: int, ids: []u32, sel: []u64, write_back: bool, cs: ^Capture_Stats, log: transport.Log_Proc) {
 	s0 := (^#soa[]Test_Unit)(src[0])^
 	cap_f32(([^]f32)(raw_data(s0.pos)), lane_region(u32, cur, 0, 3, max_n), masks, ids, sel, max_n, cs, log, "Test_Unit.pos", 3, 0x1, -4096.0, 0.01, 100.0, 819201, false, 0.0)
@@ -614,9 +620,9 @@ wide_test_unit_apply :: proc "contextless" (dst: []rawptr, blk: []u8, max_n: int
 
 @(private = "file")
 wide_kinds := [?]Kind{
-	{name = "Test_Wide", fields = 25, row = 131, lanes = {28, 8, 3}, coded = 19, full_bits = 986, field_names = wide_test_wide_names[:], id_map = {mul = 0x37fdf783, xor = 0x4bd15f71},
+	{name = "Test_Wide", fields = 25, row = 131, lanes = {28, 8, 3}, coded = 19, full_bits = 986, field_names = wide_test_wide_names[:], wire = wide_test_wide_wire[:], id_map = {mul = 0x37fdf783, xor = 0x4bd15f71},
 		capture = wide_test_wide_capture, diff = wide_test_wide_diff, put = wide_test_wide_put, get = wide_test_wide_get, apply = wide_test_wide_apply, smooth_w = 20, smooth = wide_test_wide_smooth, raw = wide_test_wide_raw},
-	{name = "Test_Unit", fields = 4, row = 16, lanes = {3, 1, 2}, coded = 4, full_bits = 83, field_names = wide_test_unit_names[:], id_map = {mul = 0x9977a79d, xor = 0x84728565},
+	{name = "Test_Unit", fields = 4, row = 16, lanes = {3, 1, 2}, coded = 4, full_bits = 83, field_names = wide_test_unit_names[:], wire = wide_test_unit_wire[:], id_map = {mul = 0x9977a79d, xor = 0x84728565},
 		capture = wide_test_unit_capture, diff = wide_test_unit_diff, put = wide_test_unit_put, get = wide_test_unit_get, apply = wide_test_unit_apply, smooth_w = 4, smooth = wide_test_unit_smooth, raw = wide_test_unit_raw},
 }
 
@@ -743,6 +749,6 @@ wide_codec :: proc(log: transport.Log_Proc = nil) -> (c: Codec, ok: bool) {
 		if log != nil { log(.Error, "wire: Test_Unit.alive's tag changed since tools/codecgen ran: rerun it") }
 		return {}, false
 	}
-	c = Codec{kinds = wide_kinds[:], wire_order = wide_wire_order[:], build_hash = WIDE_BUILD_HASH, gen_version = 5}
+	c = Codec{kinds = wide_kinds[:], wire_order = wide_wire_order[:], build_hash = WIDE_BUILD_HASH, gen_version = 6}
 	return c, true
 }

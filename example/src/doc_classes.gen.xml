@@ -716,6 +716,9 @@
 		<method name="ticker">
 			<description>A Callable [code]c[/code] whose [code]c.call()[/code] adds 1 to [code]proc_total[/code]: a plain proc with no parameters.</description>
 		</method>
+		<method name="answers">
+			<description>A Callable with a result: 0 for whether [code]a &gt; b[/code], 1 for "no. " and its argument, 2 for this bag's slot, 3 for a new Resource only the caller holds, any other for null.</description>
+		</method>
 		<method name="variant_calls">
 			<description>[code]godot.variant_calls[/code], a static method: how many calls took the Variant path, in a debug build.</description>
 		</method>

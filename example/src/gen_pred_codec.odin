@@ -26,6 +26,9 @@ PSHIP_BUILD_HASH :: u64(0x6c7cc3939f0d4602)
 pship_pred_ship_names := [?]string{"Pred_Ship.pos"}
 
 @(private = "file")
+pship_pred_ship_wire := [?]codec.Lane_Wire{{0, 0, 23, .Coded}, {0, 0, 23, .Coded}, {0, 0, 23, .Coded}}
+
+@(private = "file")
 pship_pred_ship_capture :: proc(src: []rawptr, cur: []u8, masks: []u64, max_n: int, ids: []u32, sel: []u64, write_back: bool, cs: ^codec.Capture_Stats, log: transport.Log_Proc) {
 	s0 := (^#soa[]Pred_Ship)(src[0])^
 	codec.cap_f32(([^]f32)(raw_data(s0.pos)), codec.lane_region(u32, cur, 0, 3, max_n), masks, ids, sel, max_n, cs, log, "Pred_Ship.pos", 3, 0x1, -4096.0, 0.001, 1000.0, 8192001, false, 0.0)
@@ -143,6 +146,9 @@ pship_pred_ship_apply :: proc "contextless" (dst: []rawptr, blk: []u8, max_n: in
 
 @(private = "file")
 pship_input_names := [?]string{"Pred_Move.stick"}
+
+@(private = "file")
+pship_input_wire := [?]codec.Lane_Wire{{0, 0, 8, .Coded}, {0, 0, 8, .Coded}}
 
 @(private = "file")
 pship_input_capture :: proc(src: []rawptr, cur: []u8, masks: []u64, max_n: int, ids: []u32, sel: []u64, write_back: bool, cs: ^codec.Capture_Stats, log: transport.Log_Proc) {
@@ -302,6 +308,9 @@ pship_msg_leaves := [?]string{
 	"Pred_Note.n",
 }
 
+@(private = "file")
+pship_msg_names := [1]string{0 = "Pred_Note"}
+
 // Queues m on o's open batch (codec.msg_put). False, and an error logged, when it was refused.
 pship_msg_put :: proc(o: ^codec.Msg_Out, m: Pship_Msg) -> bool {
 	m := m
@@ -315,7 +324,7 @@ pship_msg_decode :: proc(c: ^codec.Codec, data: []u8, out: []Pship_Msg, a: ^code
 
 @(private = "file")
 pship_kinds := [?]codec.Kind{
-	{name = "Pred_Ship", fields = 1, row = 12, lanes = {3, 0, 0}, coded = 3, full_bits = 69, field_names = pship_pred_ship_names[:], id_map = {mul = 0x09e5aad1, xor = 0x215f7c0e},
+	{name = "Pred_Ship", fields = 1, row = 12, lanes = {3, 0, 0}, coded = 3, full_bits = 69, field_names = pship_pred_ship_names[:], wire = pship_pred_ship_wire[:], id_map = {mul = 0x09e5aad1, xor = 0x215f7c0e},
 		capture = pship_pred_ship_capture, diff = pship_pred_ship_diff, put = pship_pred_ship_put, get = pship_pred_ship_get, apply = pship_pred_ship_apply, smooth_w = 3, smooth = pship_pred_ship_smooth, raw = pship_pred_ship_raw},
 }
 
@@ -338,9 +347,9 @@ pship_codec :: proc(log: transport.Log_Proc = nil) -> (c: codec.Codec, ok: bool)
 		if log != nil { log(.Error, "wire: Pred_Note.n's tag changed since tools/codecgen ran: rerun it") }
 		return {}, false
 	}
-	c = codec.Codec{kinds = pship_kinds[:], wire_order = pship_wire_order[:], build_hash = PSHIP_BUILD_HASH, gen_version = 5}
-	c.input = {name = "input", fields = 1, row = 2, lanes = {0, 0, 2}, coded = 2, full_bits = 16, field_names = pship_input_names[:], id_map = {mul = 0xbb62a38f, xor = 0x98f51365},
+	c = codec.Codec{kinds = pship_kinds[:], wire_order = pship_wire_order[:], build_hash = PSHIP_BUILD_HASH, gen_version = 6}
+	c.input = {name = "input", fields = 1, row = 2, lanes = {0, 0, 2}, coded = 2, full_bits = 16, field_names = pship_input_names[:], wire = pship_input_wire[:], id_map = {mul = 0xbb62a38f, xor = 0x98f51365},
 	capture = pship_input_capture, diff = pship_input_diff, put = pship_input_put, get = pship_input_get, apply = pship_input_apply}
-	c.msgs = codec.Msg_Table{count = 1, id_bits = 0, put = pship_msg_put_any, get = pship_msg_get_any, leaf_names = pship_msg_leaves[:], stride = size_of(Pship_Msg), arena = PSHIP_MSG_ARENA}
+	c.msgs = codec.Msg_Table{count = 1, id_bits = 0, put = pship_msg_put_any, get = pship_msg_get_any, leaf_names = pship_msg_leaves[:], names = pship_msg_names[:], stride = size_of(Pship_Msg), arena = PSHIP_MSG_ARENA}
 	return c, true
 }

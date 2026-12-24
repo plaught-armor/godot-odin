@@ -212,6 +212,17 @@ get_fast :: #force_inline proc "contextless" (r: ^Reader, n: uint) -> u32 #no_bo
 	return u32(v & ((u64(1) << n) - 1))
 }
 
+// skip moves past n bits without reading them, any n >= 0.
+skip :: proc "contextless" (r: ^Reader, n: int) {
+	assert_contextless(n >= 0, "wire: bits: skip: a negative count")
+	if n > r.end - r.pos {
+		r.bad = true
+		r.pos = r.end
+		return
+	}
+	r.pos += n
+}
+
 // left is the number of unread bits.
 left :: #force_inline proc "contextless" (r: ^Reader) -> int {
 	return r.end - r.pos
@@ -556,6 +567,40 @@ flags_get :: proc "contextless" (r: ^Reader, words: []u64, n: int) -> (most, ok:
 	return
 }
 
+// flags_count passes over what flags_put wrote and counts the set flags alone: those of the first
+// split of the n, and those of the rest.
+@(require_results)
+flags_count :: proc "contextless" (r: ^Reader, n, split: int) -> (first, rest: int, ok: bool) {
+	assert_contextless(split >= 0 && split <= n, "wire: bits: flags_count: split past the flags")
+	most: bool
+	if get(r, 1) == 1 {
+		most = get(r, 1) == 1
+	} else if get(r, 1) == 0 {
+		for at := 0; at < n; at += 32 {
+			nb := min(32, n - at)
+			word := u64(get(r, uint(nb)))
+			low := uint(clamp(split - at, 0, nb))
+			first += int(intrinsics.count_ones(word & (1 << low - 1)))
+			rest += int(intrinsics.count_ones(word >> low))
+		}
+	} else {
+		most = get(r, 1) == 0
+		count := gamma_get(r)
+		k := uint(get(r, 5))
+		// As in flags_get, a count over n ends at the first position past n.
+		at := -1
+		for _ in 0 ..< count {
+			if r.bad { break }
+			at += int(egk_get(r, k)) + 1
+			if at >= n { return 0, 0, false }
+			first += int(at < split)
+			rest += int(at >= split)
+		}
+	}
+	if most { first, rest = split - first, n - split - rest }
+	return first, rest, !r.bad
+}
+
 // gap_form picks the cheaper gap form for count gaps: exp-Golomb of order k at eg bits, or fixed
 // width, the width of widest (the gaps ORed), at count * width bits. Ties keep exp-Golomb. It
 // returns whether the fixed form wins and the 5-bit k or width.
@@ -657,6 +702,32 @@ ids_get :: proc "contextless" (r: ^Reader, m: Id_Map, max_n: int, out: []u32) ->
 		prev = v
 	}
 	return count, true
+}
+
+// ids_count passes over what ids_put wrote for a map of map_bits bits and counts the ids alone. False
+// for more than max_n of them.
+@(require_results)
+ids_count :: proc "contextless" (r: ^Reader, map_bits: uint, max_n: int) -> (n: int, ok: bool) {
+	assert_contextless(map_bits < 32, "wire: bits: ids_count: a map of 32 bits or more")
+	space := 1 << map_bits
+	if get(r, 1) == 1 {
+		for base := 0; base < space && !r.bad; base += 32 {
+			n += int(intrinsics.count_ones(get(r, uint(min(32, space - base)))))
+		}
+		return n, !r.bad && n <= max_n
+	}
+	c := gamma_get(r)
+	if r.bad || c == 0 || int(c - 1) > max_n { return 0, false }
+	n = int(c - 1)
+	if n == 0 { return 0, true }
+	fixed := get(r, 1) == 1
+	kw := uint(get(r, 5))
+	if fixed {
+		skip(r, n * int(kw))
+	} else {
+		for _ in 0 ..< n { egk_get(r, kw) }
+	}
+	return n, !r.bad
 }
 
 // Smallest-three quaternions: the largest of x, y, z, w (by magnitude) is left out, its sign made

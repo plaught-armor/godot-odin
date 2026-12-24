@@ -735,6 +735,10 @@ emit_msgs :: proc(b: ^strings.Builder, m: ^Msgs, W, B, prefix: string) {
 	for l in m.leaves { fmt.sbprintfln(b, "\t%q,", l) }
 	fmt.sbprintln(b, "}\n")
 
+	fmt.sbprintf(b, "@(private = \"file\")\n%smsg_names := [%d]string{{", prefix, 1 << uint(m.id_bits))
+	for t, i in m.top { fmt.sbprintf(b, "%s%d = %q", ", " if i > 0 else "", m.ids[i], t.name) }
+	fmt.sbprintln(b, "}\n")
+
 	fmt.sbprintln(b, "// Queues m on o's open batch (codec.msg_put). False, and an error logged, when it was refused.")
 	fmt.sbprintfln(b, "%smsg_put :: proc(o: ^%sMsg_Out, m: %s) -> bool {{", prefix, W, T)
 	fmt.sbprintln(b, "\tm := m")
@@ -788,5 +792,5 @@ note_sizes :: proc(m: ^Msgs) {
 
 msg_table_entry :: proc(b: ^strings.Builder, m: ^Msgs, W, prefix: string) {
 	UP := strings.to_upper(prefix)
-	fmt.sbprintfln(b, "\tc.msgs = %sMsg_Table{{count = %d, id_bits = %d, put = %smsg_put_any, get = %smsg_get_any, leaf_names = %smsg_leaves[:], stride = size_of(%s), arena = %sMSG_ARENA}}", W, len(m.top), m.id_bits, prefix, prefix, prefix, msg_type_name(prefix), UP)
+	fmt.sbprintfln(b, "\tc.msgs = %sMsg_Table{{count = %d, id_bits = %d, put = %smsg_put_any, get = %smsg_get_any, leaf_names = %smsg_leaves[:], names = %smsg_names[:], stride = size_of(%s), arena = %sMSG_ARENA}}", W, len(m.top), m.id_bits, prefix, prefix, prefix, prefix, msg_type_name(prefix), UP)
 }
