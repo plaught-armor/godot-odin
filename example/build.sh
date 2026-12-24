@@ -557,9 +557,9 @@ if [ $# -gt 0 ]; then
 	grep -q '^netsync: PASS' <<<"$netsync" || exit 1
 	# It left a recording of its server: the report program reads it, and names the kinds and fields.
 	odin build ../wire/netreport -out:"$scratch/netreport" -vet
-	report=$("$scratch/netreport" project/bin/netsync_server.wirecap) || { printf '%s\n' "$report"; echo "netreport: FAIL exit"; exit 1; }
+	bandwidth=$("$scratch/netreport" project/bin/netsync_server.wirecap) || { printf '%s\n' "$bandwidth"; echo "netreport: FAIL exit"; exit 1; }
 	for want in Net_Unit pos Net_Buy delta; do
-		grep -qw "$want" <<<"$report" || { printf '%s\n' "$report"; echo "netreport: FAIL no $want"; exit 1; }
+		grep -qw "$want" <<<"$bandwidth" || { printf '%s\n' "$bandwidth"; echo "netreport: FAIL no $want"; exit 1; }
 	done
 	rm project/bin/netsync_server.wirecap
 	echo "netreport: PASS"
