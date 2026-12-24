@@ -313,6 +313,7 @@ register_extras :: proc() {
 	godot.method(b, "slot_adder", bag_slot_adder, {"slot"})
 	godot.method(b, "bumper", bag_bumper)
 	godot.method(b, "ticker", bag_ticker)
+	godot.method(b, "answers", bag_answers, {"which"})
 	godot.method(b, "variant_calls", bag_variant_calls)
 	godot.method(b, "defer", bag_defer, {"n"})
 	godot.method(b, "proc_total", bag_proc_total)
@@ -5696,6 +5697,18 @@ bag_bumper :: proc(self: ^Bag) -> godot.Callable {
 // A Callable `c` whose `c.call()` adds 1 to `proc_total`: a plain proc with no parameters.
 bag_ticker :: proc(self: ^Bag) -> godot.Callable {
 	return godot.callable(tick_total)
+}
+
+// A Callable with a result: 0 for whether `a > b`, 1 for "no. " and its argument, 2 for this bag's
+// slot, 3 for a new Resource only the caller holds, any other for null.
+bag_answers :: proc(self: ^Bag, which: i64) -> godot.Callable {
+	switch which {
+	case 0: return godot.callable(proc(a, b: i64) -> bool { return a > b })
+	case 1: return godot.callable(proc(x: i64, prefix: string) -> string { return fmt.tprintf("%s%d", prefix, x) }, godot.variant("no. "))
+	case 2: return godot.callable(self, proc(self: ^Bag, i: i64) -> i64 { return self.slots[i] if i >= 0 && i < SLOTS else -1 })
+	case 3: return godot.callable(proc() -> godot.Resource { return godot.construct(godot.Resource) })
+	}
+	return godot.callable(proc() -> godot.Variant { return {} })
 }
 
 // At the end of the frame, adds `n` to `proc_total` and to slot 2.

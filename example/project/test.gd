@@ -265,6 +265,36 @@ func _check_wired() -> int:
 	return failures
 
 
+# The Callables of `Bag.answers`: their results, and engine procs that ask them for one.
+func _use_answers(b2: Bag) -> int:
+	var failures: int = 0
+	var falling: Array = [3, 9, 1, 7]
+	falling.sort_custom(b2.answers(0))
+	if falling != [9, 7, 3, 1]:
+		print("FAIL: sorting by a Bag Callable gave %s" % [falling])
+		failures += 1
+	var names: Array = [4, 5].map(b2.answers(1))
+	if names != ["no. 4", "no. 5"]:
+		print("FAIL: mapping by a Bag Callable gave %s" % [names])
+		failures += 1
+	b2.set(&"slot_1", 31)
+	if b2.answers(2).call(1) != 31 or b2.answers(2).call(-1) != -1 or b2.answers(4).call() != null:
+		print("FAIL: Bag.answers read slot 1 as %s" % [b2.answers(2).call(1)])
+		failures += 1
+	var made: Resource = b2.answers(3).call()
+	if made == null or made.get_reference_count() > 2:
+		print("FAIL: Bag.answers made %s" % [made])
+		failures += 1
+	# A monitor asks its Callable each time it is read.
+	Performance.add_custom_monitor(&"bag/slot 1", b2.answers(2), [1])
+	b2.set(&"slot_1", 32)
+	if Performance.get_custom_monitor(&"bag/slot 1") != 32:
+		print("FAIL: a monitor of Bag.answers read %s" % [Performance.get_custom_monitor(&"bag/slot 1")])
+		failures += 1
+	Performance.remove_custom_monitor(&"bag/slot 1")
+	return failures
+
+
 # Makes a `Bag.counter` Callable and a copy, calls both, and checks nothing is released while they
 # live. The caller checks the release once this returns and its stack slots are gone.
 func _use_counter(b2: Bag, released: int) -> int:
@@ -945,6 +975,7 @@ func _check_extras() -> int:
 	if b2.get(&"slot_0") != slot_0 + 1 or Bag.proc_total() != ticks + 2 or bump.get_argument_count() != 0 or tick.get_argument_count() != 0:
 		print("FAIL: Bag's no-parameter Callables gave %s and %d, not %d and %d" % [b2.get(&"slot_0"), Bag.proc_total(), slot_0 + 1, ticks + 2])
 		failures += 1
+	failures += _use_answers(b2)
 	# A data Callable carries a total of its own, which it releases once, when its last copy goes.
 	# The copies live in `_use_counter`, whose return drops them all: GDScript keeps a call's result
 	# in a hidden stack slot until the function returns, so a copy outlives `count = Callable()`.

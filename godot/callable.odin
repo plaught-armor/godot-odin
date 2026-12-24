@@ -21,7 +21,9 @@ Hook :: struct {
 }
 
 // A Callable for an Odin proc, for `connect`, tweens and timers. It calls `f` with the caller's
-// arguments followed by `binds`, as Callable.bind does; `f` returns nothing. The binds move in.
+// arguments followed by `binds`, as Callable.bind does. The binds move in. What `f` returns, one
+// value or none, is the call's result, for an engine method that asks a Callable: a performance
+// monitor, a sort, a spawn function. It moves to the caller, as a `method`'s result does.
 // Destroy the returned Callable with `destroy[.CALLABLE]` once it is connected.
 //
 // `callable(self, f, binds..)`: `f`'s first parameter is `^T` and gets `self`. The engine drops
@@ -103,7 +105,8 @@ call_deferred_proc :: proc(f: $P, binds: ..Variant) where intrinsics.type_is_pro
 make_hook :: proc(f: $P, $SELF: bool, self: rawptr, id: u64, binds: []Variant) -> (out: Callable) {
 	FIRST :: 1 when SELF else 0
 	N :: intrinsics.type_proc_parameter_count(P) - FIRST
-	#assert(intrinsics.type_proc_return_count(P) == 0, "godot_odin: a callable returns nothing")
+	RET :: intrinsics.type_proc_return_count(P)
+	#assert(RET <= 1, "godot_odin: a callable returns one value at most")
 	#assert(N <= MAX_ARGS, "godot_odin: too many parameters")
 	assert(len(binds) <= N, "godot_odin: more binds than parameters")
 
@@ -132,7 +135,14 @@ make_hook :: proc(f: $P, $SELF: bool, self: rawptr, id: u64, binds: []Variant) -
 		defer made_drop(&made[0], built)
 		if !args_fit(P, FIRST, N, &filled[0], &made[0], &built, err) { return }
 		c := Call{self = h.self, variants = &filled[0]}
-		invoke_void(P(h.f), SELF, false, &c)
+		when RET == 1 {
+			out := invoke_ret(P(h.f), intrinsics.type_proc_return_type(P, 0), SELF, false, &c)
+			// Any code that holds the Callable may call it with a Variant that has an older result.
+			if variant_tag((^Variant)(ret)) != .NIL { gde.variant_destroy(ret) }
+			put_return(ret, out)
+		} else {
+			invoke_void(P(h.f), SELF, false, &c)
+		}
 		err.error = .OK
 	}
 
