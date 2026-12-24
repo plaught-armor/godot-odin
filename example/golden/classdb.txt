@@ -55,6 +55,7 @@ class Bag : RefCounted
   method adder(n: int usage=6) -> Callable usage=6 flags=1
   method agents_done() -> int usage=6 flags=33
   method agents_place() -> Nil usage=6 flags=33
+  method answers(which: int usage=6) -> Callable usage=6 flags=1
   method area_light_done() -> Nil usage=6 flags=1
   method area_light_place(scenario: RID usage=6) -> Nil usage=6 flags=1
   method areas_done() -> int usage=6 flags=33
