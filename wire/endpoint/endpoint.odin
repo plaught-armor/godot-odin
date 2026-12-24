@@ -451,7 +451,11 @@ Conn :: struct {
 	last_recv_ns: i64,
 	last_send_ns: i64,
 	last_long_ns: i64, // client: the last long-form packet sent
-	link:         Link, // the packets, bytes and rx_span; link fills in the rest
+	rx_packets:   int, // for link: see Link
+	rx_bytes:     int,
+	rx_skip:      u64, // the seqs up to sess.rx.top that rx_span leaves out
+	tx_bytes:     int,
+	tx_skip:      u64, // the seqs up to sess.tx_seq that no packet had
 	cipher:       crypto.Cipher, // .Encrypted: client: the offer; server: the one taken
 	retried:      bool, // client: the hello was rebuilt once for a cipher refuse
 	start_ns:     i64, // client: first hello; server: the welcome
@@ -882,9 +886,17 @@ link :: proc(e: ^Endpoint, h: Conn_Handle) -> (l: Link, ok: bool) {
 	ci := conn_of(e, h)
 	if ci < 0 { return }
 	c := &e.conns[ci]
-	l = c.link
-	l.rtt_ns, l.tx_acked, l.tx_lost = c.cs.srtt_ns, c.cs.out_acked, c.cs.out_lost
-	return l, true
+	open := 1 if e.op.d != nil && e.op.ci == ci else 0 // has a seq, but is not sent yet
+	return {
+		rtt_ns = c.cs.srtt_ns,
+		rx_packets = c.rx_packets,
+		rx_bytes = c.rx_bytes,
+		rx_span = int(c.sess.rx.top - c.rx_skip),
+		tx_packets = int(c.sess.tx_seq - c.tx_skip) - open,
+		tx_bytes = c.tx_bytes,
+		tx_acked = c.cs.out_acked,
+		tx_lost = c.cs.out_lost,
+	}, true
 }
 
 // The share of packets lost each way between two looks at the same connection, 0 to 1. What we sent
@@ -1195,10 +1207,10 @@ data_in :: proc(e: ^Endpoint, from: transport.Addr, via: transport.Local, p: []u
 	crypto.replay_mark(&c.sess.rx, seq)
 	e.stats.rx_packets += 1
 	e.stats.rx_bytes += len(p)
-	c.link.rx_packets += 1
-	c.link.rx_bytes += len(p)
+	c.rx_packets += 1
+	c.rx_bytes += len(p)
 	// A longer gap is an outage, or a block of seqs that a probe skipped: no measure of the link.
-	if seq > top { c.link.rx_span += int(seq - top) if seq - top <= 64 else 1 }
+	if seq > top + 64 { c.rx_skip += seq - top - 1 }
 	busy := e.now - c.last_recv_ns <= RTT_BUSY_NS
 	c.last_recv_ns = e.now
 	if !moved && seq > top { c.local = via } // the server's own address may change under a connection
@@ -1311,6 +1323,7 @@ probe_tick :: proc(e: ^Endpoint, ci: int) {
 	c.probe_lo, c.probe_seq = last + 1, e.op.seq
 	c.sess.tx_seq = last + PROBE_SKIP
 	c.cs.out_skip = c.sess.tx_seq
+	c.tx_skip += PROBE_SKIP - 1
 	c.probe_due, c.probe_ns = false, e.now
 	c.probe_gap *= 2
 	e.op.probe = true
@@ -2025,8 +2038,7 @@ pkt_end :: proc(e: ^Endpoint) {
 	}
 	e.stats.tx_packets += 1
 	e.stats.tx_bytes += op.len
-	c.link.tx_packets += 1
-	c.link.tx_bytes += op.len
+	c.tx_bytes += op.len
 	op^ = {ci = -1}
 }
 

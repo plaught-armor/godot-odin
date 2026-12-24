@@ -276,10 +276,11 @@ ack_note :: proc "contextless" (cs: ^Chan_Set, seq: u64) {
 
 // Counts our packets that leave the 64 newest up to the one the peer acked, as acked or lost. When
 // ack_top moves on by more than 64, those between were never in an ack that came: they do not count.
+// Returns the acked packets that no ack told of before, bit i for ack_top - i; all of an older ack's.
 @(private)
-out_count :: proc "contextless" (cs: ^Chan_Set, ack_top, ack_mask: u64) {
-	if ack_top < cs.peer_top { return } // an older ack: the last one covers it
+out_count :: proc "contextless" (cs: ^Chan_Set, ack_top, ack_mask: u64) -> (fresh: u64) {
 	seen := ack_mask << 1 | 1 // drops the packet 64 back, already counted
+	if ack_top < cs.peer_top { return seen } // the last ack counted what this one tells
 	d := ack_top - cs.peer_top
 	if d > 0 {
 		n := min(d, 64)
@@ -292,7 +293,9 @@ out_count :: proc "contextless" (cs: ^Chan_Set, ack_top, ack_mask: u64) {
 		}
 		cs.out_seen = cs.out_seen << d // 0 from 64 on
 	}
+	fresh = seen &~ cs.out_seen
 	cs.out_seen |= seen
+	return
 }
 
 // A round trip sample from the first ack of our packet ack_top. The peer answers a reliable frame at
@@ -320,21 +323,28 @@ sent_time :: #force_inline proc "contextless" (now_ns: i64) -> u32 { return u32(
 @(private)
 ack_apply :: proc(cs: ^Chan_Set, ack_top, ack_mask, tx_seq: u64, now_ns: i64, busy: bool) {
 	if ack_top == 0 { return }
-	out_count(cs, ack_top, ack_mask)
+	fresh := out_count(cs, ack_top, ack_mask)
 	if ack_top > cs.peer_top {
 		rtt_sample(cs, ack_top, tx_seq, now_ns, busy)
 		cs.peer_top = ack_top
 	}
-	n := u64(len(cs.sent))
-	for i: u64 = 0; i <= 64 && i < ack_top; i += 1 {
-		if i > 0 && ack_mask & (u64(1) << (i - 1)) == 0 { continue }
-		s := ack_top - i
-		e := &cs.sent[s & (n - 1)]
-		if e.seq != s { continue }
-		for r in e.refs[:e.nrefs] { ref_acked(cs, r) }
-		e.nrefs = 0
-		e.seq = 0
+	// Most packets that arrive tell of one or two of ours, or none.
+	for left := fresh; left != 0; left &= left - 1 {
+		i := intrinsics.count_trailing_zeros(left)
+		if i >= ack_top { break }
+		sent_acked(cs, ack_top - i)
 	}
+	if ack_mask >> 63 != 0 && ack_top > 64 { sent_acked(cs, ack_top - 64) } // past what fresh holds
+}
+
+// Our packet seq arrived: so did its reliable frames. Nothing when that is known.
+@(private)
+sent_acked :: #force_inline proc "contextless" (cs: ^Chan_Set, seq: u64) {
+	e := &cs.sent[seq & u64(len(cs.sent) - 1)]
+	if e.seq != seq { return }
+	for r in e.refs[:e.nrefs] { ref_acked(cs, r) }
+	e.nrefs = 0
+	e.seq = 0
 }
 
 @(private)
@@ -588,7 +598,7 @@ rel_store :: proc(e: ^Endpoint, cs: ^Chan_Set, f: ^Frame) -> bool {
 
 // One message for the game. The callback may end the connection.
 @(private)
-message_in :: proc(e: ^Endpoint, ci, channel: int, data: []u8) {
+message_in :: #force_inline proc(e: ^Endpoint, ci, channel: int, data: []u8) {
 	h := handle_of(e, ci)
 	if e.tap.on_message != nil && !e.closing {
 		e.tap.on_message(e.tap.user, {conn = h, channel = channel, data = data, now_ns = e.now})

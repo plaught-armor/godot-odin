@@ -254,6 +254,7 @@ test_migrate_probe :: proc(t: ^testing.T) {
 	flush(&x.s, x.now)
 	below, last := c.sess.tx_seq, c.last_send_ns
 	c.cs.ack_due = true
+	l0, _ := link(&x.s, x.hm)
 	slots := x.s.t.tx
 	x.s.t.tx = nil
 	probe_tick(&x.s, ci)
@@ -262,6 +263,8 @@ test_migrate_probe :: proc(t: ^testing.T) {
 	probe_tick(&x.s, ci)
 	testing.expect(t, x.s.stats.probes == 1 && c.probe_lo == below + 1)
 	testing.expect(t, c.cs.ack_due && c.last_send_ns == last)
+	l1, _ := link(&x.s, x.hm)
+	testing.expect_value(t, l1.tx_packets, l0.tx_packets + 1) // not the seqs its block skips
 	for _ in 0 ..< 100 {
 		x.now += 16_000_000
 		poll(&x.s, x.now)

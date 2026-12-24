@@ -50,6 +50,49 @@ test_link_out_count :: proc(t: ^testing.T) {
 	}
 }
 
+// Every packet an ack tells of frees its place in the table of sent ones, whatever order the acks
+// come in, and no other packet does.
+@(test)
+test_link_ack_frees :: proc(t: ^testing.T) {
+	N :: 3000
+	KEPT :: 256
+	Ack :: struct {
+		top, mask: u64,
+	}
+	rand.reset(78)
+	for round in 0 ..< 30 {
+		lose, silent := f32(round % 5) * 0.1, f32(round / 5) * 0.15 // of packets, and of acks
+		sent: [KEPT]Sent
+		cs := Chan_Set{sent = sent[:]}
+		came, told: [N + 1]bool
+		held: [40]Ack // acks under way, to come late and out of order
+		newest: u64
+		freed := 0
+		for seq in u64(1) ..= N {
+			sent[seq % KEPT].seq = seq
+			if rand.float32() >= lose { came[seq], newest = true, seq }
+			if late := seq - min(seq, 1 + u64(rand.int_max(80))); late > 0 && rand.int_max(20) == 0 { came[late] = true; newest = max(newest, late) }
+			if newest == 0 || rand.float32() < silent { continue }
+			ack := Ack{top = newest}
+			for i in u64(1) ..= 64 { if i < newest && came[newest - i] { ack.mask |= 1 << (i - 1) } }
+			if rand.int_max(3) == 0 {
+				h := &held[rand.int_max(len(held))]
+				ack, h^ = h^, ack
+			}
+			if ack.top == 0 { continue }
+			ack_apply(&cs, ack.top, ack.mask, seq, 0, false)
+			told[ack.top] = true
+			for i in u64(1) ..= 64 { if ack.mask & (1 << (i - 1)) != 0 { told[ack.top - i] = true } }
+			for back in 0 ..< min(KEPT, seq) {
+				s := seq - back
+				if !testing.expectf(t, sent[s % KEPT].seq == (0 if told[s] else s), "round %d: after packet %d, packet %d is %v", round, seq, s, told[s]) { return }
+			}
+		}
+		for x in told { freed += int(x) }
+		testing.expect(t, freed > N / 3)
+	}
+}
+
 @(private)
 Tapped :: struct {
 	n:     [2][4]int, // by sent, channel
@@ -125,6 +168,26 @@ test_link_counts :: proc(t: ^testing.T) {
 	testing.expect(t, into == 0 && out == 0)
 	_, ok := link(&p.c, {h.index, h.gen + 1})
 	testing.expect(t, !ok)
+	// A packet still open is not sent yet.
+	testing.expect_value(t, send(&p.c, h, 1, pattern(buf[:], 0, 64), p.now), Send_Result.Ok)
+	open, _ := link(&p.c, h)
+	testing.expect_value(t, open.tx_packets, a.tx_packets)
+	testing.expect_value(t, open.tx_bytes, a.tx_bytes)
+	flush(&p.c, p.now)
+	step(&p, 50)
+	was, _ := link(&p.s, p.rs.conn)
+	testing.expect(t, was.rx_packets > b.rx_packets && was.rx_span == was.rx_packets)
+	// 63 missing in a row count as lost, 64 as an outage.
+	for gap in ([?]int{63, 64}) {
+		p.c.conns[conn_of(&p.c, h)].sess.tx_seq += u64(gap)
+		testing.expect_value(t, send(&p.c, h, 1, pattern(buf[:], 0, 64), p.now), Send_Result.Ok)
+		flush(&p.c, p.now)
+		step(&p, 50)
+		now, _ := link(&p.s, p.rs.conn)
+		lost := (now.rx_span - was.rx_span) - (now.rx_packets - was.rx_packets)
+		testing.expect_value(t, lost, gap if gap < 64 else 0)
+		was = now
+	}
 	// The next connection in the slot starts at nothing.
 	disconnect(&p.c, h, p.now)
 	step(&p, 5)
