@@ -211,8 +211,8 @@ golden docgen "$scratch/docgen/doc_classes.gen.xml"
 python3 ../tools/odin_docgen.py src
 mkdir -p project/bin
 # wire's packages and their tests: the bit coding, the transport, the handshake, the channels
-# and the snapshots. wire/bench and wire/meetd are programs: the bench step and check_strict.sh
-# build them, and they hold no tests.
+# and the snapshots. wire/bench, wire/meetd and wire/netreport are programs: the bench step and
+# check_strict.sh build them, and they hold no tests.
 # A failing run prints its whole report, which names the failing tests; a passing one, its summary.
 # A leak or a bad free in a test fails it; without the define it is only a warning nobody sees.
 wire_test() {
@@ -555,6 +555,14 @@ if [ $# -gt 0 ]; then
 	errors netsync "$netsync"
 	grep '^netsync:' <<<"$netsync"
 	grep -q '^netsync: PASS' <<<"$netsync" || exit 1
+	# It left a recording of its server: the report program reads it, and names the kinds and fields.
+	odin build ../wire/netreport -out:"$scratch/netreport" -vet
+	report=$("$scratch/netreport" project/bin/netsync_server.wirecap) || { printf '%s\n' "$report"; echo "netreport: FAIL exit"; exit 1; }
+	for want in Net_Unit pos Net_Buy delta; do
+		grep -qw "$want" <<<"$report" || { printf '%s\n' "$report"; echo "netreport: FAIL no $want"; exit 1; }
+	done
+	rm project/bin/netsync_server.wirecap
+	echo "netreport: PASS"
 	# An Odin class whose parent is an extension class is refused: one engine error names both, for a
 	# parent of this library and one of example/peer, built here and loaded by the test. A parent
 	# not registered yet the engine refuses. The engine never learns the classes; nothing leaks.

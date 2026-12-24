@@ -2,14 +2,15 @@
 
 Part of the [API outline](../api.md). The doc comment above each proc in the source is the full contract.
 
-Two parts do the work. `wire/` is plain Odin with no Godot in it, in ten packages:
+Two parts do the work. `wire/` is plain Odin with no Godot in it, in eleven packages:
 `wire:bits` (the bit writer and reader), `wire:transport` (Linux UDP with `sendmmsg`/`recvmmsg`,
 GSO and GRO, or an in-process ring, and the log type), `wire:crypto` (Noise handshakes and
 sessions), `wire:endpoint` (connections, channels and fragments; channels live in the endpoint
 package, there is no `wire:channel`), `wire:token` (connect tokens from a login server),
 `wire:meet` (room codes and NAT traversal, for players who host at home), `wire:codec` (the snapshot and input sync and the codec helpers), `wire:interest` (which entities a
-client may see), `wire:watch` (flags inputs no hand made), and `wire:replay` (a log of the last
-seconds, and clips of it). `tools/codecgen` writes the codec, the procs that quantize and bit-pack a game's synced structs. `godot/Netsync` is the Godot side: wire's
+client may see), `wire:watch` (flags inputs no hand made), `wire:replay` (a log of the last
+seconds, and clips of it), and `wire:inspect` (recordings of an endpoint's traffic, which the program
+`wire/netreport` sums up). `tools/codecgen` writes the codec, the procs that quantize and bit-pack a game's synced structs. `godot/Netsync` is the Godot side: wire's
 log messages turned into engine errors, and the frame loop that ties snapshots and inputs to an
 endpoint's channels.
 
@@ -820,6 +821,87 @@ server's side.
 With 4096 ships and 1000 players the log costs 4.4 ns an input and 49 us a tick for the world on the
 same CPU, and a clip of 30 s is 2.3 MB.
 
+### Seeing the traffic
+
+`Netsync.server_monitors` and `client_monitors` add graphs to the Monitors tab of the editor's
+debugger, which shows them while the game runs from the editor:
+
+```odin
+// monitors is a global or a field: a Netsync.Monitors stays where it is until monitors_remove
+
+// once, on the main thread, after server_init
+if !Netsync.server_monitors(&monitors, &server, &ep, now_ns) { return }
+
+// after every endpoint.poll
+Netsync.monitors_tick(&monitors, now_ns)
+
+// before the server or the endpoint goes
+Netsync.monitors_remove(&monitors)
+```
+
+| Graph | Of | Shows |
+|---|---|---|
+| in, out per second | both | bytes, whole datagrams |
+| packets in, out per second | both | |
+| round trip | both | the smoothed time; a server's is the mean over its players |
+| worst round trip | server | the slowest player's |
+| loss in, loss out | both | the share of packets lost in the last second, each way |
+| snapshot size | both | the mean one, in bytes |
+| players | server | connections |
+| input slack in ticks | predicting client | how early its inputs reach the server; under 0 they come late |
+| mispredictions per second | predicting client | snapshots that corrected it |
+
+They change once a second. A script or an exported game reads the same numbers from the engine:
+`Performance.get_custom_monitor("Net server/round trip")`. The part before the slash is `group`; a
+second server or client in one process needs one of its own.
+
+The round trip counts what the peer waits until its next poll. It is measured while the peer sends
+20 packets a second or more, or while reliable messages go out, and is 100 ms before the first.
+
+To see which kinds and fields the bandwidth goes to, record the endpoint and read the file with
+`netreport`:
+
+```odin
+// recorder too: an inspect.Recorder stays where it is until record_close
+
+// once, after server_init; client_record is a client's
+if !Netsync.server_record(&recorder, &server, &ep, "user://match.wirecap", now_ns) { return }
+
+// after every endpoint.poll
+inspect.record_tick(&recorder, &ep, now_ns)
+
+// before the server or the endpoint goes
+inspect.record_close(&recorder, &ep, now_ns)
+```
+
+```
+$ odin run wire/netreport -- match.wirecap
+NETWORK, all connections             kB/s  packets/s bytes each
+sent                                 6.28       66.3       94.7
+  sent again, unacked in time        0.01        0.9        9.3
+received                             8.74      198.6       44.0
+
+SENT, by field                       kB/s   share      times  bits each
+Net_Unit                             3.76   89.3%       1685       59.6
+  pos                                2.20   52.3%       1676       35.1
+  hp                                 0.38    9.1%       1364        7.5
+  kind                               0.04    1.0%        486        2.2
+  alive                              0.02    0.4%        521        1.0
+  (which ones)                       0.88   20.9%       2170       10.8
+  (which fields)                     0.24    5.7%       1685        3.8
+(snapshot headers)                   0.40    9.5%        195       54.6
+```
+
+Here `pos` takes half: a larger `q` for it saves the most. The report also lists the channels,
+the game's messages by struct, each connection's round trip and loss, and the largest messages.
+`-from` and `-to` pick a part of the recording in seconds, `-conn` one connection's messages, and
+`-seconds` adds a line for every second. It needs only the file, not the game.
+
+A recording holds the snapshots and inputs whole, so it shows where everyone was: keep a server's on
+the server. Of the game's own messages it holds which struct and how long, never what they say. It is
+written by the thread that polls and stops by itself at 256 MB (`max_bytes`): record to look at a
+problem, not all the time.
+
 ## Messages
 
 One-off messages (a purchase, a chat line, an RPC) are sent once and reliably, never diffed. Tag
@@ -1509,4 +1591,4 @@ mispredictions replaying 600 × D ticks otherwise.
 4. Done: replication with interest culling: each client gets only the entities it may see, so hidden information never reaches it.
 5. Done: client prediction and reconciliation, with a clock that keeps the inputs on time and smoothed corrections.
 6. Done: bot detection that flags players rather than banning them (`wire:watch`), and clips of what they did (`wire:replay`).
-7. Connect tokens from a login server (`wire:token`) and NAT traversal (`wire:meet`) are done. Next: tools to inspect traffic.
+7. Done: connect tokens from a login server (`wire:token`), NAT traversal (`wire:meet`), and graphs and recordings of the traffic (`wire:inspect`).
