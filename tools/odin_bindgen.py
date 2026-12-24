@@ -1328,8 +1328,8 @@ def emit_calls():
 
 
 def emit_signal_calls():
-    """emit / connect for typed signals: one overload per arity, so each value and the handler take
-    the types of the signal's proc type, which the compiler then checks."""
+    """emit / connect / disconnect / is_connected for typed signals: one overload per arity, so each
+    value and the handler take the types of the signal's proc type, which the compiler then checks."""
     most = MOST_PARAMS - 1
     out = ["\n// Emits a signal from `self`'s object: an Odin instance, or an engine object such as a Button.\n"
            "// `emit(self, s, values...)` takes typed signal `s` and one value per parameter of its proc type,\n"
@@ -1340,7 +1340,11 @@ def emit_signal_calls():
            "// `f(self, values...)`; the compiler checks `f`'s parameters after `self` against `s`'s. The\n"
            "// engine drops the connection when `self`'s object is freed. `flags` are\n"
            "// `Object_ConnectFlags_CONNECT_*` values or'ed together.\n"
-           "connect :: proc{" + ", ".join(f"connect_{n}" for n in range(most + 1)) + "}\n"]
+           "connect :: proc{" + ", ".join(f"connect_{n}" for n in range(most + 1)) + "}\n\n"
+           "// Ends the connection `connect(from, s, self, f)` made. The engine logs an error if there is none.\n"
+           "disconnect :: proc{" + ", ".join(f"disconnect_{n}" for n in range(most + 1)) + "}\n\n"
+           "// Whether `connect(from, s, self, f)` made a connection that still stands.\n"
+           "is_connected :: proc{" + ", ".join(f"is_connected_{n}" for n in range(most + 1)) + "}\n"]
     for n in range(most + 1):
         types = ", ".join(f"$A{i}" for i in range(n))
         values = "".join(f", a{i}: A{i}" for i in range(n))
@@ -1356,6 +1360,11 @@ def emit_signal_calls():
         out.append(f"\n@(private)\nconnect_{n} :: proc(from: $F, s: TypedSignal(proc({types})), self: ^$T, f: proc(^T{handler}), "
                    "flags := Object_ConnectFlags(0)) -> Error {\n"
                    "\treturn connect_hook(object_from(from), s.name, self, f, flags)\n}\n")
+        same = f"proc(from: $F, s: TypedSignal(proc({types})), self: ^$T, f: proc(^T{handler}))"
+        out.append(f"\n@(private)\ndisconnect_{n} :: {same} {{\n"
+                   "\tdisconnect_hook(object_from(from), s.name, self, f)\n}\n")
+        out.append(f"\n@(private)\nis_connected_{n} :: {same} -> bool {{\n"
+                   "\treturn is_connected_hook(object_from(from), s.name, self, f)\n}\n")
     return "".join(out)
 
 

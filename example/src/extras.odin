@@ -297,6 +297,9 @@ register_extras :: proc() {
 	godot.method(b, "typed_bump", bag_typed_bump, {"xs"})
 	godot.method(b, "typed_shout", bag_typed_shout, {"xs"})
 	godot.method(b, "follow", bag_follow, {"walker"})
+	godot.method(b, "following", bag_following, {"walker"})
+	godot.method(b, "unfollow", bag_unfollow, {"walker"})
+	godot.method(b, "hear", bag_hear, {"speaker"})
 	godot.method(b, "watch_button", bag_watch_button, {"button"})
 	godot.method(b, "press_button", bag_press_button, {"button", "on"})
 	godot.method(b, "named", bag_named, {"s"})
@@ -5637,6 +5640,31 @@ bag_follow :: proc(self: ^Bag, walker: ^Walker) -> bool {
 	a := godot.connect(walker, arrived, self, bag_on_arrived)
 	m := godot.connect(walker, moved, self, bag_on_moved)
 	return a == .OK && m == .OK
+}
+
+// How many of the two connections `bag_follow` makes stand.
+bag_following :: proc(self: ^Bag, walker: ^Walker) -> i64 {
+	if walker == nil { return 0 }
+	return i64(godot.is_connected(walker, arrived, self, bag_on_arrived)) + i64(godot.is_connected(walker, moved, self, bag_on_moved))
+}
+
+// Ends the connection to `walker`'s `arrived` that `bag_follow` made, and leaves the one to `moved`.
+bag_unfollow :: proc(self: ^Bag, walker: ^Walker) {
+	if walker == nil { return }
+	godot.disconnect(walker, arrived, self, bag_on_arrived)
+}
+
+// Connects the signal `spoken(n: int)` that `speaker`'s script declares to this bag, which adds `n`
+// to slot 0, and emits it once from Odin with 5. Answers whether it connected.
+bag_hear :: proc(self: ^Bag, speaker: godot.Object) -> bool {
+	spoken := godot.script_signal("spoken", proc(n: i64))
+	if godot.connect(speaker, spoken, self, bag_on_spoken) != .OK { return false }
+	godot.emit(speaker, spoken, 5)
+	return true
+}
+
+bag_on_spoken :: proc(self: ^Bag, n: i64) {
+	self.slots[0] += n
 }
 
 // Connects engine signals of `button` to this bag: BaseButton's `pressed`, which carries nothing and

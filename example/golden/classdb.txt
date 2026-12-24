@@ -105,6 +105,7 @@ class Bag : RefCounted
   method fog_volume_done() -> Nil usage=6 flags=1
   method fog_volume_place(scenario: RID usage=6, red: RID usage=6, blue: RID usage=6) -> Nil usage=6 flags=1
   method follow(walker: Object class=Walker usage=6) -> bool usage=6 flags=1
+  method following(walker: Object class=Walker usage=6) -> int usage=6 flags=1
   method formatted(s: String usage=6, values: Nil usage=131078, placeholder: String usage=6) -> String usage=6 flags=1
   method formatted_name(n: StringName usage=6, values: Nil usage=131078, placeholder: String usage=6) -> String usage=6 flags=1
   method get_box() -> Object class=RefCounted usage=6 flags=5
@@ -121,6 +122,7 @@ class Bag : RefCounted
   method handle_mismatches() -> int usage=6 flags=33
   method has_marks(marks: int class=Bag.Mark usage=518) -> bool usage=6 flags=1
   method has_text(s: String usage=6, part: String usage=6) -> bool usage=6 flags=1
+  method hear(speaker: Object usage=6) -> bool usage=6 flags=1
   method instance_mismatches(mesh: RID usage=6, scenario: RID usage=6) -> int usage=6 flags=1
   method int_texts(numbers: PackedInt64Array usage=6, base: int usage=6, capitalize_hex: bool usage=6) -> PackedStringArray usage=6 flags=1
   method is_jump(name: StringName usage=6) -> bool usage=6 flags=1
@@ -381,6 +383,7 @@ class Bag : RefCounted
   method typed_range(n: int usage=6) -> Array usage=6 flags=1
   method typed_shout(xs: Array usage=6) -> bool usage=6 flags=1
   method typed_words() -> Array usage=6 flags=1
+  method unfollow(walker: Object class=Walker usage=6) -> Nil usage=6 flags=1
   method variant_calls() -> int usage=6 flags=33
   method variant_ops() -> Array usage=6 flags=33
   method variant_utilities(cases: Array usage=6) -> Array usage=6 flags=1

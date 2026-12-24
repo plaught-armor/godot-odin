@@ -156,6 +156,12 @@ emit :: proc{emit_variants, emit_0, emit_1, emit_2, emit_3, emit_4, emit_5, emit
 // `Object_ConnectFlags_CONNECT_*` values or'ed together.
 connect :: proc{connect_0, connect_1, connect_2, connect_3, connect_4, connect_5, connect_6, connect_7, connect_8, connect_9, connect_10, connect_11, connect_12, connect_13}
 
+// Ends the connection `connect(from, s, self, f)` made. The engine logs an error if there is none.
+disconnect :: proc{disconnect_0, disconnect_1, disconnect_2, disconnect_3, disconnect_4, disconnect_5, disconnect_6, disconnect_7, disconnect_8, disconnect_9, disconnect_10, disconnect_11, disconnect_12, disconnect_13}
+
+// Whether `connect(from, s, self, f)` made a connection that still stands.
+is_connected :: proc{is_connected_0, is_connected_1, is_connected_2, is_connected_3, is_connected_4, is_connected_5, is_connected_6, is_connected_7, is_connected_8, is_connected_9, is_connected_10, is_connected_11, is_connected_12, is_connected_13}
+
 @(private)
 emit_0 :: proc "contextless" (self: $S, s: TypedSignal(proc())) {
 	emit_variants(self, s.name)
@@ -164,6 +170,16 @@ emit_0 :: proc "contextless" (self: $S, s: TypedSignal(proc())) {
 @(private)
 connect_0 :: proc(from: $F, s: TypedSignal(proc()), self: ^$T, f: proc(^T), flags := Object_ConnectFlags(0)) -> Error {
 	return connect_hook(object_from(from), s.name, self, f, flags)
+}
+
+@(private)
+disconnect_0 :: proc(from: $F, s: TypedSignal(proc()), self: ^$T, f: proc(^T)) {
+	disconnect_hook(object_from(from), s.name, self, f)
+}
+
+@(private)
+is_connected_0 :: proc(from: $F, s: TypedSignal(proc()), self: ^$T, f: proc(^T)) -> bool {
+	return is_connected_hook(object_from(from), s.name, self, f)
 }
 
 @(private)
@@ -176,6 +192,16 @@ emit_1 :: proc "contextless" (self: $S, s: TypedSignal(proc($A0)), a0: A0) {
 @(private)
 connect_1 :: proc(from: $F, s: TypedSignal(proc($A0)), self: ^$T, f: proc(^T, A0), flags := Object_ConnectFlags(0)) -> Error {
 	return connect_hook(object_from(from), s.name, self, f, flags)
+}
+
+@(private)
+disconnect_1 :: proc(from: $F, s: TypedSignal(proc($A0)), self: ^$T, f: proc(^T, A0)) {
+	disconnect_hook(object_from(from), s.name, self, f)
+}
+
+@(private)
+is_connected_1 :: proc(from: $F, s: TypedSignal(proc($A0)), self: ^$T, f: proc(^T, A0)) -> bool {
+	return is_connected_hook(object_from(from), s.name, self, f)
 }
 
 @(private)
@@ -192,6 +218,16 @@ connect_2 :: proc(from: $F, s: TypedSignal(proc($A0, $A1)), self: ^$T, f: proc(^
 }
 
 @(private)
+disconnect_2 :: proc(from: $F, s: TypedSignal(proc($A0, $A1)), self: ^$T, f: proc(^T, A0, A1)) {
+	disconnect_hook(object_from(from), s.name, self, f)
+}
+
+@(private)
+is_connected_2 :: proc(from: $F, s: TypedSignal(proc($A0, $A1)), self: ^$T, f: proc(^T, A0, A1)) -> bool {
+	return is_connected_hook(object_from(from), s.name, self, f)
+}
+
+@(private)
 emit_3 :: proc "contextless" (self: $S, s: TypedSignal(proc($A0, $A1, $A2)), a0: A0, a1: A1, a2: A2) {
 	args: [3]Variant = ---
 	variant_into(&args[0], a0)
@@ -203,6 +239,16 @@ emit_3 :: proc "contextless" (self: $S, s: TypedSignal(proc($A0, $A1, $A2)), a0:
 @(private)
 connect_3 :: proc(from: $F, s: TypedSignal(proc($A0, $A1, $A2)), self: ^$T, f: proc(^T, A0, A1, A2), flags := Object_ConnectFlags(0)) -> Error {
 	return connect_hook(object_from(from), s.name, self, f, flags)
+}
+
+@(private)
+disconnect_3 :: proc(from: $F, s: TypedSignal(proc($A0, $A1, $A2)), self: ^$T, f: proc(^T, A0, A1, A2)) {
+	disconnect_hook(object_from(from), s.name, self, f)
+}
+
+@(private)
+is_connected_3 :: proc(from: $F, s: TypedSignal(proc($A0, $A1, $A2)), self: ^$T, f: proc(^T, A0, A1, A2)) -> bool {
+	return is_connected_hook(object_from(from), s.name, self, f)
 }
 
 @(private)
@@ -221,6 +267,16 @@ connect_4 :: proc(from: $F, s: TypedSignal(proc($A0, $A1, $A2, $A3)), self: ^$T,
 }
 
 @(private)
+disconnect_4 :: proc(from: $F, s: TypedSignal(proc($A0, $A1, $A2, $A3)), self: ^$T, f: proc(^T, A0, A1, A2, A3)) {
+	disconnect_hook(object_from(from), s.name, self, f)
+}
+
+@(private)
+is_connected_4 :: proc(from: $F, s: TypedSignal(proc($A0, $A1, $A2, $A3)), self: ^$T, f: proc(^T, A0, A1, A2, A3)) -> bool {
+	return is_connected_hook(object_from(from), s.name, self, f)
+}
+
+@(private)
 emit_5 :: proc "contextless" (self: $S, s: TypedSignal(proc($A0, $A1, $A2, $A3, $A4)), a0: A0, a1: A1, a2: A2, a3: A3, a4: A4) {
 	args: [5]Variant = ---
 	variant_into(&args[0], a0)
@@ -234,6 +290,16 @@ emit_5 :: proc "contextless" (self: $S, s: TypedSignal(proc($A0, $A1, $A2, $A3, 
 @(private)
 connect_5 :: proc(from: $F, s: TypedSignal(proc($A0, $A1, $A2, $A3, $A4)), self: ^$T, f: proc(^T, A0, A1, A2, A3, A4), flags := Object_ConnectFlags(0)) -> Error {
 	return connect_hook(object_from(from), s.name, self, f, flags)
+}
+
+@(private)
+disconnect_5 :: proc(from: $F, s: TypedSignal(proc($A0, $A1, $A2, $A3, $A4)), self: ^$T, f: proc(^T, A0, A1, A2, A3, A4)) {
+	disconnect_hook(object_from(from), s.name, self, f)
+}
+
+@(private)
+is_connected_5 :: proc(from: $F, s: TypedSignal(proc($A0, $A1, $A2, $A3, $A4)), self: ^$T, f: proc(^T, A0, A1, A2, A3, A4)) -> bool {
+	return is_connected_hook(object_from(from), s.name, self, f)
 }
 
 @(private)
@@ -254,6 +320,16 @@ connect_6 :: proc(from: $F, s: TypedSignal(proc($A0, $A1, $A2, $A3, $A4, $A5)), 
 }
 
 @(private)
+disconnect_6 :: proc(from: $F, s: TypedSignal(proc($A0, $A1, $A2, $A3, $A4, $A5)), self: ^$T, f: proc(^T, A0, A1, A2, A3, A4, A5)) {
+	disconnect_hook(object_from(from), s.name, self, f)
+}
+
+@(private)
+is_connected_6 :: proc(from: $F, s: TypedSignal(proc($A0, $A1, $A2, $A3, $A4, $A5)), self: ^$T, f: proc(^T, A0, A1, A2, A3, A4, A5)) -> bool {
+	return is_connected_hook(object_from(from), s.name, self, f)
+}
+
+@(private)
 emit_7 :: proc "contextless" (self: $S, s: TypedSignal(proc($A0, $A1, $A2, $A3, $A4, $A5, $A6)), a0: A0, a1: A1, a2: A2, a3: A3, a4: A4, a5: A5, a6: A6) {
 	args: [7]Variant = ---
 	variant_into(&args[0], a0)
@@ -269,6 +345,16 @@ emit_7 :: proc "contextless" (self: $S, s: TypedSignal(proc($A0, $A1, $A2, $A3, 
 @(private)
 connect_7 :: proc(from: $F, s: TypedSignal(proc($A0, $A1, $A2, $A3, $A4, $A5, $A6)), self: ^$T, f: proc(^T, A0, A1, A2, A3, A4, A5, A6), flags := Object_ConnectFlags(0)) -> Error {
 	return connect_hook(object_from(from), s.name, self, f, flags)
+}
+
+@(private)
+disconnect_7 :: proc(from: $F, s: TypedSignal(proc($A0, $A1, $A2, $A3, $A4, $A5, $A6)), self: ^$T, f: proc(^T, A0, A1, A2, A3, A4, A5, A6)) {
+	disconnect_hook(object_from(from), s.name, self, f)
+}
+
+@(private)
+is_connected_7 :: proc(from: $F, s: TypedSignal(proc($A0, $A1, $A2, $A3, $A4, $A5, $A6)), self: ^$T, f: proc(^T, A0, A1, A2, A3, A4, A5, A6)) -> bool {
+	return is_connected_hook(object_from(from), s.name, self, f)
 }
 
 @(private)
@@ -291,6 +377,16 @@ connect_8 :: proc(from: $F, s: TypedSignal(proc($A0, $A1, $A2, $A3, $A4, $A5, $A
 }
 
 @(private)
+disconnect_8 :: proc(from: $F, s: TypedSignal(proc($A0, $A1, $A2, $A3, $A4, $A5, $A6, $A7)), self: ^$T, f: proc(^T, A0, A1, A2, A3, A4, A5, A6, A7)) {
+	disconnect_hook(object_from(from), s.name, self, f)
+}
+
+@(private)
+is_connected_8 :: proc(from: $F, s: TypedSignal(proc($A0, $A1, $A2, $A3, $A4, $A5, $A6, $A7)), self: ^$T, f: proc(^T, A0, A1, A2, A3, A4, A5, A6, A7)) -> bool {
+	return is_connected_hook(object_from(from), s.name, self, f)
+}
+
+@(private)
 emit_9 :: proc "contextless" (self: $S, s: TypedSignal(proc($A0, $A1, $A2, $A3, $A4, $A5, $A6, $A7, $A8)), a0: A0, a1: A1, a2: A2, a3: A3, a4: A4, a5: A5, a6: A6, a7: A7, a8: A8) {
 	args: [9]Variant = ---
 	variant_into(&args[0], a0)
@@ -308,6 +404,16 @@ emit_9 :: proc "contextless" (self: $S, s: TypedSignal(proc($A0, $A1, $A2, $A3, 
 @(private)
 connect_9 :: proc(from: $F, s: TypedSignal(proc($A0, $A1, $A2, $A3, $A4, $A5, $A6, $A7, $A8)), self: ^$T, f: proc(^T, A0, A1, A2, A3, A4, A5, A6, A7, A8), flags := Object_ConnectFlags(0)) -> Error {
 	return connect_hook(object_from(from), s.name, self, f, flags)
+}
+
+@(private)
+disconnect_9 :: proc(from: $F, s: TypedSignal(proc($A0, $A1, $A2, $A3, $A4, $A5, $A6, $A7, $A8)), self: ^$T, f: proc(^T, A0, A1, A2, A3, A4, A5, A6, A7, A8)) {
+	disconnect_hook(object_from(from), s.name, self, f)
+}
+
+@(private)
+is_connected_9 :: proc(from: $F, s: TypedSignal(proc($A0, $A1, $A2, $A3, $A4, $A5, $A6, $A7, $A8)), self: ^$T, f: proc(^T, A0, A1, A2, A3, A4, A5, A6, A7, A8)) -> bool {
+	return is_connected_hook(object_from(from), s.name, self, f)
 }
 
 @(private)
@@ -332,6 +438,16 @@ connect_10 :: proc(from: $F, s: TypedSignal(proc($A0, $A1, $A2, $A3, $A4, $A5, $
 }
 
 @(private)
+disconnect_10 :: proc(from: $F, s: TypedSignal(proc($A0, $A1, $A2, $A3, $A4, $A5, $A6, $A7, $A8, $A9)), self: ^$T, f: proc(^T, A0, A1, A2, A3, A4, A5, A6, A7, A8, A9)) {
+	disconnect_hook(object_from(from), s.name, self, f)
+}
+
+@(private)
+is_connected_10 :: proc(from: $F, s: TypedSignal(proc($A0, $A1, $A2, $A3, $A4, $A5, $A6, $A7, $A8, $A9)), self: ^$T, f: proc(^T, A0, A1, A2, A3, A4, A5, A6, A7, A8, A9)) -> bool {
+	return is_connected_hook(object_from(from), s.name, self, f)
+}
+
+@(private)
 emit_11 :: proc "contextless" (self: $S, s: TypedSignal(proc($A0, $A1, $A2, $A3, $A4, $A5, $A6, $A7, $A8, $A9, $A10)), a0: A0, a1: A1, a2: A2, a3: A3, a4: A4, a5: A5, a6: A6, a7: A7, a8: A8, a9: A9, a10: A10) {
 	args: [11]Variant = ---
 	variant_into(&args[0], a0)
@@ -351,6 +467,16 @@ emit_11 :: proc "contextless" (self: $S, s: TypedSignal(proc($A0, $A1, $A2, $A3,
 @(private)
 connect_11 :: proc(from: $F, s: TypedSignal(proc($A0, $A1, $A2, $A3, $A4, $A5, $A6, $A7, $A8, $A9, $A10)), self: ^$T, f: proc(^T, A0, A1, A2, A3, A4, A5, A6, A7, A8, A9, A10), flags := Object_ConnectFlags(0)) -> Error {
 	return connect_hook(object_from(from), s.name, self, f, flags)
+}
+
+@(private)
+disconnect_11 :: proc(from: $F, s: TypedSignal(proc($A0, $A1, $A2, $A3, $A4, $A5, $A6, $A7, $A8, $A9, $A10)), self: ^$T, f: proc(^T, A0, A1, A2, A3, A4, A5, A6, A7, A8, A9, A10)) {
+	disconnect_hook(object_from(from), s.name, self, f)
+}
+
+@(private)
+is_connected_11 :: proc(from: $F, s: TypedSignal(proc($A0, $A1, $A2, $A3, $A4, $A5, $A6, $A7, $A8, $A9, $A10)), self: ^$T, f: proc(^T, A0, A1, A2, A3, A4, A5, A6, A7, A8, A9, A10)) -> bool {
+	return is_connected_hook(object_from(from), s.name, self, f)
 }
 
 @(private)
@@ -377,6 +503,16 @@ connect_12 :: proc(from: $F, s: TypedSignal(proc($A0, $A1, $A2, $A3, $A4, $A5, $
 }
 
 @(private)
+disconnect_12 :: proc(from: $F, s: TypedSignal(proc($A0, $A1, $A2, $A3, $A4, $A5, $A6, $A7, $A8, $A9, $A10, $A11)), self: ^$T, f: proc(^T, A0, A1, A2, A3, A4, A5, A6, A7, A8, A9, A10, A11)) {
+	disconnect_hook(object_from(from), s.name, self, f)
+}
+
+@(private)
+is_connected_12 :: proc(from: $F, s: TypedSignal(proc($A0, $A1, $A2, $A3, $A4, $A5, $A6, $A7, $A8, $A9, $A10, $A11)), self: ^$T, f: proc(^T, A0, A1, A2, A3, A4, A5, A6, A7, A8, A9, A10, A11)) -> bool {
+	return is_connected_hook(object_from(from), s.name, self, f)
+}
+
+@(private)
 emit_13 :: proc "contextless" (self: $S, s: TypedSignal(proc($A0, $A1, $A2, $A3, $A4, $A5, $A6, $A7, $A8, $A9, $A10, $A11, $A12)), a0: A0, a1: A1, a2: A2, a3: A3, a4: A4, a5: A5, a6: A6, a7: A7, a8: A8, a9: A9, a10: A10, a11: A11, a12: A12) {
 	args: [13]Variant = ---
 	variant_into(&args[0], a0)
@@ -398,4 +534,14 @@ emit_13 :: proc "contextless" (self: $S, s: TypedSignal(proc($A0, $A1, $A2, $A3,
 @(private)
 connect_13 :: proc(from: $F, s: TypedSignal(proc($A0, $A1, $A2, $A3, $A4, $A5, $A6, $A7, $A8, $A9, $A10, $A11, $A12)), self: ^$T, f: proc(^T, A0, A1, A2, A3, A4, A5, A6, A7, A8, A9, A10, A11, A12), flags := Object_ConnectFlags(0)) -> Error {
 	return connect_hook(object_from(from), s.name, self, f, flags)
+}
+
+@(private)
+disconnect_13 :: proc(from: $F, s: TypedSignal(proc($A0, $A1, $A2, $A3, $A4, $A5, $A6, $A7, $A8, $A9, $A10, $A11, $A12)), self: ^$T, f: proc(^T, A0, A1, A2, A3, A4, A5, A6, A7, A8, A9, A10, A11, A12)) {
+	disconnect_hook(object_from(from), s.name, self, f)
+}
+
+@(private)
+is_connected_13 :: proc(from: $F, s: TypedSignal(proc($A0, $A1, $A2, $A3, $A4, $A5, $A6, $A7, $A8, $A9, $A10, $A11, $A12)), self: ^$T, f: proc(^T, A0, A1, A2, A3, A4, A5, A6, A7, A8, A9, A10, A11, A12)) -> bool {
+	return is_connected_hook(object_from(from), s.name, self, f)
 }

@@ -1272,6 +1272,20 @@ TypedSignal :: struct($P: typeid) {
 	name: ^StringName,
 }
 
+// The signal `name` that no Odin class registers, one a script declares, typed by `P`:
+// `script_signal("hit", proc(amount: i64))`, for `connect`, `emit` and `await`. The compiler cannot
+// see the script, so `P` is a promise: a value it cannot hold is refused at the call, with an
+// engine error. The name is made on the first call and kept for the life of the process. Safe
+// from any thread: racing first calls keep one name.
+script_signal :: #force_inline proc "contextless" ($name: string, $P: typeid) -> TypedSignal(P) where intrinsics.type_is_proc(P) {
+	@(static) cache: u64
+	if intrinsics.atomic_load_explicit(&cache, .Acquire) == 0 {
+		made := name_of(name)
+		if _, stored := intern_store(&cache, transmute(u64)made); !stored { destroy[.STRING_NAME](&made) }
+	}
+	return {(^StringName)(&cache)}
+}
+
 // One signal argument: its name and Variant type, for a signal `signal_args` registers.
 Arg :: struct {
 	name: cstring,
@@ -1357,6 +1371,23 @@ connect_hook :: proc(from: Object, s: ^StringName, self: ^$T, f: $P, flags: Obje
 	err := object_connect(from, s^, c, i64(flags))
 	destroy[.CALLABLE](&c)
 	return err
+}
+
+// Ends the connection `connect_hook` made with the same arguments: a Callable made anew for `self`
+// and `f` equals the connected one (`hook_equal`).
+@(private)
+disconnect_hook :: proc(from: Object, s: ^StringName, self: ^$T, f: $P) {
+	c := callable_method(self, f)
+	defer destroy[.CALLABLE](&c)
+	object_disconnect(from, s^, c)
+}
+
+// Whether the connection `connect_hook` made with the same arguments still stands.
+@(private)
+is_connected_hook :: proc(from: Object, s: ^StringName, self: ^$T, f: $P) -> bool {
+	c := callable_method(self, f)
+	defer destroy[.CALLABLE](&c)
+	return object_is_connected(from, s^, c)
 }
 
 // Registers `name` as a virtual a script extending class `c` can override, as `GDVIRTUAL` does in

@@ -3,6 +3,9 @@ extends SceneTree
 # Runs the example's classes from GDScript and quits 0 on success, 1 on any failure.
 #   godot --headless --path example/project -s test.gd
 
+# Declared here for `Bag.hear`, which connects to it from Odin.
+signal spoken(n: int)
+
 var _arrived: int = -1
 var _ticker: Ticker
 var _failures: int = 0
@@ -73,6 +76,21 @@ func _initialize() -> void:
 	followed.walk(Vector3(2, 0, 3), 1.0)
 	if not connected or follower.get(&"slot_1") != 1 or follower.get(&"slot_2") != 103 or follower.get(&"slot_3") != 4:
 		print("FAIL: Bag.follow connected %s, slots %s %s %s, not 1 103 4" % [connected, follower.get(&"slot_1"), follower.get(&"slot_2"), follower.get(&"slot_3")])
+		failures += 1
+	# Odin ends one of the two connections: `arrived` no longer reaches slot 1, `moved` still does.
+	var following: int = follower.following(followed)
+	follower.unfollow(followed)
+	follower.set(&"slot_1", 0)
+	followed.walk(Vector3(2, 0, 3), 1.0)
+	if following != 2 or follower.following(followed) != 1 or follower.get(&"slot_1") != 0:
+		print("FAIL: Bag.unfollow left %d of %d, slot 1 %s, not 1 of 2, 0" % [follower.following(followed), following, follower.get(&"slot_1")])
+		failures += 1
+	# Odin connects to a signal this script declares, and emits it.
+	var hearer: Bag = Bag.new()
+	var heard: bool = hearer.hear(self)
+	spoken.emit(7)
+	if not heard or hearer.get(&"slot_0") != 12:
+		print("FAIL: Bag.hear connected %s, slot 0 %s, not 12" % [heard, hearer.get(&"slot_0")])
 		failures += 1
 	# Odin connects to a Button's engine signals: pressed, with nothing; toggled, with a bool; and
 	# child_entered_tree, with a Node. Odin emits the first two; then the engine fires toggled, and
