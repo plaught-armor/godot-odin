@@ -33,6 +33,9 @@ REP_BUILD_HASH :: u64(0x7abf5cad7365fccf)
 rep_rep_ship_names := [?]string{"Rep_Ship.pos", "Rep_Ship.hp"}
 
 @(private = "file")
+rep_rep_ship_wire := [?]codec.Lane_Wire{{0, 1, 20, .Coded}, {1, 0, 10, .Coded}, {0, 1, 20, .Coded}, {0, 1, 20, .Coded}}
+
+@(private = "file")
 rep_rep_ship_capture :: proc(src: []rawptr, cur: []u8, masks: []u64, max_n: int, ids: []u32, sel: []u64, write_back: bool, cs: ^codec.Capture_Stats, log: transport.Log_Proc) {
 	s0 := (^#soa[]Rep_Ship)(src[0])^
 	codec.cap_f32(([^]f32)(raw_data(s0.pos)), codec.lane_region(u32, cur, 0, 3, max_n), masks, ids, sel, max_n, cs, log, "Rep_Ship.pos", 3, 0x2, -4096.0, 0.01, 100.0, 819201, false, 0.0)
@@ -162,6 +165,9 @@ rep_rep_ship_apply :: proc "contextless" (dst: []rawptr, blk: []u8, max_n: int, 
 rep_rep_mine_names := [?]string{"Rep_Mine.armed"}
 
 @(private = "file")
+rep_rep_mine_wire := [?]codec.Lane_Wire{{0, 0, 1, .Flip}}
+
+@(private = "file")
 rep_rep_mine_capture :: proc(src: []rawptr, cur: []u8, masks: []u64, max_n: int, ids: []u32, sel: []u64, write_back: bool, cs: ^codec.Capture_Stats, log: transport.Log_Proc) {
 	s0 := (^#soa[]Rep_Mine)(src[0])^
 	codec.cap_bits(([^]bool)(raw_data(s0.armed)), codec.lane_region(u8, cur, 0, 1, max_n), masks, ids, cs, log, "Rep_Mine.armed", 0x1, u8, 0x1)
@@ -270,6 +276,9 @@ rep_rep_mine_apply :: proc "contextless" (dst: []rawptr, blk: []u8, max_n: int, 
 
 @(private = "file")
 rep_input_names := [?]string{"Rep_Move.yaw", "Rep_Move.keys", "Rep_Fire.on"}
+
+@(private = "file")
+rep_input_wire := [?]codec.Lane_Wire{{2, 2, 1, .Flip}, {0, 0, 12, .Coded}, {1, 1, 8, .Bits}}
 
 @(private = "file")
 rep_input_capture :: proc(src: []rawptr, cur: []u8, masks: []u64, max_n: int, ids: []u32, sel: []u64, write_back: bool, cs: ^codec.Capture_Stats, log: transport.Log_Proc) {
@@ -390,9 +399,9 @@ rep_input_apply :: proc "contextless" (dst: []rawptr, blk: []u8, max_n: int, l: 
 
 @(private = "file")
 rep_kinds := [?]codec.Kind{
-	{name = "Rep_Ship", fields = 2, row = 14, lanes = {3, 1, 0}, coded = 4, full_bits = 70, field_names = rep_rep_ship_names[:], id_map = {mul = 0xbd81b9a9, xor = 0xd32f39b0},
+	{name = "Rep_Ship", fields = 2, row = 14, lanes = {3, 1, 0}, coded = 4, full_bits = 70, field_names = rep_rep_ship_names[:], wire = rep_rep_ship_wire[:], id_map = {mul = 0xbd81b9a9, xor = 0xd32f39b0},
 		capture = rep_rep_ship_capture, diff = rep_rep_ship_diff, put = rep_rep_ship_put, get = rep_rep_ship_get, apply = rep_rep_ship_apply, smooth_w = 3, smooth = rep_rep_ship_smooth, raw = rep_rep_ship_raw},
-	{name = "Rep_Mine", fields = 1, row = 1, lanes = {0, 0, 1}, coded = 0, full_bits = 1, field_names = rep_rep_mine_names[:], id_map = {mul = 0x437e769f, xor = 0x381670b7},
+	{name = "Rep_Mine", fields = 1, row = 1, lanes = {0, 0, 1}, coded = 0, full_bits = 1, field_names = rep_rep_mine_names[:], wire = rep_rep_mine_wire[:], id_map = {mul = 0x437e769f, xor = 0x381670b7},
 		capture = rep_rep_mine_capture, diff = rep_rep_mine_diff, put = rep_rep_mine_put, get = rep_rep_mine_get, apply = rep_rep_mine_apply, smooth_w = 0, smooth = rep_rep_mine_smooth, raw = rep_rep_mine_raw},
 }
 
@@ -427,8 +436,8 @@ rep_codec :: proc(log: transport.Log_Proc = nil) -> (c: codec.Codec, ok: bool) {
 		if log != nil { log(.Error, "wire: Rep_Fire.on's tag changed since tools/codecgen ran: rerun it") }
 		return {}, false
 	}
-	c = codec.Codec{kinds = rep_kinds[:], wire_order = rep_wire_order[:], build_hash = REP_BUILD_HASH, gen_version = 5}
-	c.input = {name = "input", fields = 3, row = 4, lanes = {0, 1, 2}, coded = 1, full_bits = 21, field_names = rep_input_names[:], id_map = {mul = 0x03165843, xor = 0x20914bba},
+	c = codec.Codec{kinds = rep_kinds[:], wire_order = rep_wire_order[:], build_hash = REP_BUILD_HASH, gen_version = 6}
+	c.input = {name = "input", fields = 3, row = 4, lanes = {0, 1, 2}, coded = 1, full_bits = 21, field_names = rep_input_names[:], wire = rep_input_wire[:], id_map = {mul = 0x03165843, xor = 0x20914bba},
 	capture = rep_input_capture, diff = rep_input_diff, put = rep_input_put, get = rep_input_get, apply = rep_input_apply}
 	return c, true
 }

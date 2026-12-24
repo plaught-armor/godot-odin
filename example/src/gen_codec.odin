@@ -34,6 +34,9 @@ NET_BUILD_HASH :: u64(0xaa3bee2b5329952e)
 net_net_unit_names := [?]string{"Net_Unit.pos", "Net_Unit.hp", "Net_Unit.kind", "Net_Unit.alive"}
 
 @(private = "file")
+net_net_unit_wire := [?]codec.Lane_Wire{{2, 0, 2, .Coded}, {1, 1, 11, .Coded}, {0, 3, 20, .Coded}, {3, 2, 1, .Flip}, {0, 3, 20, .Coded}, {0, 3, 20, .Coded}}
+
+@(private = "file")
 net_net_unit_capture :: proc(src: []rawptr, cur: []u8, masks: []u64, max_n: int, ids: []u32, sel: []u64, write_back: bool, cs: ^codec.Capture_Stats, log: transport.Log_Proc) {
 	s0 := (^#soa[]Net_Unit)(src[0])^
 	codec.cap_f32(([^]f32)(raw_data(s0.pos)), codec.lane_region(u32, cur, 0, 3, max_n), masks, ids, sel, max_n, cs, log, "Net_Unit.pos", 3, 0x8, -4096.0, 0.01, 100.0, 819201, false, 0.0)
@@ -284,6 +287,9 @@ net_msg_leaves := [?]string{
 	"Net_Say.text",
 }
 
+@(private = "file")
+net_msg_names := [2]string{1 = "Net_Buy", 0 = "Net_Say"}
+
 // Queues m on o's open batch (codec.msg_put). False, and an error logged, when it was refused.
 net_msg_put :: proc(o: ^codec.Msg_Out, m: Net_Msg) -> bool {
 	m := m
@@ -297,7 +303,7 @@ net_msg_decode :: proc(c: ^codec.Codec, data: []u8, out: []Net_Msg, a: ^codec.Ms
 
 @(private = "file")
 net_kinds := [?]codec.Kind{
-	{name = "Net_Unit", fields = 4, row = 16, lanes = {3, 1, 2}, coded = 5, full_bits = 74, field_names = net_net_unit_names[:], id_map = {mul = 0x30d22f7f, xor = 0x64d3362a},
+	{name = "Net_Unit", fields = 4, row = 16, lanes = {3, 1, 2}, coded = 5, full_bits = 74, field_names = net_net_unit_names[:], wire = net_net_unit_wire[:], id_map = {mul = 0x30d22f7f, xor = 0x64d3362a},
 		capture = net_net_unit_capture, diff = net_net_unit_diff, put = net_net_unit_put, get = net_net_unit_get, apply = net_net_unit_apply, smooth_w = 4, smooth = net_net_unit_smooth, raw = net_net_unit_raw},
 }
 
@@ -336,7 +342,7 @@ net_codec :: proc(log: transport.Log_Proc = nil) -> (c: codec.Codec, ok: bool) {
 		if log != nil { log(.Error, "wire: Net_Say.text's tag changed since tools/codecgen ran: rerun it") }
 		return {}, false
 	}
-	c = codec.Codec{kinds = net_kinds[:], wire_order = net_wire_order[:], build_hash = NET_BUILD_HASH, gen_version = 5}
-	c.msgs = codec.Msg_Table{count = 2, id_bits = 1, put = net_msg_put_any, get = net_msg_get_any, leaf_names = net_msg_leaves[:], stride = size_of(Net_Msg), arena = NET_MSG_ARENA}
+	c = codec.Codec{kinds = net_kinds[:], wire_order = net_wire_order[:], build_hash = NET_BUILD_HASH, gen_version = 6}
+	c.msgs = codec.Msg_Table{count = 2, id_bits = 1, put = net_msg_put_any, get = net_msg_get_any, leaf_names = net_msg_leaves[:], names = net_msg_names[:], stride = size_of(Net_Msg), arena = NET_MSG_ARENA}
 	return c, true
 }

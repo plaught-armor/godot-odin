@@ -821,6 +821,7 @@ client_apply :: proc(c: ^Client, pkt: []u8) -> Refusal {
 		c.stats.faults[fault] += 1
 		return .Malformed
 	}
+	when ODIN_TEST { size_check_snapshot(c, pkt) }
 	for k in 0 ..< len(c.codec.kinds) {
 		h := &c.hist[k]
 		cur := Snap_Kind{blk = h.cur, present = b.kinds[k].present}

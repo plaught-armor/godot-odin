@@ -58,6 +58,9 @@ SEED_BUILD_HASH :: u64(0x38c52d1687cb313f)
 seed_test_ship_names := [?]string{"Test_Ship.pos", "Test_Ship.rot", "Test_Ship.vel", "Test_Ship.hp", "Test_Ship.team", "Test_Ship.flags", "Test_Ship.alive", "Test_Ship.heat", "Test_Ship.score", "Test_Ship.yaw"}
 
 @(private = "file")
+seed_test_ship_wire := [?]Lane_Wire{{1, 1, 10, .Coded}, {2, 8, 13, .Coded}, {4, 0, 2, .Coded}, {8, 2, 32, .Bits}, {3, 6, 10, .Coded}, {1, 1, 10, .Coded}, {7, 5, 32, .Bits}, {0, 4, 20, .Coded}, {0, 4, 20, .Coded}, {6, 3, 1, .Flip}, {1, 1, 10, .Coded}, {9, 7, 12, .Coded}, {2, 8, 13, .Coded}, {2, 8, 13, .Coded}, {5, 9, 5, .Bits}, {1, 1, 2, .Bits}, {0, 4, 20, .Coded}}
+
+@(private = "file")
 seed_test_ship_capture :: proc(src: []rawptr, cur: []u8, masks: []u64, max_n: int, ids: []u32, sel: []u64, write_back: bool, cs: ^Capture_Stats, log: transport.Log_Proc) {
 	s0 := (^#soa[]Test_Ship)(src[0])^
 	cap_f32(([^]f32)(raw_data(s0.pos)), lane_region(u32, cur, 0, 3, max_n), masks, ids, sel, max_n, cs, log, "Test_Ship.pos", 3, 0x10, -4096.0, 0.01, 100.0, 819201, false, 0.0)
@@ -281,6 +284,9 @@ seed_test_ship_apply :: proc "contextless" (dst: []rawptr, blk: []u8, max_n: int
 seed_test_unit_names := [?]string{"Test_Unit.pos", "Test_Unit.hp", "Test_Unit.kind", "Test_Unit.alive"}
 
 @(private = "file")
+seed_test_unit_wire := [?]Lane_Wire{{3, 1, 1, .Flip}, {0, 0, 20, .Coded}, {1, 2, 14, .Coded}, {0, 0, 20, .Coded}, {0, 0, 20, .Coded}, {2, 3, 8, .Bits}}
+
+@(private = "file")
 seed_test_unit_capture :: proc(src: []rawptr, cur: []u8, masks: []u64, max_n: int, ids: []u32, sel: []u64, write_back: bool, cs: ^Capture_Stats, log: transport.Log_Proc) {
 	s0 := (^#soa[]Test_Unit)(src[0])^
 	cap_f32(([^]f32)(raw_data(s0.pos)), lane_region(u32, cur, 0, 3, max_n), masks, ids, sel, max_n, cs, log, "Test_Unit.pos", 3, 0x1, -4096.0, 0.01, 100.0, 819201, false, 0.0)
@@ -431,6 +437,9 @@ seed_test_unit_apply :: proc "contextless" (dst: []rawptr, blk: []u8, max_n: int
 seed_input_names := [?]string{"Test_Move.stick", "Test_Move.yaw", "Test_Move.keys", "Test_Aim.target", "Test_Aim.fire"}
 
 @(private = "file")
+seed_input_wire := [?]Lane_Wire{{4, 1, 1, .Flip}, {3, 2, 12, .Coded}, {0, 4, 8, .Coded}, {0, 4, 8, .Coded}, {2, 3, 5, .Bits}, {1, 0, 12, .Coded}}
+
+@(private = "file")
 seed_input_capture :: proc(src: []rawptr, cur: []u8, masks: []u64, max_n: int, ids: []u32, sel: []u64, write_back: bool, cs: ^Capture_Stats, log: transport.Log_Proc) {
 	s0 := (^Test_Move)(src[0])
 	s1 := (^Test_Aim)(src[1])
@@ -570,9 +579,9 @@ seed_input_apply :: proc "contextless" (dst: []rawptr, blk: []u8, max_n: int, l:
 
 @(private = "file")
 seed_kinds := [?]Kind{
-	{name = "Test_Ship", fields = 10, row = 41, lanes = {5, 9, 3}, coded = 12, full_bits = 225, field_names = seed_test_ship_names[:], id_map = {mul = 0x2a5aa813, xor = 0x0a2cc6dd},
+	{name = "Test_Ship", fields = 10, row = 41, lanes = {5, 9, 3}, coded = 12, full_bits = 225, field_names = seed_test_ship_names[:], wire = seed_test_ship_wire[:], id_map = {mul = 0x2a5aa813, xor = 0x0a2cc6dd},
 		capture = seed_test_ship_capture, diff = seed_test_ship_diff, put = seed_test_ship_put, get = seed_test_ship_get, apply = seed_test_ship_apply, smooth_w = 11, smooth = seed_test_ship_smooth, raw = seed_test_ship_raw},
-	{name = "Test_Unit", fields = 4, row = 16, lanes = {3, 1, 2}, coded = 4, full_bits = 83, field_names = seed_test_unit_names[:], id_map = {mul = 0x3962cf65, xor = 0xd2fbe44a},
+	{name = "Test_Unit", fields = 4, row = 16, lanes = {3, 1, 2}, coded = 4, full_bits = 83, field_names = seed_test_unit_names[:], wire = seed_test_unit_wire[:], id_map = {mul = 0x3962cf65, xor = 0xd2fbe44a},
 		capture = seed_test_unit_capture, diff = seed_test_unit_diff, put = seed_test_unit_put, get = seed_test_unit_get, apply = seed_test_unit_apply, smooth_w = 4, smooth = seed_test_unit_smooth, raw = seed_test_unit_raw},
 }
 
@@ -659,8 +668,8 @@ seed_codec :: proc(log: transport.Log_Proc = nil) -> (c: Codec, ok: bool) {
 		if log != nil { log(.Error, "wire: Test_Aim.fire's tag changed since tools/codecgen ran: rerun it") }
 		return {}, false
 	}
-	c = Codec{kinds = seed_kinds[:], wire_order = seed_wire_order[:], build_hash = SEED_BUILD_HASH, gen_version = 5}
-	c.input = {name = "input", fields = 5, row = 8, lanes = {0, 2, 4}, coded = 4, full_bits = 46, field_names = seed_input_names[:], id_map = {mul = 0x4ce3c26b, xor = 0x15c3bf36},
+	c = Codec{kinds = seed_kinds[:], wire_order = seed_wire_order[:], build_hash = SEED_BUILD_HASH, gen_version = 6}
+	c.input = {name = "input", fields = 5, row = 8, lanes = {0, 2, 4}, coded = 4, full_bits = 46, field_names = seed_input_names[:], wire = seed_input_wire[:], id_map = {mul = 0x4ce3c26b, xor = 0x15c3bf36},
 	capture = seed_input_capture, diff = seed_input_diff, put = seed_input_put, get = seed_input_get, apply = seed_input_apply}
 	return c, true
 }

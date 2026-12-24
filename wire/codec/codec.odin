@@ -205,6 +205,7 @@ Kind :: struct {
 	coded:       int, // the Delta and Wrap lanes, which can take an extrapolated baseline
 	full_bits:   int, // the most value bits one spawned entity can take
 	field_names: []string,
+	wire:        []Lane_Wire, // every lane, in the order put writes them
 	id_map:      Id_Map_Seed,
 	capture:     Capture_Proc,
 	diff:        Diff_Proc,
@@ -219,6 +220,22 @@ Kind :: struct {
 // The id map's constants as the generator gives them; the driver masks them to the id space.
 Id_Map_Seed :: struct {
 	mul, xor: u32, // mul odd
+}
+
+// One lane as a packet holds it. Its length follows from this, the ids and the masks alone, never from
+// a baseline or a value, so size.odin reads what each field took out of one packet by itself.
+Lane_Wire :: struct {
+	field: u8, // its index in Kind.field_names
+	bit:   u8, // the field's bit in the changed mask
+	bits:  u8, // of an absolute value
+	form:  Lane_Form,
+}
+
+Lane_Form :: enum u8 {
+	Coded, // Delta or Wrap (lane_put)
+	Whole, // Raw: always the absolute value
+	Flip,  // Raw with 2 steps: 1 bit when every value flipped, else 0 and the values
+	Bits,  // Raw with 2^bits steps: 1 bit, then the flipped bits' indices, or the values
 }
 
 // A generated codec: the state kinds in the order the game declared them, the order they go on the
@@ -251,7 +268,7 @@ session_hash :: proc "contextless" (cd: ^Codec, max_n: []int, tick_rate: int) ->
 
 // The generated procs' contract: tools/codecgen writes it into every Codec, and bumps it with
 // any change to what a generated proc takes or does.
-CODEC_GEN_VERSION :: 5
+CODEC_GEN_VERSION :: 6
 
 // The id map for ids < max_n: a bijection on 2^b, b the bits of max_n - 1.
 id_map_make :: proc "contextless" (seed: Id_Map_Seed, max_n: int) -> bits.Id_Map {

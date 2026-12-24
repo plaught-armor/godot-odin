@@ -50,6 +50,7 @@ Msg_Table :: struct {
 	put:        proc(o: ^Msg_Out, m: rawptr) -> bool,
 	get:        proc(r: ^bits.Reader, out: rawptr, a: ^Msg_Arena) -> Fault,
 	leaf_names: []string, // each field's name, for the logs
+	names:      []string, // the message structs by their id on the wire; "" for an id none has
 	stride:     int, // size_of the generated Msg union
 	arena:      int, // the most arena bytes one decoded batch takes
 }

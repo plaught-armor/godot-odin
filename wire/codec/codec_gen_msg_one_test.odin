@@ -94,6 +94,9 @@ one_msg_leaves := [?]string{
 	"Test_Purchase.sku",
 }
 
+@(private = "file")
+one_msg_names := [1]string{0 = "Test_Purchase"}
+
 // Queues m on o's open batch (codec.msg_put). False, and an error logged, when it was refused.
 one_msg_put :: proc(o: ^Msg_Out, m: One_Msg) -> bool {
 	m := m
@@ -125,7 +128,7 @@ one_codec :: proc(log: transport.Log_Proc = nil) -> (c: Codec, ok: bool) {
 		if log != nil { log(.Error, "wire: Test_Purchase.sku's tag changed since tools/codecgen ran: rerun it") }
 		return {}, false
 	}
-	c = Codec{kinds = nil, build_hash = ONE_BUILD_HASH, gen_version = 5}
-	c.msgs = Msg_Table{count = 1, id_bits = 0, put = one_msg_put_any, get = one_msg_get_any, leaf_names = one_msg_leaves[:], stride = size_of(One_Msg), arena = ONE_MSG_ARENA}
+	c = Codec{kinds = nil, build_hash = ONE_BUILD_HASH, gen_version = 6}
+	c.msgs = Msg_Table{count = 1, id_bits = 0, put = one_msg_put_any, get = one_msg_get_any, leaf_names = one_msg_leaves[:], names = one_msg_names[:], stride = size_of(One_Msg), arena = ONE_MSG_ARENA}
 	return c, true
 }

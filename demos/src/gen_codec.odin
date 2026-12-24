@@ -30,6 +30,9 @@ NETSYNC_BUILD_HASH :: u64(0xbe93a1e973fe1642)
 netsync_netsync_ent_names := [?]string{"Netsync_Ent.pos"}
 
 @(private = "file")
+netsync_netsync_ent_wire := [?]codec.Lane_Wire{{0, 0, 20, .Coded}, {0, 0, 20, .Coded}, {0, 0, 20, .Coded}}
+
+@(private = "file")
 netsync_netsync_ent_capture :: proc(src: []rawptr, cur: []u8, masks: []u64, max_n: int, ids: []u32, sel: []u64, write_back: bool, cs: ^codec.Capture_Stats, log: transport.Log_Proc) {
 	s0 := (^#soa[]Netsync_Ent)(src[0])^
 	codec.cap_f32(([^]f32)(raw_data(s0.pos)), codec.lane_region(u32, cur, 0, 3, max_n), masks, ids, sel, max_n, cs, log, "Netsync_Ent.pos", 3, 0x1, -4096.0, 0.01, 100.0, 819201, false, 0.0)
@@ -254,6 +257,9 @@ netsync_msg_leaves := [?]string{
 	"Netsync_Chat.channel",
 }
 
+@(private = "file")
+netsync_msg_names := [2]string{1 = "Netsync_Purchase", 0 = "Netsync_Chat"}
+
 // Queues m on o's open batch (codec.msg_put). False, and an error logged, when it was refused.
 netsync_msg_put :: proc(o: ^codec.Msg_Out, m: Netsync_Msg) -> bool {
 	m := m
@@ -267,7 +273,7 @@ netsync_msg_decode :: proc(c: ^codec.Codec, data: []u8, out: []Netsync_Msg, a: ^
 
 @(private = "file")
 netsync_kinds := [?]codec.Kind{
-	{name = "Netsync_Ent", fields = 1, row = 12, lanes = {3, 0, 0}, coded = 3, full_bits = 60, field_names = netsync_netsync_ent_names[:], id_map = {mul = 0xa95bd5ab, xor = 0x0d91187b},
+	{name = "Netsync_Ent", fields = 1, row = 12, lanes = {3, 0, 0}, coded = 3, full_bits = 60, field_names = netsync_netsync_ent_names[:], wire = netsync_netsync_ent_wire[:], id_map = {mul = 0xa95bd5ab, xor = 0x0d91187b},
 		capture = netsync_netsync_ent_capture, diff = netsync_netsync_ent_diff, put = netsync_netsync_ent_put, get = netsync_netsync_ent_get, apply = netsync_netsync_ent_apply, smooth_w = 3, smooth = netsync_netsync_ent_smooth, raw = netsync_netsync_ent_raw},
 }
 
@@ -298,7 +304,7 @@ netsync_codec :: proc(log: transport.Log_Proc = nil) -> (c: codec.Codec, ok: boo
 		if log != nil { log(.Error, "wire: Netsync_Chat.channel's tag changed since tools/codecgen ran: rerun it") }
 		return {}, false
 	}
-	c = codec.Codec{kinds = netsync_kinds[:], wire_order = netsync_wire_order[:], build_hash = NETSYNC_BUILD_HASH, gen_version = 5}
-	c.msgs = codec.Msg_Table{count = 2, id_bits = 1, put = netsync_msg_put_any, get = netsync_msg_get_any, leaf_names = netsync_msg_leaves[:], stride = size_of(Netsync_Msg), arena = NETSYNC_MSG_ARENA}
+	c = codec.Codec{kinds = netsync_kinds[:], wire_order = netsync_wire_order[:], build_hash = NETSYNC_BUILD_HASH, gen_version = 6}
+	c.msgs = codec.Msg_Table{count = 2, id_bits = 1, put = netsync_msg_put_any, get = netsync_msg_get_any, leaf_names = netsync_msg_leaves[:], names = netsync_msg_names[:], stride = size_of(Netsync_Msg), arena = NETSYNC_MSG_ARENA}
 	return c, true
 }

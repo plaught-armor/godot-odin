@@ -785,7 +785,7 @@ emit_entry :: proc(b: ^strings.Builder, W, prefix: string, k: ^Kind, indent := "
 	lanes: [3]int // u32, u16, u8
 	for f in k.fields { lanes[2 if f.size == 1 else 1 if f.size == 2 else 0] += f.n }
 	if lanes[0] * 4 + lanes[1] * 2 + lanes[2] != k.row { die("%s: row of %d bytes is not its lanes' %v", k.name, k.row, lanes) }
-	fmt.sbprintfln(b, "%s{{name = %q, fields = %d, row = %d, lanes = {{%d, %d, %d}}, coded = %d, full_bits = %d, field_names = %snames[:], id_map = {{mul = 0x%08x, xor = 0x%08x}},", indent, k.name, len(k.fields), k.row, lanes[0], lanes[1], lanes[2], k.coded, k.full_bits, p, k.map_mul, k.map_xor)
+	fmt.sbprintfln(b, "%s{{name = %q, fields = %d, row = %d, lanes = {{%d, %d, %d}}, coded = %d, full_bits = %d, field_names = %snames[:], wire = %swire[:], id_map = {{mul = 0x%08x, xor = 0x%08x}},", indent, k.name, len(k.fields), k.row, lanes[0], lanes[1], lanes[2], k.coded, k.full_bits, p, p, k.map_mul, k.map_xor)
 	smooth := ""
 	if k.name != "input" { smooth = fmt.tprintf(", smooth_w = %d, smooth = %ssmooth, raw = %sraw", smooth_w(k), p, p) }
 	fmt.sbprintfln(b, "%s\tcapture = %scapture, diff = %sdiff, put = %sput, get = %sget, apply = %sapply%s}}%s", indent, p, p, p, p, p, smooth, "," if indent != "" else "")
@@ -817,10 +817,20 @@ emit_src :: proc(b: ^strings.Builder, k: ^Kind, arg: string) {
 }
 
 // wire/codec's CODEC_GEN_VERSION: the contract of the procs this writes. Bump both together.
-CODEC_GEN_VERSION :: 5
+CODEC_GEN_VERSION :: 6
 
 region :: proc(W: string, f: ^Field, blk: string) -> string {
 	return fmt.tprintf("%slane_region(%s, %s, %d, %d, max_n)", W, f.storage, blk, f.at, f.n)
+}
+
+// The lanes in wire order, as a reader with no baseline needs them (codec.Lane_Wire).
+emit_wire :: proc(b: ^strings.Builder, W, p: string, k: ^Kind) {
+	fmt.sbprintf(b, "@(private = \"file\")\n%swire := [?]%sLane_Wire{{", p, W)
+	for l, i in k.lanes {
+		form := "Coded" if l.code != .Raw else "Flip" if l.steps == 2 else "Bits" if l.steps == u64(1) << uint(l.bits) else "Whole"
+		fmt.sbprintf(b, "%s{{%d, %d, %d, .%s}}", ", " if i > 0 else "", l.field, k.fields[l.field].bit, l.bits, form)
+	}
+	fmt.sbprintln(b, "}\n")
 }
 
 emit_kind :: proc(b: ^strings.Builder, W, B, L, prefix: string, k: ^Kind) {
@@ -828,6 +838,7 @@ emit_kind :: proc(b: ^strings.Builder, W, B, L, prefix: string, k: ^Kind) {
 	fmt.sbprintf(b, "@(private = \"file\")\n%snames := [?]string{{", p)
 	for f, i in k.fields { fmt.sbprintf(b, "%s\"%s.%s\"", ", " if i > 0 else "", k.structs[f.strukt], f.name) }
 	fmt.sbprintln(b, "}\n")
+	emit_wire(b, W, p, k)
 
 	// capture
 	fmt.sbprintfln(b, "@(private = \"file\")\n%scapture :: proc(src: []rawptr, cur: []u8, masks: []u64, max_n: int, ids: []u32, sel: []u64, write_back: bool, cs: ^%sCapture_Stats, log: %sLog_Proc) {{", p, W, L)
