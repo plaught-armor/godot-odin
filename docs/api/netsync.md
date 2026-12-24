@@ -2,12 +2,12 @@
 
 Part of the [API outline](../api.md). The doc comment above each proc in the source is the full contract.
 
-Two parts do the work. `wire/` is plain Odin with no Godot in it, in nine packages:
+Two parts do the work. `wire/` is plain Odin with no Godot in it, in ten packages:
 `wire:bits` (the bit writer and reader), `wire:transport` (Linux UDP with `sendmmsg`/`recvmmsg`,
 GSO and GRO, or an in-process ring, and the log type), `wire:crypto` (Noise handshakes and
 sessions), `wire:endpoint` (connections, channels and fragments; channels live in the endpoint
 package, there is no `wire:channel`), `wire:token` (connect tokens from a login server),
-`wire:codec` (the snapshot and input sync and the codec helpers), `wire:interest` (which entities a
+`wire:meet` (room codes and NAT traversal, for players who host at home), `wire:codec` (the snapshot and input sync and the codec helpers), `wire:interest` (which entities a
 client may see), `wire:watch` (flags inputs no hand made), and `wire:replay` (a log of the last
 seconds, and clips of it). `tools/codecgen` writes the codec, the procs that quantize and bit-pack a game's synced structs. `godot/Netsync` is the Godot side: wire's
 log messages turned into engine errors, and the frame loop that ties snapshots and inputs to an
@@ -257,6 +257,80 @@ than anything the client says about itself.
 
 A login server in another language makes the 296 bytes itself: the layout is at the top of
 `wire/token/token.odin`. It needs XChaCha20-Poly1305, which libsodium has.
+
+### Players who host at home
+
+A player's router blocks packets from outside, so nobody can connect to a game that runs at home. With
+`wire:meet` nobody needs to open a port. A meet server with a public address, which you run, gives the
+hosting player a six-character room code. A friend types that code, the meet server introduces the two, and their
+games connect directly, or over its relay where the routers do not allow that.
+
+The host opens its endpoint as a server that takes connect tokens (`cfg.tokens = true` and
+`cfg.token_key = token.key_generate()`), then a `meet.Client` on it:
+
+```odin
+ok := meet.open(&rooms, &ep, {role = .Host, server = meet_addr, server_public = meet_public, on_event = room_events}, now_ns)
+```
+
+The joining player opens a client endpoint, and then this in place of `endpoint.connect`:
+
+```odin
+code, typed_ok := meet.code_parse(typed) // "k7f 2qd" is fine too
+if !typed_ok { return }
+ok := meet.open(&rooms, &ep, {role = .Join, server = meet_addr, server_public = meet_public, code = code, on_event = room_events}, now_ns)
+```
+
+Both call `meet.poll(&rooms, now_ns)` each frame after `endpoint.poll`, and `meet.close(&rooms)` before
+`endpoint.close`. What happens comes as events:
+
+```odin
+room_events :: proc(user: rawptr, c: ^meet.Client, ev: meet.Event) {
+	switch ev.kind {
+	case .Room: // the host: show the code
+		text := meet.code_text(ev.code)
+		fmt.println(string(text[:]))
+	case .Found: // a player: the endpoint is connecting now, its Connected event comes next
+	case .Refused: // ev.why: no such room, another build of the game, ...
+	case .Unreachable, .No_Path:
+	}
+}
+```
+
+From there on it is an ordinary server and client: a player who joined appears at the host as
+`Connected`, and everything between the two is encrypted from game to game. Leave both clients open for as
+long as the game runs. The host's keeps the room open, and a player's keeps a relayed connection alive when
+a router changes its address.
+
+The meet server is a program, for Linux. It needs a public address and the UDP ports 7850 to 7882:
+
+```sh
+odin build wire/meetd -o:speed -out:meetd
+./meetd -new-key -key:meet.key    # once; prints the public key, for meet_public (crypto.key_parse)
+./meetd -key:meet.key
+```
+
+- **Direct or relayed.** Studies put the share of pairs that can connect directly at 70 to over 80%. That
+  takes a few round trips. The relay is tried after a second, and a player hears `.No_Path` after ten.
+  The relay carries all of a player's traffic, up to `-relay-rate` bytes a second each way, and takes
+  about 3 µs of one core for each packet. `-no-relay` switches it off.
+- **Who can join.** Anyone who has the code. There are a billion codes, and the meet server limits how
+  fast one address can try them. Only players it introduced can connect to a host, each once.
+- **With a login server** the meet server can ask for a ticket too (`-token-key` with `-host-tickets`,
+  `-join-tickets` or both). The login server issues it for the meet server's public key, and the game
+  passes it as `ticket`. The `player` and `token` of a joining player's ticket then reach the host in its
+  `Connected` event. Without `-join-tickets`, someone who has a code can also keep others out of that room
+  by joining it over and over.
+- **Players see each other's address** when they connect directly, as in any game without a server of its own.
+- The host's `hello_rate` counts by address, and all relayed players come from the meet server's. When more
+  than eight of them join within a second or two, some take a few seconds longer; raise `hello_burst` for that.
+- A direct connection ends when the host's router gets another address. The player then joins again with the
+  same code. A relayed one goes on, about a second later.
+- When the meet server restarts, those who are playing directly notice nothing and rooms keep their
+  codes. Relayed players lose their connection and join again.
+- Your servers in a data center need none of this. **A game that a player hosts is not server
+  authoritative**: that player's computer decides, and can cheat.
+
+`tools/nat_test.sh` runs the program, a host and a player behind simulated routers of the common kinds.
 
 ### Ciphers
 
@@ -1435,4 +1509,4 @@ mispredictions replaying 600 × D ticks otherwise.
 4. Done: replication with interest culling: each client gets only the entities it may see, so hidden information never reaches it.
 5. Done: client prediction and reconciliation, with a clock that keeps the inputs on time and smoothed corrections.
 6. Done: bot detection that flags players rather than banning them (`wire:watch`), and clips of what they did (`wire:replay`).
-7. Connect tokens from a login server are done (`wire:token`). Next: NAT traversal, and tools to inspect traffic.
+7. Connect tokens from a login server (`wire:token`) and NAT traversal (`wire:meet`) are done. Next: tools to inspect traffic.

@@ -3,7 +3,7 @@
 #
 #     tools/check_strict.sh
 #
-# Two checks, both with -strict-style -vet -vet-style -vet-semicolon -warnings-as-errors:
+# Three checks, all with -strict-style -vet -vet-style -vet-semicolon -warnings-as-errors:
 #
 #   1. The example, its refused library, bench and demos, vetting only their own package. The compiler vets a generic
 #      proc's `where` clause in the package that calls it, so a clause the style rules reject
@@ -11,6 +11,8 @@
 #      applies to every file, ours included.
 #   2. Every package of ours (gdextension, godot and each class package), vetted in full, for a
 #      user who vets every package they import.
+#   3. The programs in wire/ (the bench, the meet server, the NAT test's peer) and every package they
+#      import, vetted in full.
 #
 # Needs odin on PATH; no engine.
 set -euo pipefail
@@ -42,4 +44,8 @@ names=()
 list=$(printf '%s\n' "${names[@]}" | sort -u | paste -sd,)
 odin check "$work/all" "${flags[@]}" -vet-packages:"$list" -collection:repo="$repo" -collection:wire="$repo/wire"
 
-echo "check_strict: ${#dirs[@]} packages and the example, refused, bench and demos pass"
+for dir in bench meetd meet/nat; do
+	odin check "$repo/wire/$dir" "${flags[@]}"
+done
+
+echo "check_strict: ${#dirs[@]} packages, the example, refused, bench, demos and wire's programs pass"
