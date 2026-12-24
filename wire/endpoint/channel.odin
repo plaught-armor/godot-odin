@@ -142,6 +142,10 @@ Chan_Set :: struct {
 	rx_mask:    u64,
 	ack_due:    bool, // a packet with a reliable frame arrived since our last packet
 	tx_drain:   int, // chunks held by our sends that drain
+	out_seen:   u64, // bit i: the peer acked our packet peer_top - i
+	out_skip:   u64, // our packets up to this one do not count in out_acked and out_lost
+	out_acked:  int, // see Link.tx_acked
+	out_lost:   int,
 	rx_big:     int, // 1 + the channel whose head message holds the reserve, 0 for none (see reserve_left)
 }
 
@@ -196,6 +200,7 @@ chan_reset :: proc(cs: ^Chan_Set) {
 	cs.reasm = {}
 	cs.srtt_ns, cs.rtt_seq, cs.peer_top, cs.rx_top, cs.rx_mask, cs.ack_due = RTT_INITIAL_NS, 0, 0, 0, 0, false
 	cs.tx_drain, cs.rx_big = 0, 0
+	cs.out_seen, cs.out_skip, cs.out_acked, cs.out_lost = 0, 0, 0, 0
 }
 
 @(private)
@@ -267,11 +272,33 @@ ack_note :: proc "contextless" (cs: ^Chan_Set, seq: u64) {
 	}
 }
 
+// Counts our packets that leave the 64 newest up to the one the peer acked, as acked or lost. When
+// ack_top moves on by more than 64, those between were never in an ack that came: they do not count.
+@(private)
+out_count :: proc "contextless" (cs: ^Chan_Set, ack_top, ack_mask: u64) {
+	if ack_top < cs.peer_top { return } // an older ack: the last one covers it
+	seen := ack_mask << 1 | 1 // drops the packet 64 back, already counted
+	d := ack_top - cs.peer_top
+	if d > 0 {
+		n := min(d, 64)
+		gone := cs.out_seen >> (64 - n) // the n that leave, the newest in the lowest bit
+		newest := i64(cs.peer_top + n) - 64
+		if k := u64(clamp(newest - i64(cs.out_skip), 0, i64(n))); k > 0 {
+			acked := int(intrinsics.count_ones(gone & (max(u64) >> (64 - k))))
+			cs.out_acked += acked
+			cs.out_lost += int(k) - acked
+		}
+		cs.out_seen = cs.out_seen << d // 0 from 64 on
+	}
+	cs.out_seen |= seen
+}
+
 // The send side: the peer acked packet ack_top and those in ack_mask. Frees acked reliable
 // fragments and messages, and takes an RTT sample.
 @(private)
 ack_apply :: proc(cs: ^Chan_Set, ack_top, ack_mask: u64, now_ns: i64) {
 	if ack_top == 0 { return }
+	out_count(cs, ack_top, ack_mask)
 	if ack_top > cs.peer_top { cs.peer_top = ack_top }
 	n := u64(len(cs.sent))
 	for i: u64 = 0; i <= 64 && i < ack_top; i += 1 {
@@ -447,8 +474,10 @@ chan_resend :: proc(e: ^Endpoint, ci: int) {
 			}
 			for f in 0 ..< int(m.nfrag) {
 				if m.mask & (u64(1) << uint(f)) != 0 { continue }
-				if pkt_frame(e, ci, u8(i), id, held_piece(cs, m, f), f, int(m.nfrag), true) != .Ok || conn.gen != gen { return }
+				piece := held_piece(cs, m, f)
+				if pkt_frame(e, ci, u8(i), id, piece, f, int(m.nfrag), true) != .Ok || conn.gen != gen { return }
 				e.stats.resent_frags += 1
+				e.stats.resent_bytes += len(piece)
 			}
 		}
 	}
@@ -538,6 +567,16 @@ rel_store :: proc(e: ^Endpoint, cs: ^Chan_Set, f: ^Frame) -> bool {
 	return true
 }
 
+// One message for the game. The callback may end the connection.
+@(private)
+message_in :: proc(e: ^Endpoint, ci, channel: int, data: []u8) {
+	h := handle_of(e, ci)
+	if e.tap.on_message != nil && !e.closing {
+		e.tap.on_message(e.tap.user, {conn = h, channel = channel, data = data, now_ns = e.now})
+	}
+	emit(e, {kind = .Message, conn = h, channel = channel, data = data})
+}
+
 // One decrypted data packet body: the ack block, then frames.
 @(private)
 chan_receive :: proc(e: ^Endpoint, ci: int, seq: u64, body: []u8) {
@@ -582,7 +621,7 @@ chan_receive :: proc(e: ^Endpoint, ci: int, seq: u64, body: []u8) {
 			if f.id - ch.rx_next < WINDOW { // wraps: sequence space
 				if f.id == ch.rx_next && f.count == 1 && !ch.rx_msgs[f.id % WINDOW].live {
 					head_advance(cs, int(f.chan))
-					emit(e, {kind = .Message, conn = handle_of(e, ci), channel = int(f.chan), data = f.data})
+					message_in(e, ci, int(f.chan), f.data)
 					if conn.gen != gen { return }
 				} else if !rel_store(e, cs, &f) {
 					e.stats.no_memory += 1
@@ -596,7 +635,7 @@ chan_receive :: proc(e: ^Endpoint, ci: int, seq: u64, body: []u8) {
 				msg := held_gather(cs, m, e.scratch)
 				held_release(cs, m, false)
 				head_advance(cs, int(f.chan))
-				emit(e, {kind = .Message, conn = handle_of(e, ci), channel = int(f.chan), data = msg})
+				message_in(e, ci, int(f.chan), msg)
 				if conn.gen != gen { return }
 			}
 		case .Unreliable, .Sequenced:
@@ -609,7 +648,7 @@ chan_receive :: proc(e: ^Endpoint, ci: int, seq: u64, body: []u8) {
 				if ch.rx_have && !newer(f.id, ch.rx_last) { continue }
 				ch.rx_have, ch.rx_last = true, f.id
 			}
-			emit(e, {kind = .Message, conn = handle_of(e, ci), channel = int(f.chan), data = msg})
+			message_in(e, ci, int(f.chan), msg)
 			if conn.gen != gen { return }
 		}
 	}

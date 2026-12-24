@@ -292,6 +292,35 @@ Side :: struct {
 	user:      rawptr,
 }
 
+// Who watches this endpoint's messages (Endpoint.tap): on_message gets each one that send took, once
+// however often it is resent, and each one received, just before its Message event.
+Tap :: struct {
+	on_message: proc(user: rawptr, m: Tap_Message), // nil for no tap; must not call the endpoint
+	user:       rawptr,
+}
+
+Tap_Message :: struct {
+	conn:    Conn_Handle,
+	channel: int,
+	sent:    bool, // false: received
+	data:    []u8, // valid until on_message returns
+	now_ns:  i64,
+}
+
+// What one connection's packets came to since it began. The bytes are whole datagrams, without the
+// 28 (IPv4) or 48 (IPv6) bytes the network adds to each. For a rate, take the difference of two
+// (link_loss does).
+Link :: struct {
+	rtt_ns:     i64, // as rtt_ns gives it
+	rx_packets: int,
+	rx_bytes:   int,
+	rx_span:    int, // rx_packets and those missing between them, but for gaps of over 64
+	tx_packets: int,
+	tx_bytes:   int,
+	tx_acked:   int, // sent more than 64 packets before the newest the peer acked, and acked
+	tx_lost:    int, // the same, and not acked: lost, or the peer had no room for its messages
+}
+
 // How a short-form data packet carries its seq. Fixed at open; see data_in.
 @(private)
 Header_Form :: enum u8 {
@@ -374,9 +403,12 @@ Stats :: struct {
 	pending_evicted:  int, // pending slot taken by a newer hello when none was free
 	// traffic
 	rx_packets:       int,
+	rx_bytes:         int, // of the rx_packets, whole datagrams
 	tx_packets:       int,
+	tx_bytes:         int,
 	tx_full:          int,
 	resent_frags:     int,
+	resent_bytes:     int, // their data
 	reasm_expired:    int,
 	reasm_dropped:    int,
 	// migration
@@ -419,6 +451,7 @@ Conn :: struct {
 	last_recv_ns: i64,
 	last_send_ns: i64,
 	last_long_ns: i64, // client: the last long-form packet sent
+	link:         Link, // the packets, bytes and rx_span; link fills in the rest
 	cipher:       crypto.Cipher, // .Encrypted: client: the offer; server: the one taken
 	retried:      bool, // client: the hello was rebuilt once for a cipher refuse
 	start_ns:     i64, // client: first hello; server: the welcome
@@ -535,6 +568,7 @@ Endpoint :: struct {
 	grants:     []Grant, // server, Config.tokens: per connection slot
 	used:       token.Used,
 	side:       Side, // set it between polls
+	tap:        Tap, // set it between polls
 	token_logged: bit_set[Refuse_Reason; u16],
 }
 
@@ -840,6 +874,29 @@ rtt_ns :: proc(e: ^Endpoint, h: Conn_Handle) -> i64 {
 	return e.conns[ci].cs.srtt_ns
 }
 
+// What the connection's packets came to so far; false when it is gone.
+@(require_results)
+link :: proc(e: ^Endpoint, h: Conn_Handle) -> (l: Link, ok: bool) {
+	check_thread(e)
+	ci := conn_of(e, h)
+	if ci < 0 { return }
+	c := &e.conns[ci]
+	l = c.link
+	l.rtt_ns, l.tx_acked, l.tx_lost = c.cs.srtt_ns, c.cs.out_acked, c.cs.out_lost
+	return l, true
+}
+
+// The share of packets lost each way between two looks at the same connection, 0 to 1. What we sent
+// counts once the peer acked a packet 64 later, so out is late by as many packets.
+@(require_results)
+link_loss :: proc "contextless" (a, b: Link) -> (into, out: f32) {
+	span, got := b.rx_span - a.rx_span, b.rx_packets - a.rx_packets
+	if span > 0 { into = clamp(1 - f32(got) / f32(span), 0, 1) } // a late packet may land past a
+	lost, acked := b.tx_lost - a.tx_lost, b.tx_acked - a.tx_acked
+	if lost + acked > 0 { out = f32(lost) / f32(lost + acked) }
+	return
+}
+
 // Client: start connecting. payload (at most MAX_HELLO_PAYLOAD bytes) reaches the server in its
 // Connected event. A Connected, Refused or Connect_Failed event follows from a later poll. False, with
 // an error logged, for an address this client's socket cannot reach (transport.dial_addr).
@@ -1031,7 +1088,11 @@ send :: proc(e: ^Endpoint, h: Conn_Handle, channel: int, data: []u8, now_ns: i64
 	when ODIN_DEBUG { assert(channel != int(CONTROL_CHANNEL), "wire: send: channel 0xFF is wire's own (CONTROL_CHANNEL)") }
 	if channel < 0 || channel >= len(e.cfg.channels) { return .Bad_Channel }
 	if len(data) > MAX_MESSAGE { return .Too_Big }
-	return chan_send(e, ci, channel, data)
+	res := chan_send(e, ci, channel, data)
+	if res == .Ok && e.tap.on_message != nil {
+		e.tap.on_message(e.tap.user, {conn = h, channel = channel, sent = true, data = data, now_ns = now_ns})
+	}
+	return res
 }
 
 @(private)
@@ -1132,6 +1193,11 @@ data_in :: proc(e: ^Endpoint, from: transport.Addr, via: transport.Local, p: []u
 	}
 	crypto.replay_mark(&c.sess.rx, seq)
 	e.stats.rx_packets += 1
+	e.stats.rx_bytes += len(p)
+	c.link.rx_packets += 1
+	c.link.rx_bytes += len(p)
+	// A longer gap is an outage, or a block of seqs that a probe skipped: no measure of the link.
+	if seq > top { c.link.rx_span += int(seq - top) if seq - top <= 64 else 1 }
 	c.last_recv_ns = e.now
 	if !moved && seq > top { c.local = via } // the server's own address may change under a connection
 	if (moved || c.probation) && !path_in(e, ci, from, via, typ, body) { return }
@@ -1242,6 +1308,7 @@ probe_tick :: proc(e: ^Endpoint, ci: int) {
 	}
 	c.probe_lo, c.probe_seq = last + 1, e.op.seq
 	c.sess.tx_seq = last + PROBE_SKIP
+	c.cs.out_skip = c.sess.tx_seq
 	c.probe_due, c.probe_ns = false, e.now
 	c.probe_gap *= 2
 	e.op.probe = true
@@ -1954,6 +2021,9 @@ pkt_end :: proc(e: ^Endpoint) {
 		c.cs.ack_due = false
 	}
 	e.stats.tx_packets += 1
+	e.stats.tx_bytes += op.len
+	c.link.tx_packets += 1
+	c.link.tx_bytes += op.len
 	op^ = {ci = -1}
 }
 
