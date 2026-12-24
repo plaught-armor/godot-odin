@@ -86,6 +86,13 @@ test_side_two_connections :: proc(t: ^testing.T) {
 	to_game, ok2 := server(&n.game)
 	if !testing.expect(t, ok1 && ok2) { return }
 	testing.expect_value(t, n.meet_server.conns[0].addr, n.game_server.conns[0].addr)
+	// Who is at an address: only a confirmed connection, by the address its packets come from.
+	at, none := n.game_server.conns[0].addr, transport.addr4(127, 0, 0, 1, 9)
+	h, found := conn_at(&n.game_server, at)
+	testing.expect(t, found && h == handle_of(&n.game_server, 0))
+	h, found = conn_at(&n.game, transport.local(&n.game_server.t))
+	testing.expect(t, found && h == to_game)
+	for e in ([?]^Endpoint{&n.game, &n.game_server}) { _, found = conn_at(e, none); testing.expect(t, !found) }
 	buf: [3000]u8
 	for i in 0 ..< 20 {
 		testing.expect_value(t, send(&n.meet, to_meet, 0, pattern(buf[:], i, 3000), n.now), Send_Result.Ok)

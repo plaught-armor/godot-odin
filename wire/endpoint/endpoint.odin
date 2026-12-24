@@ -709,6 +709,16 @@ conn_of :: proc "contextless" (e: ^Endpoint, h: Conn_Handle) -> int {
 	return int(h.index)
 }
 
+// The connection whose peer is at address a, as transport.dial_addr gives it.
+@(require_results)
+conn_at :: proc(e: ^Endpoint, a: transport.Addr) -> (h: Conn_Handle, ok: bool) {
+	check_thread(e)
+	if len(e.conns) == 0 { return }
+	ci := addr_find(e, a) if e.cfg.role == .Server else 0
+	if ci < 0 || e.conns[ci].state != .Connected || e.conns[ci].addr != a { return }
+	return handle_of(e, ci), true
+}
+
 @(private)
 emit :: proc(e: ^Endpoint, ev: Event) {
 	if e.cfg.on_event != nil && !e.closing { e.cfg.on_event(e.cfg.user, e, ev) }

@@ -96,26 +96,79 @@ local :: proc(t: ^Transport) -> Addr {
 // IPv6 socket its mapped form (::ffff:a.b.c.d), which is how the kernel names the sender. ok is
 // false, with an error logged, when this socket cannot reach a at all.
 dial_addr :: proc(t: ^Transport, a: Addr) -> (to: Addr, ok: bool) {
-	if t.backend == .Shared { return dial_addr(t.parent, a) }
+	why: string
+	if to, why = reach(t, a); why != "" { logf(t.log, .Error, "wire: cannot dial %s", why) }
+	return to, why == ""
+}
+
+// dial_addr without the error: `why` is empty, or says what cannot be dialed.
+@(require_results)
+reach :: proc(t: ^Transport, a: Addr) -> (to: Addr, why: string) {
+	if t.backend == .Shared { return reach(t.parent, a) }
 	u := &t.udp
-	if !u.opened { return a, true } // the Ring has no addresses
-	if a.v6 && link_local(a.ip) {
-		logf(t.log, .Error, "wire: cannot dial an IPv6 link-local address (fe80::/10): Addr does not say on which interface")
-		return {}, false
-	}
-	if a.v6 == u.local.v6 { return a, true }
-	if a.v6 {
-		logf(t.log, .Error, "wire: cannot dial an IPv6 address from a socket bound to an IPv4 one; bind an IPv6 address, or :: for both")
-		return {}, false
-	}
+	if !u.opened { return a, "" } // the Ring has no addresses
+	if a.v6 && link_local(a.ip) { return {}, "an IPv6 link-local address (fe80::/10): Addr does not say on which interface" }
+	if a.v6 == u.local.v6 { return a, "" }
+	if a.v6 { return {}, "an IPv6 address from a socket bound to an IPv4 one; bind an IPv6 address, or :: for both" }
 	only, n: i32 = 1, size_of(i32)
 	linux.syscall(linux.SYS_getsockopt, u.fd, uintptr(SOL_IPV6), uintptr(IPV6_V6ONLY), &only, &n)
-	if only != 0 || u.local.ip != {} {
-		logf(t.log, .Error, "wire: cannot dial an IPv4 address from this IPv6 socket; bind :: with net.ipv6.bindv6only off, or an IPv4 address")
-		return {}, false
-	}
-	return {ip = {10 = 0xff, 11 = 0xff, 12 = a.ip[0], 13 = a.ip[1], 14 = a.ip[2], 15 = a.ip[3]}, port = a.port, v6 = true}, true
+	if only != 0 || u.local.ip != {} { return {}, "an IPv4 address from this IPv6 socket; bind :: with net.ipv6.bindv6only off, or an IPv4 address" }
+	return {ip = {10 = 0xff, 11 = 0xff, 12 = a.ip[0], 13 = a.ip[1], 14 = a.ip[2], 15 = a.ip[3]}, port = a.port, v6 = true}, ""
 }
+
+// The address of this socket on the machine's own network, as other machines there reach it: the one
+// the route to `to` leaves from, with the socket's port. Asks the kernel and sends nothing. `to` is as
+// dial_addr gives it. False when there is no route.
+@(require_results)
+route_from :: proc(t: ^Transport, to: Addr) -> (a: Addr, ok: bool) {
+	if t.backend == .Shared { return route_from(t.parent, to) }
+	if !t.udp.opened { return }
+	if t.udp.local.ip != {} { return unmapped(t.udp.local), true }
+	fd, err := linux.socket(.INET6 if to.v6 else .INET, .DGRAM, {.CLOEXEC}, .UDP)
+	if err != .NONE { return }
+	defer linux.close(fd)
+	sa: linux.Sock_Addr_Any
+	sockaddr_of(&sa, to)
+	if to.v6 { err = linux.connect(fd, &sa.ipv6) } else { err = linux.connect(fd, &sa.ipv4) }
+	if err != .NONE || linux.getsockname(fd, &sa) != .NONE { return }
+	a = unmapped(addr_of_sockaddr(&sa))
+	a.port = t.udp.local.port
+	return a, true
+}
+
+// Waits for datagrams on several transports at once. .Udp only: a .Uring socket's go to its ring.
+Wait_Set :: struct {
+	fds: []linux.Poll_Fd,
+}
+
+@(require_results)
+wait_open :: proc(w: ^Wait_Set, n: int, allocator: mem.Allocator) -> bool {
+	fds, err := make([]linux.Poll_Fd, n, allocator)
+	if err != nil { return false }
+	for &f in fds { f.fd = -1 } // which poll passes over
+	w.fds = fds
+	return true
+}
+
+wait_close :: proc(w: ^Wait_Set, allocator: mem.Allocator) {
+	delete(w.fds, allocator)
+	w.fds = nil
+}
+
+// Puts t in place i. It stays there until another takes the place or the set closes.
+wait_put :: proc(w: ^Wait_Set, i: int, t: ^Transport) {
+	assert(t.backend == .Udp && t.udp.opened)
+	w.fds[i] = {fd = t.udp.fd, events = {.IN}}
+}
+
+// Waits until one of them has something, at most timeout_ms: 0 only looks. wait_ready then tells which.
+wait :: proc(w: ^Wait_Set, timeout_ms: int) {
+	assert(timeout_ms >= 0 && timeout_ms <= int(max(i32)))
+	// Any error, an interrupting signal too: as if all have something, which costs a look at each.
+	if _, err := linux.poll(w.fds, i32(timeout_ms)); err != .NONE { for &f in w.fds { f.revents = {.IN} } }
+}
+
+wait_ready :: proc(w: ^Wait_Set, i: int) -> bool { return w.fds[i].revents != {} }
 
 // The socket's receive queue as the kernel counts it (SO_MEMINFO), on .Udp and .Uring; all zero on
 // the Ring. ok is false when the kernel refuses. One system call: read it for stats, not every tick.

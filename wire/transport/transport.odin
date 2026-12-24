@@ -49,6 +49,14 @@ addr4 :: proc "contextless" (a, b, c, d: u8, port: u16) -> Addr {
 	return {ip = {0 = a, 1 = b, 2 = c, 3 = d}, port = port}
 }
 
+// An IPv4 address that a socket for both families names ::ffff:a.b.c.d (dial_addr), as plain IPv4;
+// any other as it is.
+unmapped :: proc "contextless" (a: Addr) -> Addr {
+	head := [12]u8{10 = 0xff, 11 = 0xff}
+	for b, i in head { if !a.v6 || a.ip[i] != b { return a } }
+	return addr4(a.ip[12], a.ip[13], a.ip[14], a.ip[15], a.port)
+}
+
 // One of this machine's own addresses: the one a datagram came to, or the one to send it from. The
 // zero value leaves the choice to the kernel, which takes the address of the route it sends on.
 Local :: struct {

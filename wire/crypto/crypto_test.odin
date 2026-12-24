@@ -566,3 +566,24 @@ test_crypto_wipes :: proc(t: ^testing.T) {
 		}
 	}
 }
+
+@(test)
+test_key_text :: proc(t: ^testing.T) {
+	k: Key
+	for &b, i in k { b = u8(i * 9 & 0xFF) }
+	text := key_text(k)
+	testing.expect_value(t, string(text[:8]), "0009121b")
+	back, ok := key_parse(string(text[:]))
+	testing.expect(t, ok && back == k)
+	upper := text
+	for &ch in upper { if ch >= 'a' { ch -= 'a' - 'A' } }
+	back, ok = key_parse(string(upper[:]))
+	testing.expect(t, ok && back == k)
+	for bad in ([?]u8{'g', 'G', '/', ':', '@', '`', ' ', 0, 0xff}) {
+		c := text
+		c[63] = bad
+		_, ok = key_parse(string(c[:]))
+		testing.expect(t, !ok)
+	}
+	for n in ([?]int{0, 63}) { _, ok = key_parse(string(text[:n])); testing.expect(t, !ok) }
+}
