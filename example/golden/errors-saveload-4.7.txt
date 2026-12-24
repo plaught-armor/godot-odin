@@ -1,4 +1,6 @@
-     17 ERROR save_expect_refusal (example/src/saveload.odin)
-   1483 ERROR save_fuzz (example/src/saveload.odin)
+     18 ERROR save_expect_refusal (example/src/saveload.odin)
+      2 ERROR save_failed_steps (example/src/saveload.odin)
+      2 ERROR save_full_disk (example/src/saveload.odin)
+   1468 ERROR save_fuzz (example/src/saveload.odin)
       1 ERROR save_safe_write (example/src/saveload.odin)
       1 ERROR save_versions (example/src/saveload.odin)

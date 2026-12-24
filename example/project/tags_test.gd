@@ -17,11 +17,9 @@ class Twin:
 	@export var bytes: PackedByteArray = []
 	@export_storage var temper: Tagged.Temper = Tagged.CALM
 	@export_range(0, 10, 1) var steps: Array[int] = []
-	@export_enum("Red", "Green") var picks: Array[StringName] = []
 	@export_range(0, 1, 0.1, "or_greater") var weights: PackedFloat32Array = []
 	@export_file("*.png") var images: PackedStringArray = []
 	@export_multiline("monospace", "no_wrap") var pages: PackedStringArray = []
-	@export_enum("Red", "Green") var pick: StringName = &""
 	@export_multiline("monospace") var page: String = ""
 	@export_multiline var table: Dictionary = {}
 	@export_custom(PROPERTY_HINT_RANGE, "0,1,0.1,suffix:m:s", PROPERTY_USAGE_EDITOR | PROPERTY_USAGE_READ_ONLY) var ratio: float = 0.0
@@ -79,7 +77,7 @@ class Twin:
 
 const CONTAINERS: PackedStringArray = ["nodes", "curves", "ints", "by_name", "by_node", "looks", "loose", "bytes"]
 # Fields with a hint of their own: the property alone is compared, usage too.
-const HINTED: PackedStringArray = ["steps", "picks", "weights", "images", "pages", "pick", "page", "table", "ratio", "slots", "chain"]
+const HINTED: PackedStringArray = ["steps", "weights", "images", "pages", "page", "table", "ratio", "slots", "chain"]
 const SCENE: String = "user://tags_test.tscn"
 const CARD: String = "user://tags_test.tres"
 
@@ -179,10 +177,15 @@ func _check_hinted() -> void:
 	var twin: Twin = Twin.new()
 	var tagged: Tagged = Tagged.new()
 	for field: String in HINTED:
-		var mine: Dictionary = _named(tagged.get_property_list(), field)
-		var theirs: Dictionary = _named(twin.get_property_list(), field)
-		_expect(field, _stated(mine), _stated(theirs))
-		_expect(field + " usage", mine.usage, theirs.usage & ~PROPERTY_USAGE_SCRIPT_VARIABLE)
+		_check_twin_hint(field, tagged, twin)
+	var tagged_list: Array[Dictionary] = tagged.get_property_list()
+	_expect("picks", _stated(_named(tagged_list, "picks")), [TYPE_ARRAY, PROPERTY_HINT_TYPE_STRING, "21/2:Red,Green", &""])
+	_expect("pick", _stated(_named(tagged_list, "pick")), [TYPE_STRING_NAME, PROPERTY_HINT_ENUM, "Red,Green", &""])
+	if Engine.get_version_info().hex >= 0x040800:
+		var enum_twin: Node = (load("res://tags_enum_twin.gd") as GDScript).new()
+		for field: String in ["picks", "pick"]:
+			_check_twin_hint(field, tagged, enum_twin)
+		enum_twin.free()
 	# A raw hint leaves the elements' type with the accessors, and an element's hint does not reach them.
 	for field: String in ["steps", "slots"]:
 		_expect(
@@ -194,6 +197,14 @@ func _check_hinted() -> void:
 	_expect("hue usage", _named(tagged.get_property_list(), "hue").usage, PROPERTY_USAGE_STORAGE | PROPERTY_USAGE_CLASS_IS_ENUM)
 	twin.free()
 	tagged.free()
+
+
+# One field's property against the same field of a script's, usage too.
+func _check_twin_hint(field: String, tagged: Tagged, twin: Node) -> void:
+	var mine: Dictionary = _named(tagged.get_property_list(), field)
+	var theirs: Dictionary = _named(twin.get_property_list(), field)
+	_expect(field, _stated(mine), _stated(theirs))
+	_expect(field + " usage", mine.usage, theirs.usage & ~PROPERTY_USAGE_SCRIPT_VARIABLE)
 
 
 # A group's name and prefix, which the engine keeps as the hint text of a property.
