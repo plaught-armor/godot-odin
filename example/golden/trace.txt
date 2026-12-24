@@ -298,6 +298,33 @@ class Blank
   set_rows(Array(1, 2, 3)) = null
   table() = {}
   writes() = 0
+class Gauge
+  str "():<Gauge#id>"
+  property level: 10 then 3
+  property label: "" then "Ab, cd ef"
+  property curve: null then <Curve>
+  property marks: Array[int]() then Array[int](1, 2, 3)
+  property target: null then <Node>
+  property any: null then <Object>
+  property turn: Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0) then Transform3D(0.87758255, 0, 0.47942555, 0, 1, 0, -0.47942555, 0, 0.87758255, 1, 2, 3)
+  property runs: 7 then 7
+  property was: "[X: (1.0, 0.0, 0.0), Y: (0.0, 1.0, 0.0), Z: (0.0, 0.0, 1.0), O: (0.0, 0.0, 0.0)]" then "[X: (1.0, 0.0, 0.0), Y: (0.0, 1.0, 0.0), Z: (0.0, 0.0, 1.0), O: (0.0, 0.0, 0.0)]"
+  get_any() = <Object>
+  get_curve() = <Curve>
+  get_label() = "Ab, cd ef"
+  get_level() = 3
+  get_marks() = Array[int](1, 2, 3)
+  get_runs() = 7
+  get_target() = <Node>
+  get_turn() = Transform3D(0.87758255, 0, 0.47942555, 0, 1, 0, -0.47942555, 0, 0.87758255, 1, 2, 3)
+  get_was() = "[X: (1.0, 0.0, 0.0), Y: (0.0, 1.0, 0.0), Z: (0.0, 0.0, 1.0), O: (0.0, 0.0, 0.0)]"
+  set_any(<Object>) = null
+  set_curve(<Curve>) = null
+  set_label("Ab, cd ef") = null
+  set_level(3) = null
+  set_marks(Array[int](1, 2, 3)) = null
+  set_target(<Node>) = null
+  set_turn(Transform3D(0.87758255, 0, 0.47942555, 0, 1, 0, -0.47942555, 0, 0.87758255, 1, 2, 3)) = null
 class Ghost
   str "<Ghost#id>"
   property seen: 0 then 3

@@ -438,6 +438,41 @@ class Blank : RefCounted
   method writes() -> int usage=6 flags=1
   signal emptied() -> Nil usage=6 flags=1
 class ExamplePlugin : EditorPlugin (not instantiable)
+class Gauge : Resource
+  property level: int hint=1 "0,100" usage=6
+    get get_level set set_level
+  property label: String usage=6
+    get get_label set set_label
+  property curve: Object class=Curve hint=17 "Curve" usage=6
+    get get_curve set set_curve
+  property marks: Array hint=23 "2:" usage=6
+    get get_marks set set_marks
+  property target: Object class=Node hint=34 "Node" usage=0
+    get get_target set set_target
+  property any: Object class=Object usage=0
+    get get_any set set_any
+  property turn: Transform3D usage=6
+    get get_turn set set_turn
+  property runs: int usage=268435460
+    get get_runs set 
+  property was: String usage=268435460
+    get get_was set 
+  method get_any() -> Object class=Object usage=6 flags=5
+  method get_curve() -> Object class=Curve hint=17 "Curve" usage=6 flags=5
+  method get_label() -> String usage=6 flags=5
+  method get_level() -> int hint=1 "0,100" usage=6 flags=5
+  method get_marks() -> Array hint=31 "int" usage=6 flags=5
+  method get_runs() -> int usage=6 flags=5
+  method get_target() -> Object class=Node hint=34 "Node" usage=6 flags=5
+  method get_turn() -> Transform3D usage=6 flags=5
+  method get_was() -> String usage=6 flags=5
+  method set_any(value: Object class=Object usage=6) -> Nil usage=6 flags=1
+  method set_curve(value: Object class=Curve hint=17 "Curve" usage=6) -> Nil usage=6 flags=1
+  method set_label(value: String usage=6) -> Nil usage=6 flags=1
+  method set_level(value: int hint=1 "0,100" usage=6) -> Nil usage=6 flags=1
+  method set_marks(value: Array hint=31 "int" usage=6) -> Nil usage=6 flags=1
+  method set_target(value: Object class=Node hint=34 "Node" usage=6) -> Nil usage=6 flags=1
+  method set_turn(value: Transform3D usage=6) -> Nil usage=6 flags=1
 class Ghost : Node
   property seen: int usage=6
     get get_seen set set_seen

@@ -127,6 +127,7 @@ func _initialize() -> void:
 	failures += _check_coroutines()
 	failures += _check_untyped()
 	failures += _check_bag()
+	failures += _check_gauge()
 	failures += _check_extras()
 	failures += _check_waits()
 	failures += _check_glyphs()
@@ -164,6 +165,80 @@ func _check_instances(w: Walker) -> int:
 class ScriptedBag extends Bag:
 	func _score(x: int) -> int:
 		return x * 3
+
+
+# Fields with an `on_set` hook: each write from GDScript stores the value and then runs the hook once
+# with the value before, whatever its type, however it is written.
+func _check_gauge() -> int:
+	var g: Gauge = Gauge.new()
+	var saw: Array = [[g.runs, g.level, g.was]]
+	g.level = 150
+	saw.append([g.runs, g.level, g.was])
+	var untyped: Variant = g
+	untyped.level = -5
+	saw.append([g.runs, g.level, g.was])
+	g.set(&"level", 7)
+	saw.append([g.runs, g.level, g.was])
+	g.set(&"level", "text")
+	saw.append([g.runs, g.level, g.was])
+	g.label = "a"
+	g.label = "b"
+	saw.append([g.runs, g.label, g.was])
+	g.marks = [1, 2]
+	g.marks = [3]
+	saw.append([g.runs, g.marks, g.was])
+	g.turn = Transform3D.IDENTITY.translated(Vector3.UP)
+	saw.append([g.runs, g.turn.origin, g.was == str(Transform3D.IDENTITY)])
+	var node: Node = Node.new()
+	g.target = node
+	g.any = node
+	saw.append([g.runs, g.target == node and g.any == node, g.was])
+	g.any = null
+	g.target = null
+	saw.append([g.runs, g.target == null and g.any == null, g.was])
+	node.free()
+	var want: Array = [
+		[0, 10, ""], [1, 100, "10"], [2, 0, "100"], [3, 7, "0"], [3, 7, "0"], [5, "b", "a"], [7, [3], "[1, 2]"],
+		[8, Vector3.UP, true], [10, true, "false"], [12, true, "true"],
+	]
+	var failures: int = 0
+	if saw != want:
+		print("FAIL: Gauge saw %s, not %s" % [saw, want])
+		failures += 1
+	failures += _check_gauge_curve()
+	var copy: Gauge = g.duplicate()
+	if copy.level != 7 or copy.label != "b" or copy.marks != [3] or copy.runs == 0:
+		print("FAIL: a duplicated Gauge holds %s %s %s after %d hooks" % [copy.level, copy.label, copy.marks, copy.runs])
+		failures += 1
+	return failures
+
+
+# A hook that moves its connection from the resource before to the new one, which it can only do while
+# the one before still lives: the field held the last reference to it.
+func _check_gauge_curve() -> int:
+	var g: Gauge = Gauge.new()
+	var saw: Array = []
+	var first: Curve = Curve.new()
+	g.curve = first
+	saw.append([g.runs, g.was, first.get_reference_count()])
+	first.add_point(Vector2.ZERO)
+	saw.append([g.runs, g.was])
+	g.curve = first
+	saw.append([g.runs, first.get_reference_count()])
+	var second: Curve = Curve.new()
+	g.curve = second
+	first.add_point(Vector2.ONE)
+	saw.append([g.runs, g.was, first.get_reference_count()])
+	var gone: WeakRef = weakref(second)
+	second.add_point(Vector2.ZERO)
+	second = null
+	g.curve = null
+	saw.append([g.runs, g.was, gone.get_ref() == null])
+	var want: Array = [[1, "-1", 2], [2, "1"], [2, 2], [3, "1", 1], [5, "1", true]]
+	if saw == want:
+		return 0
+	print("FAIL: Gauge.curve saw %s, not %s" % [saw, want])
+	return 1
 
 
 # Bag's dynamic slots, revert values, validation and _to_string.

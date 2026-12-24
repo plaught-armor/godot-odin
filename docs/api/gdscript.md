@@ -51,6 +51,8 @@ no proc of the same name.
 | `a * b` with a Transform2D, Transform3D, Basis, Quaternion or Projection | `godot.mul(a, b)`; see [Products](values.md#products). Odin's `*` does not compile there. |
 | `$Path`, `get_node(path)` | `godot.get_node(node, "Path", T)`, or a field with an `onready:"Path"` tag |
 | `@export`, `@onready` | [Fields](core.md#fields) and their tags |
+| `var x: set = f`, `var x: set(value): ...` | `godot.on_set(c, "x", hook)` before `godot.fields`: the hook runs after each write, with the value before; see [A hook on a write](core.md#a-hook-on-a-write). |
+| `var x: get = f` | `godot.property(c, "x", get, set)`; see [Methods and properties](core.md#methods-and-properties) |
 | `@rpc` | [Methods and properties](core.md#methods-and-properties) |
 | `@tool` | The default. `Options.runtime` turns it off; see [Options](core.md#options). |
 | `signal`, `emit`, `connect` | [Signals and Callables](core.md#signals-and-callables) |

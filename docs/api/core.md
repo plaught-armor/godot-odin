@@ -152,6 +152,7 @@ container of its type, after the error.
 | Proc | Use |
 |---|---|
 | `fields(c, template = nil)` | Makes every field of `T` a property, in field order, with `get_<field>` and `set_<field>`. `template` (copied) is the value each new instance starts as. A transform, `Basis`, `Quaternion`, `Projection` or `Color` it leaves all zeros starts as in GDScript: identity, or opaque black. For a transparent `Color` or a zero transform, set the field in `init`. |
+| `on_set(c, "field", hook)` | Runs `hook(self: ^T, old: F)` each time the engine has set the field, as a GDScript property's `set:` does. `F` is the field's type; the compiler checks the name and the types. Call it before `fields`. See [A hook on a write](#a-hook-on-a-write). |
 | `hold(&self.field, obj)` | Writes an object field from Odin. It takes a reference to `obj` if RefCounted and drops the old one. Null clears. |
 | `hold_name(&self.field, name)` | The same for a StringName field. |
 | `Weak(T)` | A field type for an object that may be freed first: `target: godot.Weak(godot.Node2D)`. It keeps the instance id, holds nothing alive, and reads as null once the object is freed. A property of class `T` with the inspector, tags and scene paths of a plain `T` field. `T` is an engine class that is not RefCounted, or `godot.Object`, whose `class` tag works too; a field tagged `godot:"-"` takes any class. |
@@ -217,6 +218,26 @@ A hint on a field of another type, a missing or extra text, or an unknown kind s
 
 Integers `u8` to `u64` read back unsigned. A `bit_set` field crosses as an integer of its bits and
 shows as a flags checklist. Array and Dictionary fields always start empty.
+
+### A hook on a write
+
+`godot.on_set(c, "level", proc(self: ^Gauge, old: i64) { self.level = clamp(self.level, 0, 100) })`
+runs its proc after each write to the property `level`: a script's assignment, the inspector, a tween,
+a scene as it loads, `duplicate`. The new value is in the field already, and the hook may change it
+again. `old` is the value before the write.
+
+- `old` is not the hook's to destroy. What it holds, such as the last reference to a Resource, lives
+  until the hook returns, so the hook can still disconnect from it. An object that is not RefCounted
+  may have been freed before the write; give the field the type `Weak(T)` where that can happen.
+- The hook runs on every write, one of the same value included. Compare with `old` to act on a change
+  alone.
+- A write from Odin runs no hook, and neither does the value a new instance starts with. Call the hook
+  yourself where you want it.
+- A value the property cannot take, such as a String for an `int`, is refused and runs no hook. The
+  exception is an array or dictionary of the wrong element type in a typed field: the engine logs the
+  error, the field stays as it was, and the hook runs.
+- A field without a hook costs what it did before. One with a hook is set through its setter on every
+  path, which adds a call to an untyped write.
 
 ## Enums, flags and constants
 

@@ -1554,6 +1554,27 @@
 	<constants>
 	</constants>
 </class>
+<class name="Gauge" inherits="Resource">
+	<brief_description></brief_description>
+	<description></description>
+	<methods>
+	</methods>
+	<members>
+		<member name="level" type=""></member>
+		<member name="label" type=""></member>
+		<member name="curve" type=""></member>
+		<member name="marks" type=""></member>
+		<member name="target" type=""></member>
+		<member name="any" type=""></member>
+		<member name="turn" type=""></member>
+		<member name="runs" type="">What the hooks saw: how often one ran, and the value before the last write, as text.</member>
+		<member name="was" type=""></member>
+	</members>
+	<signals>
+	</signals>
+	<constants>
+	</constants>
+</class>
 <class name="Glyphs" inherits="TextServerExtension">
 	<brief_description></brief_description>
 	<description></description>
