@@ -770,6 +770,12 @@
 		<method name="load_speed">
 			<description>The speed of the Walker resource at [code]path[/code], or -1 when there is none.</description>
 		</method>
+		<method name="preloaded">
+			<description>The Walker the project keeps in brisk_walker.tres, preloaded as its struct and as its class: both are one resource, whichever call asks for it.</description>
+		</method>
+		<method name="preload_wrong">
+			<description>Whether preloading a Walker as a Texture2D, and a file that is no resource, both give nil. Each logs an error.</description>
+		</method>
 		<method name="greet">
 			<description>"hi, [code]name[/code]" with its byte count: Odin strings in and out, copied at the call boundary.</description>
 		</method>

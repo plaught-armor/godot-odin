@@ -241,6 +241,33 @@ func _check_gauge_curve() -> int:
 	return 1
 
 
+# A preloaded resource: one Walker on every call, kept by the library with one reference for each class
+# it was asked for as. A call's result lives until the function that made the call returns, so each
+# count is taken in a function of its own.
+func _check_preload(b: Bag) -> int:
+	var failures: int = 0
+	if not _preload_same(b):
+		print("FAIL: Bag.preloaded is not the project's brisk_walker.tres")
+		failures += 1
+	if not b.preload_wrong():
+		print("FAIL: Bag.preload_wrong took a resource of another class")
+		failures += 1
+	var held: int = _preload_references(b)
+	if held != 3:
+		print("FAIL: a preloaded Walker has %d references, not the library's two and the caller's" % held)
+		failures += 1
+	return failures
+
+
+func _preload_same(b: Bag) -> bool:
+	var kept: Walker = b.preloaded()
+	return kept != null and kept.speed == 6.5 and kept == b.preloaded() and kept == load("res://brisk_walker.tres")
+
+
+func _preload_references(b: Bag) -> int:
+	return b.preloaded().get_reference_count()
+
+
 # Bag's dynamic slots, revert values, validation and _to_string.
 func _check_bag() -> int:
 	var failures: int = 0
@@ -1123,6 +1150,7 @@ func _check_extras() -> int:
 	if not is_equal_approx(b2.load_speed("user://saved_walker.tres"), 6.5) or b2.load_speed("user://missing.tres") != -1.0:
 		print("FAIL: Bag.load_speed gave %s, not 6.5" % b2.load_speed("user://saved_walker.tres"))
 		failures += 1
+	failures += _check_preload(b2)
 	if b2.greet("wörld€😀") != "hi, wörld€😀 (13 bytes)" or b2.greet("ascii") != "hi, ascii (5 bytes)":
 		print("FAIL: Bag.greet gave %s" % b2.greet("wörld€😀"))
 		failures += 1

@@ -331,6 +331,8 @@ register_extras :: proc() {
 	godot.method(b, "dict_loose", bag_dict_loose)
 	godot.method(b, "load_kinds", bag_load_kinds, {"path"})
 	godot.method(b, "load_speed", bag_load_speed, {"path"})
+	godot.method(b, "preloaded", bag_preloaded)
+	godot.method(b, "preload_wrong", bag_preload_wrong)
 	godot.method(b, "greet", bag_greet, {"name"})
 	godot.method(b, "kinds", bag_kinds, {"label"})
 	godot.method(b, "describe", bag_describe, {"node", "n"})
@@ -5880,6 +5882,23 @@ bag_load_speed :: proc(self: ^Bag, path: string) -> f64 {
 	if w == nil { return -1 }
 	defer godot.release(godot.object_of(w))
 	return w.speed
+}
+
+// The Walker the project keeps in brisk_walker.tres, preloaded as its struct and as its class: both
+// are one resource, whichever call asks for it.
+bag_preloaded :: proc(self: ^Bag) -> godot.Resource {
+	w := godot.preload("res://brisk_walker.tres", walker_class)
+	r := godot.preload("res://brisk_walker.tres", godot.Resource)
+	if w == nil || godot.object_of(w) != godot.Object(r) { return nil }
+	return godot.share_object(r)
+}
+
+// Whether preloading a Walker as a Texture2D, and a file that is no resource, both give nil. Each logs
+// an error.
+bag_preload_wrong :: proc(self: ^Bag) -> bool {
+	t := godot.preload("res://brisk_walker.tres", godot.Texture2D)
+	r := godot.preload("res://project.godot", walker_class)
+	return t == nil && r == nil
 }
 
 // "hi, `name`" with its byte count: Odin strings in and out, copied at the call boundary.

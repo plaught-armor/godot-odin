@@ -22,7 +22,7 @@ flags=(-no-entry-point -strict-style -vet -vet-style -vet-semicolon -warnings-as
 
 for dir in example example/refused bench demos; do
 	pkg=$(grep -h -m1 '^package ' "$repo/$dir"/src/*.odin | head -1 | awk '{print $2}')
-	odin check "$repo/$dir/src" "${flags[@]}" -vet-packages:"$pkg" -collection:wire="$repo/wire"
+	odin check "$repo/$dir/src" "${flags[@]}" -vet-packages:"$pkg" -collection:wire="$repo/wire" -collection:res="$repo/example/project"
 done
 
 work=$repo/tmp/check-strict

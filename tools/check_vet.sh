@@ -9,6 +9,6 @@ set -euo pipefail
 
 repo=$(cd "$(dirname "$0")/.." && pwd)
 for dir in example/src bench/src demos/src wire/bench; do
-	odin check "$repo/$dir" -no-entry-point -vet -collection:wire="$repo/wire" || { echo "check_vet: FAIL $dir"; exit 1; }
+	odin check "$repo/$dir" -no-entry-point -vet -collection:wire="$repo/wire" -collection:res="$repo/example/project" || { echo "check_vet: FAIL $dir"; exit 1; }
 done
 echo "check_vet: PASS"

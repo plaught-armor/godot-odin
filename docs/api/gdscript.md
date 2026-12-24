@@ -28,7 +28,7 @@ no proc of the same name.
 | GDScript | Odin |
 |---|---|
 | `load(path)` | `godot.load(path, T)` for an engine class, `godot.load(path, c)` for a registered class `c`. Nil if the resource is not of that class. You own one reference. |
-| `preload(path)` | None. `load` once, in `init` or at startup, and keep the result. |
+| `preload(path)` | `godot.preload(path, T)` or `godot.preload(path, c)`, with a constant path the build checks. It loads on the first call. See [Preloaded resources](core.md#preloaded-resources). |
 | `is_instance_of(value, type)` | `godot.cast_to(obj, T) != nil` for an engine class, `godot.instance_of(obj, c) != nil` for a registered one. |
 | `len(x)` | Odin's `len` on Odin data; the type's own size on engine values, such as `godot.array_size(&a)` and `godot.string_length(&s)`. |
 | `range(a, b, step)` | `for i in a ..< b`, or `for i := a; i < b; i += step`. |

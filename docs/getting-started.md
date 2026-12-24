@@ -403,7 +403,7 @@ General, `godot_odin`:
 | Setting | Default | Meaning |
 |---|---|---|
 | `godot_odin/watch_dir` | `src` | The Odin sources to watch, relative to the project or absolute. |
-| `godot_odin/command` | `odin build src -build-mode:shared -collection:wire=addons/godot_odin/wire -out:bin/libextension.linux.x86_64.so` | The build, run by the shell in the project folder. The `wire` collection is for `godot/Netsync`, which imports the net packages the addon ships beside the bindings. |
+| `godot_odin/command` | `odin build src -build-mode:shared -collection:wire=addons/godot_odin/wire -collection:res=. -out:bin/libextension.linux.x86_64.so` | The build, run by the shell in the project folder. The `wire` collection is for `godot/Netsync`, which imports the net packages the addon ships beside the bindings, and `res`, the project itself, is for `godot.preload`. |
 | `godot_odin/extension` | `res://extension.gdextension` | The `.gdextension` to load after the first good build and reload after every later one. Empty loads none. |
 
 When a `.odin` file changes, the plugin runs the command on a worker thread, prints the output

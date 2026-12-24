@@ -340,10 +340,34 @@ a hook of their own, declare a script virtual and call it from your override.
 | `get_node(root, scene_path) -> T` | The node a `Scene_Path` constant from `tools/odin_scenegen.py` names, typed from the scene: an engine class, or `^T` for a registered class. `root` is the root of an instance of that scene. On a missing node or one of another class it logs an engine error and returns nil. See [Scene paths](#scene-paths). |
 | `load(path, T) -> T` | The resource at `path` (`"res://..."` or `"user://..."`), as engine class `T`, through the resource cache. Nil, and the engine logs an error, if nothing loads there; nil if what loads is not a `T`. RefCounted: `release`. |
 | `load(path, c) -> ^T` | The same for a resource of registered class `c`. Release it with `release(object_of(r))`. |
+| `preload("res://...", T) -> T` | The resource at a constant path, as GDScript's `preload` gives it: the build fails when the project has no such file, and every call returns the same resource. You own no reference. See [Preloaded resources](#preloaded-resources). |
+| `preload("res://...", c) -> ^T` | The same for a resource of registered class `c`. |
 | `cast_to(obj, T) -> T` | `obj` as engine class `T` if it is one, else nil. Engine classes only. Use `instance_of` for yours. |
 | `share_object(obj) -> T` | `obj` with one more reference, for returning an engine object you keep. |
 | `release(obj)` | Drops one reference, and frees the object if that was the last. |
 | `is_live(id: u64) -> bool` | Whether the object with that instance id still exists. |
+
+### Preloaded resources
+
+`godot.preload("res://enemy.tscn", godot.PackedScene)` needs to know where the project is while it
+builds, so name the folder of `project.godot` in the build command:
+
+```sh
+odin build src -build-mode:shared -collection:res=project -out:project/bin/libmy_ext.linux.x86_64.so
+```
+
+A path that names no file, or does not start with `res://`, is then a build error at the call. A build
+that calls `preload` nowhere needs no such flag.
+
+- The first call loads the resource, and the calls after it cost one atomic read. GDScript loads with
+  the script; call `preload` in `_ready`, or on a loading screen, to keep the load out of the game.
+- The library keeps one reference until it unloads, after `unload` has run. Do not `release` what
+  `preload` returns; return it from a method as `share_object(r)`, or `share(r)` for a struct.
+- A file that does not load, or that holds a resource of another class, logs an engine error, and the
+  call returns nil. The next call tries again.
+- The compiler sees the file, not what an export takes. An export preset that packs only some
+  resources needs this one among them.
+- Any thread may call it.
 
 ## Scene paths
 

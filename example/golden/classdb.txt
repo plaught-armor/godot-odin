@@ -233,6 +233,8 @@ class Bag : RefCounted
   method paths_done() -> int usage=6 flags=33
   method paths_place() -> Nil usage=6 flags=33
   method physics_mismatches(space_3d: RID usage=6, space_2d: RID usage=6) -> int usage=6 flags=1
+  method preload_wrong() -> bool usage=6 flags=1
+  method preloaded() -> Object class=Resource usage=6 flags=1
   method press_button(button: Object class=Button usage=6, on: bool usage=6) -> Nil usage=6 flags=1
   method proc_total() -> int usage=6 flags=33
   method products_2d(a: Transform2D usage=6, b: Transform2D usage=6, v: Vector2 usage=6, r: Rect2 usage=6, ps: PackedVector2Array usage=6, x: float usage=6) -> PackedInt64Array usage=6 flags=1
