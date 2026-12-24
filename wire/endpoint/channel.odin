@@ -68,6 +68,8 @@ MAX_REFS :: 16 // reliable frames one packet can carry
 REASM_SLOTS :: 8
 REASM_EXPIRE_NS :: 1_000_000_000
 RTT_INITIAL_NS :: 100_000_000
+// A peer whose packets come this close together acks each of ours soon enough to time it.
+RTT_BUSY_NS :: 50_000_000
 
 #assert(MAX_FRAGS < 64) // fragment masks are one u64
 
@@ -136,7 +138,7 @@ Chan_Set :: struct {
 	reasm:      [REASM_SLOTS]Held_Msg,
 	sent:       []Sent, // pow2
 	srtt_ns:    i64,
-	rtt_seq:    u64, // newest packet an RTT sample came from
+	sent_at:    [64]u32, // when our packet seq left, by seq % 64, in 1024 ns
 	peer_top:   u64, // highest of our packet seqs the peer acked
 	rx_top:     u64, // highest packet seq received
 	rx_mask:    u64,
@@ -198,7 +200,7 @@ chan_reset :: proc(cs: ^Chan_Set) {
 	for i in 0 ..< n { cs.chunk_free[i] = u16(n - 1 - i) }
 	cs.nfree = n
 	cs.reasm = {}
-	cs.srtt_ns, cs.rtt_seq, cs.peer_top, cs.rx_top, cs.rx_mask, cs.ack_due = RTT_INITIAL_NS, 0, 0, 0, 0, false
+	cs.srtt_ns, cs.peer_top, cs.rx_top, cs.rx_mask, cs.ack_due = RTT_INITIAL_NS, 0, 0, 0, false
 	cs.tx_drain, cs.rx_big = 0, 0
 	cs.out_seen, cs.out_skip, cs.out_acked, cs.out_lost = 0, 0, 0, 0
 }
@@ -293,25 +295,42 @@ out_count :: proc "contextless" (cs: ^Chan_Set, ack_top, ack_mask: u64) {
 	cs.out_seen |= seen
 }
 
-// The send side: the peer acked packet ack_top and those in ack_mask. Frees acked reliable
-// fragments and messages, and takes an RTT sample.
+// A round trip sample from the first ack of our packet ack_top. The peer answers a reliable frame at
+// its next poll. Any other packet waits for the next one the peer sends, so it is a sample only
+// while the peer is busy: between keepalives it would measure the wait.
+// wraps: sent_at holds the low bits of a time, and the difference is taken in them
 @(private)
-ack_apply :: proc(cs: ^Chan_Set, ack_top, ack_mask: u64, now_ns: i64) {
+rtt_sample :: proc "contextless" (cs: ^Chan_Set, ack_top, tx_seq: u64, now_ns: i64, busy: bool) {
+	sample: i64
+	if e := &cs.sent[ack_top & u64(len(cs.sent) - 1)]; e.seq == ack_top {
+		sample = now_ns - e.sent_ns
+	} else if busy && tx_seq - ack_top < len(cs.sent_at) {
+		sample = i64(sent_time(now_ns) - cs.sent_at[ack_top % len(cs.sent_at)]) << 10
+	} else {
+		return
+	}
+	cs.srtt_ns += (clamp(sample, 0, TIMEOUT_NS) - cs.srtt_ns) / 8
+}
+
+@(private)
+sent_time :: #force_inline proc "contextless" (now_ns: i64) -> u32 { return u32(u64(now_ns) >> 10 & 0xFFFF_FFFF) }
+
+// The send side: the peer acked packet ack_top and those in ack_mask, of ours up to tx_seq. Frees
+// acked reliable fragments and messages, and takes an RTT sample (see rtt_sample for busy).
+@(private)
+ack_apply :: proc(cs: ^Chan_Set, ack_top, ack_mask, tx_seq: u64, now_ns: i64, busy: bool) {
 	if ack_top == 0 { return }
 	out_count(cs, ack_top, ack_mask)
-	if ack_top > cs.peer_top { cs.peer_top = ack_top }
+	if ack_top > cs.peer_top {
+		rtt_sample(cs, ack_top, tx_seq, now_ns, busy)
+		cs.peer_top = ack_top
+	}
 	n := u64(len(cs.sent))
 	for i: u64 = 0; i <= 64 && i < ack_top; i += 1 {
 		if i > 0 && ack_mask & (u64(1) << (i - 1)) == 0 { continue }
 		s := ack_top - i
 		e := &cs.sent[s & (n - 1)]
 		if e.seq != s { continue }
-		if i == 0 && s > cs.rtt_seq {
-			sample := now_ns - e.sent_ns
-			if sample < 0 { sample = 0 }
-			cs.srtt_ns += (sample - cs.srtt_ns) / 8
-			cs.rtt_seq = s
-		}
 		for r in e.refs[:e.nrefs] { ref_acked(cs, r) }
 		e.nrefs = 0
 		e.seq = 0
@@ -577,9 +596,9 @@ message_in :: proc(e: ^Endpoint, ci, channel: int, data: []u8) {
 	emit(e, {kind = .Message, conn = h, channel = channel, data = data})
 }
 
-// One decrypted data packet body: the ack block, then frames.
+// One decrypted data packet body: the ack block, then frames. busy: see rtt_sample.
 @(private)
-chan_receive :: proc(e: ^Endpoint, ci: int, seq: u64, body: []u8) {
+chan_receive :: proc(e: ^Endpoint, ci: int, seq: u64, body: []u8, busy := false) {
 	conn := &e.conns[ci]
 	cs := &conn.cs
 	ack_top := endian.unchecked_get_u64le(body)
@@ -603,7 +622,7 @@ chan_receive :: proc(e: ^Endpoint, ci: int, seq: u64, body: []u8) {
 		}
 	}
 	// The acks count even when the frames find no room: they may free the very chunks that lack.
-	ack_apply(cs, ack_top, ack_mask, e.now)
+	ack_apply(cs, ack_top, ack_mask, conn.sess.tx_seq, e.now, busy)
 	// Pass 2: store and deliver, frame by frame. A callback may send, which takes chunks, or end the
 	// connection: stop when gen moves.
 	gen := conn.gen

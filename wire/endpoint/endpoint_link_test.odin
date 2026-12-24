@@ -166,3 +166,43 @@ test_link_loss :: proc(t: ^testing.T) {
 	testing.expectf(t, abs(cout - 0.2) < 0.02 && abs(sin - 0.2) < 0.02, "client to server: %f sent, %f received", cout, sin)
 	testing.expectf(t, abs(sout - 0.05) < 0.01 && abs(cin - 0.05) < 0.01, "server to client: %f sent, %f received", sout, cin)
 }
+
+// The round trip is known from unreliable traffic alone, and what a quiet peer waits before its next
+// keepalive is not taken for one.
+@(test)
+test_link_rtt :: proc(t: ^testing.T) {
+	p: Pair
+	cfg := Config{channels = CHANS[:]}
+	cfg.transport.cond = {enabled = true, latency_ns = 20_000_000, loss_permille = 50, seed = 7}
+	testing.expect(t, pair_open(&p, cfg, cfg))
+	defer pair_close(&p)
+	testing.expect(t, connect(&p.c, srv(&p), nil, p.now))
+	step(&p, 3000)
+	h, ok := server(&p.c)
+	testing.expect(t, ok)
+	if !ok { return }
+	testing.expect_value(t, rtt_ns(&p.c, h), RTT_INITIAL_NS)
+	testing.expect_value(t, rtt_ns(&p.s, p.rs.conn), RTT_INITIAL_NS)
+	buf: [64]u8
+	// The client sends every 4 ms, the server every 16, each two packets to a flush.
+	for i in 0 ..< 1000 {
+		for _ in 0 ..< 2 {
+			testing.expect_value(t, send(&p.c, h, 1, pattern(buf[:], i, 64), p.now), Send_Result.Ok)
+			flush(&p.c, p.now)
+			if i % 4 != 0 { continue }
+			testing.expect_value(t, send(&p.s, p.rs.conn, 1, pattern(buf[:], i, 64), p.now), Send_Result.Ok)
+			flush(&p.s, p.now)
+		}
+		step(&p, 1, 4_000_000)
+	}
+	// 40 ms, the wait for the peer's next packet, and up to a step at each end.
+	c, s := rtt_ns(&p.c, h), rtt_ns(&p.s, p.rs.conn)
+	testing.expectf(t, c >= 40_000_000 && c < 66_000_000, "the client measured %d ns", c)
+	testing.expectf(t, s >= 40_000_000 && s < 54_000_000, "the server measured %d ns", s)
+	// 30 s of keepalives, a second apart, but for the few packets still under way.
+	step(&p, 100)
+	c, s = rtt_ns(&p.c, h), rtt_ns(&p.s, p.rs.conn)
+	step(&p, 30_000)
+	testing.expect_value(t, rtt_ns(&p.c, h), c)
+	testing.expect_value(t, rtt_ns(&p.s, p.rs.conn), s)
+}

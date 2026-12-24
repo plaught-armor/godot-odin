@@ -867,7 +867,8 @@ conn_addr :: proc(e: ^Endpoint, h: Conn_Handle) -> (transport.Addr, bool) {
 	return e.conns[ci].addr, true
 }
 
-// Smoothed round trip time, from acked reliable packets.
+// Smoothed round trip time, 100 ms until the first is known. It takes in the peer's wait for its next
+// poll. It is measured while reliable messages go out or the peer sends 20 packets a second or more.
 rtt_ns :: proc(e: ^Endpoint, h: Conn_Handle) -> i64 {
 	ci := conn_of(e, h)
 	if ci < 0 { return 0 }
@@ -1198,6 +1199,7 @@ data_in :: proc(e: ^Endpoint, from: transport.Addr, via: transport.Local, p: []u
 	c.link.rx_bytes += len(p)
 	// A longer gap is an outage, or a block of seqs that a probe skipped: no measure of the link.
 	if seq > top { c.link.rx_span += int(seq - top) if seq - top <= 64 else 1 }
+	busy := e.now - c.last_recv_ns <= RTT_BUSY_NS
 	c.last_recv_ns = e.now
 	if !moved && seq > top { c.local = via } // the server's own address may change under a connection
 	if (moved || c.probation) && !path_in(e, ci, from, via, typ, body) { return }
@@ -1230,7 +1232,7 @@ data_in :: proc(e: ^Endpoint, from: transport.Addr, via: transport.Local, p: []u
 		emit(e, {kind = .Disconnected, conn = h})
 		return
 	}
-	chan_receive(e, ci, seq, body)
+	chan_receive(e, ci, seq, body, busy)
 }
 
 // A verified packet from an address on probation, or from another than the connection's: confirms
@@ -2001,6 +2003,7 @@ pkt_end :: proc(e: ^Endpoint) {
 		s.seq, s.sent_ns, s.nrefs = op.seq, e.now, u8(op.nrefs)
 		copy(s.refs[:], op.refs[:op.nrefs])
 	}
+	c.cs.sent_at[op.seq % len(c.cs.sent_at)] = sent_time(e.now)
 	b := op.d.buf
 	if op.typ == .Data {
 		endian.unchecked_put_u64le(b[op.hdr:], c.cs.rx_top)
