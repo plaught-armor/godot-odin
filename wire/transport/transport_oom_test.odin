@@ -27,6 +27,9 @@ errors: int
 // Uring alone can go on, on the Udp backend.
 @(test)
 test_open_out_of_memory :: proc(t: ^testing.T) {
+	parent: Transport // for .Shared
+	testing.expect(t, open(&parent, {backend = .Udp, bind = addr4(127, 0, 0, 1, 0)}, context.allocator))
+	defer close(&parent)
 	for b in Backend {
 		for all in ([2]bool{false, true}) { // the conditioner, GSO and GRO
 			at := 1
@@ -39,7 +42,7 @@ test_open_out_of_memory :: proc(t: ^testing.T) {
 				o.track.bad_free_callback = mem.tracking_allocator_bad_free_callback_add_to_array
 				defer mem.tracking_allocator_destroy(&o.track)
 				errors = 0
-				cfg := Config{backend = b, bind = addr4(127, 0, 0, 1, 0), link = &link, gso = all, gro = all, cond = {enabled = all}}
+				cfg := Config{backend = b, bind = addr4(127, 0, 0, 1, 0), link = &link, gso = all, gro = all, cond = {enabled = all && b != .Shared}, parent = &parent}
 				cfg.log = proc(level: Log_Level, msg: string) { errors += int(level == .Error) }
 				tr: Transport
 				ok := open(&tr, cfg, {oom_proc, &o})
@@ -53,7 +56,7 @@ test_open_out_of_memory :: proc(t: ^testing.T) {
 				testing.expect_value(t, len(o.track.bad_free_array), 0)
 				if !hit { testing.expect(t, ok); break }
 			}
-			testing.expect(t, at > 3 && at < 100)
+			testing.expect(t, at >= 3 && at < 100)
 		}
 	}
 }

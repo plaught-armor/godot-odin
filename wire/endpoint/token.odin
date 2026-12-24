@@ -16,43 +16,24 @@ package endpoint
 // runs several endpoints, should give each its own keypair or token key, else a token works once in
 // each.
 //
-// The table of used tokens has a fixed size (Config.token_table). Full, the server refuses new
-// clients (.Full, logged) rather than forget one: tokens that live a minute keep it nearly empty.
+// The table of used tokens (token.Used) has a fixed size, Config.token_table. Full, the server
+// refuses new clients (.Full, logged) rather than forget one.
 
-import "core:encoding/endian"
 import "core:mem"
 import "core:time"
-import "../crypto"
 import "../token"
 import "../transport"
 
 // The most connect's payload may hold with a ticket.
 MAX_HELLO_PAYLOAD_TICKET :: MAX_HELLO_PAYLOAD - token.SEALED_BYTES
 TOKEN_TABLE_MIN :: 1024
-// How long a used token is remembered after it expired. A client whose hello came in time may
-// confirm this much later, so longer than PENDING_TIMEOUT_NS.
-@(private)
-TOKEN_KEEP_S :: 10
-#assert(TOKEN_KEEP_S * 1_000_000_000 > PENDING_TIMEOUT_NS)
+// A client whose hello came in time may confirm this much later.
+#assert(token.KEEP_S * 1_000_000_000 > PENDING_TIMEOUT_NS)
 @(private)
 SHAPE_TOKEN :: 1 << 2
 
-// One token a client used.
-@(private)
-Used_Tokens :: struct {
-	ids:   []u64, // token_id
-	until: []i64, // Unix seconds; from then on the place is free
-}
-
 @(private)
 unix_now_system :: proc() -> i64 { return time.time_to_unix(time.now()) }
-
-// The number a used token is remembered by: half its tag, which depends on every byte of it.
-@(private)
-token_id :: proc(sealed: []u8) -> u64 {
-	assert(len(sealed) == token.SEALED_BYTES)
-	return endian.unchecked_get_u64le(sealed[token.SEALED_BYTES - crypto.TAG_BYTES:])
-}
 
 @(private)
 tokens_config_ok :: proc(c: Config) -> bool {
@@ -75,9 +56,7 @@ tokens_open :: proc(e: ^Endpoint) -> bool {
 	n := e.cfg.token_table if e.cfg.token_table > 0 else max(4 * len(e.conns), TOKEN_TABLE_MIN)
 	err: mem.Allocator_Error
 	if e.grants, err = make([]Grant, len(e.conns), e.allocator); err != nil { return false }
-	if e.used.ids, err = make([]u64, n, e.allocator); err != nil { return false }
-	if e.used.until, err = make([]i64, n, e.allocator); err != nil { return false }
-	return true
+	return token.used_init(&e.used, n, e.allocator)
 }
 
 @(private)
@@ -85,30 +64,15 @@ tokens_close :: proc(e: ^Endpoint) {
 	mem.zero_explicit(&e.ticket, size_of(e.ticket))
 	mem.zero_explicit(&e.cfg.token_key, size_of(e.cfg.token_key))
 	delete(e.grants, e.allocator)
-	delete(e.used.ids, e.allocator)
-	delete(e.used.until, e.allocator)
-	e.grants, e.used = nil, {}
+	e.grants = nil
+	token.used_destroy(&e.used, e.allocator)
 }
 
 // What a server keeps of a connection's token.
 @(private)
 Grant :: struct {
 	using g: token.Grant, // secret: only while the handshake is read
-	id:      u64, // token_id
-}
-
-// Whether token `id` was used, and a free place for it if not: -1 when there is none.
-@(private)
-used_find :: proc(u: ^Used_Tokens, id: u64, now: i64) -> (used: bool, free: int) {
-	free = -1
-	for until, i in u.until {
-		if until <= now {
-			if free < 0 { free = i }
-		} else if u.ids[i] == id {
-			return true, -1
-		}
-	}
-	return false, free
+	id:      u64, // token.id_of
 }
 
 // Server: reads the token of a hello into g. Any answer but .None is for a refuse, and is counted.
@@ -116,35 +80,34 @@ used_find :: proc(u: ^Used_Tokens, id: u64, now: i64) -> (used: bool, free: int)
 @(require_results)
 token_check :: proc(e: ^Endpoint, sealed: []u8, g: ^Grant) -> Refuse_Reason {
 	log := e.t.log
-	ok: bool
-	if g.g, ok = token.open(&e.cfg.token_key, e.cfg.keypair.public, sealed); !ok {
+	now := e.cfg.unix_now()
+	v: token.Verdict
+	g.g, v = token.read(&e.cfg.token_key, e.cfg.keypair.public, &e.used, sealed, now)
+	switch v {
+	case .Ok:
+		g.id = token.id_of(sealed)
+		return .None
+	case .Bad:
 		e.stats.token_bad += 1
 		if token_first(e, .Token_Bad) { transport.logf(log, .Error, "wire: refused a client whose connect token does not open: forged, or made with another token key or for another server; further ones are only counted") }
 		return .Token_Bad
-	}
-	now := e.cfg.unix_now()
-	if g.expires <= now {
+	case .Expired:
 		e.stats.token_expired += 1
 		if token_first(e, .Token_Expired) { transport.logf(log, .Error, "wire: refused player %d: the connect token expired %d s ago; further ones are only counted", g.player, now - g.expires) }
 		return .Token_Expired
-	}
-	if g.expires - now > token.LIFE_MAX_S {
+	case .Too_Long:
 		e.stats.token_bad += 1
 		if token_first(e, .Token_Bad) { transport.logf(log, .Error, "wire: refused player %d: the connect token lives %d s more, and %d is the most; are the login server's clock and this one right? Further ones are only counted", g.player, g.expires - now, token.LIFE_MAX_S) }
 		return .Token_Bad
-	}
-	g.id = token_id(sealed)
-	used, free := used_find(&e.used, g.id, now)
-	if used {
+	case .Used:
 		e.stats.token_used += 1
 		if token_first(e, .Token_Used) { transport.logf(log, .Error, "wire: refused player %d: the connect token was used before; each connect needs its own. Further ones are only counted", g.player) }
 		return .Token_Used
-	}
-	if free < 0 {
+	case .Full:
 		token_table_full(e)
 		return .Full
 	}
-	return .None
+	unreachable()
 }
 
 // Server: the connection in slot ci is confirmed, so its token is used up. False when another
@@ -153,11 +116,10 @@ token_check :: proc(e: ^Endpoint, sealed: []u8, g: ^Grant) -> Refuse_Reason {
 @(require_results)
 token_burn :: proc(e: ^Endpoint, ci: int) -> bool {
 	g := &e.grants[ci]
-	used, free := used_find(&e.used, g.id, e.cfg.unix_now())
-	if used { e.stats.token_used += 1; return false }
-	if free < 0 { token_table_full(e); return false }
-	e.used.ids[free], e.used.until[free] = g.id, g.expires + TOKEN_KEEP_S
-	return true
+	v := token.used_add(&e.used, g.id, g.expires, e.cfg.unix_now())
+	if v == .Used { e.stats.token_used += 1 }
+	if v == .Full { token_table_full(e) }
+	return v == .Ok
 }
 
 @(private)

@@ -211,7 +211,8 @@ golden docgen "$scratch/docgen/doc_classes.gen.xml"
 python3 ../tools/odin_docgen.py src
 mkdir -p project/bin
 # wire's packages and their tests: the bit coding, the transport, the handshake, the channels
-# and the snapshots. wire/bench is a program, built by the bench step.
+# and the snapshots. wire/bench and wire/meetd are programs: the bench step and check_strict.sh
+# build them, and they hold no tests.
 # A failing run prints its whole report, which names the failing tests; a passing one, its summary.
 # A leak or a bad free in a test fails it; without the define it is only a warning nobody sees.
 wire_test() {
@@ -225,7 +226,8 @@ wire_test() {
 }
 for pkg in ../wire ../wire/*/; do
 	pkg=${pkg%/}
-	if [ "$pkg" = ../wire/bench ] || ! compgen -G "$pkg/*.odin" >/dev/null; then continue; fi
+	case $pkg in ../wire/bench | ../wire/meetd) continue ;; esac
+	if ! compgen -G "$pkg/*.odin" >/dev/null; then continue; fi
 	wire_test "$pkg"
 done
 # The endpoint again with rekey_at cut to 1024 failed tags, so its floods rekey on their own.

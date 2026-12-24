@@ -187,6 +187,30 @@ public_key_of :: proc(private: Key) -> (public: Key, ok: bool) {
 	return public, true
 }
 
+// key_text writes a key as 64 hex digits, for a key file, a config file or a build setting.
+key_text :: proc "contextless" (k: Key) -> (text: [2 * KEY_BYTES]u8) {
+	digits := "0123456789abcdef"
+	for b, i in k { text[2 * i], text[2 * i + 1] = digits[b >> 4], digits[b & 15] }
+	return
+}
+
+// key_parse reads what key_text wrote, with capital letters too, and nothing around it.
+@(require_results)
+key_parse :: proc "contextless" (text: string) -> (k: Key, ok: bool) {
+	if len(text) != 2 * KEY_BYTES { return }
+	for i in 0 ..< len(text) {
+		v: u8
+		switch ch := text[i]; ch {
+		case '0' ..= '9': v = ch - '0'
+		case 'a' ..= 'f': v = ch - 'a' + 10
+		case 'A' ..= 'F': v = ch - 'A' + 10
+		case:             return {}, false
+		}
+		k[i / 2] = k[i / 2] << 4 | v
+	}
+	return k, true
+}
+
 // Replay is the receive window: top is the highest sequence number accepted, and bit
 // (seq % REPLAY_BITS) of bits is set when seq in (top - REPLAY_BITS, top] was accepted.
 // Sequence numbers start at 1; 0 is marked seen from the start, so it is never accepted.
