@@ -2,6 +2,153 @@
 
 package godot
 
+// The structures engine virtuals pass by address, with the engine's C layout. A field's comment
+// names the value the engine starts it with, where that is not zero.
+
+AudioFrame :: struct {
+	left: f32,
+	right: f32,
+}
+
+CaretInfo :: struct {
+	leading_caret: Rect2,
+	trailing_caret: Rect2,
+	leading_direction: i32, // a TextServer_Direction
+	trailing_direction: i32, // a TextServer_Direction
+}
+
+Glyph :: struct {
+	start: i32, // starts as -1
+	end: i32, // starts as -1
+	count: u8,
+	repeat: u8, // starts as 1
+	flags: u16,
+	x_off: f32,
+	y_off: f32,
+	advance: f32,
+	font_rid: RID,
+	font_size: i32,
+	index: i32,
+	span_index: i32, // starts as -1
+}
+
+ObjectID :: Weak_Id
+
+PhysicsServer2DExtensionMotionResult :: struct {
+	travel: Vector2,
+	remainder: Vector2,
+	collision_point: Vector2,
+	collision_normal: Vector2,
+	collider_velocity: Vector2,
+	collision_depth: f32,
+	collision_safe_fraction: f32,
+	collision_unsafe_fraction: f32,
+	collision_local_shape: i32,
+	collider_id: ObjectID,
+	collider: RID,
+	collider_shape: i32,
+}
+
+PhysicsServer2DExtensionRayResult :: struct {
+	position: Vector2,
+	normal: Vector2,
+	rid: RID,
+	collider_id: ObjectID,
+	collider: Object,
+	shape: i32,
+}
+
+PhysicsServer2DExtensionShapeRestInfo :: struct {
+	point: Vector2,
+	normal: Vector2,
+	rid: RID,
+	collider_id: ObjectID,
+	shape: i32,
+	linear_velocity: Vector2,
+}
+
+PhysicsServer2DExtensionShapeResult :: struct {
+	rid: RID,
+	collider_id: ObjectID,
+	collider: Object,
+	shape: i32,
+}
+
+PhysicsServer3DExtensionMotionCollision :: struct {
+	position: Vector3,
+	normal: Vector3,
+	collider_velocity: Vector3,
+	collider_angular_velocity: Vector3,
+	depth: f32,
+	local_shape: i32,
+	collider_id: ObjectID,
+	collider: RID,
+	collider_shape: i32,
+}
+
+PhysicsServer3DExtensionMotionResult :: struct {
+	travel: Vector3,
+	remainder: Vector3,
+	collision_depth: f32,
+	collision_safe_fraction: f32,
+	collision_unsafe_fraction: f32,
+	collisions: [32]PhysicsServer3DExtensionMotionCollision,
+	collision_count: i32,
+}
+
+PhysicsServer3DExtensionRayResult :: struct {
+	position: Vector3,
+	normal: Vector3,
+	rid: RID,
+	collider_id: ObjectID,
+	collider: Object,
+	shape: i32,
+	face_index: i32,
+}
+
+PhysicsServer3DExtensionShapeRestInfo :: struct {
+	point: Vector3,
+	normal: Vector3,
+	rid: RID,
+	collider_id: ObjectID,
+	shape: i32,
+	linear_velocity: Vector3,
+}
+
+PhysicsServer3DExtensionShapeResult :: struct {
+	rid: RID,
+	collider_id: ObjectID,
+	collider: Object,
+	shape: i32,
+}
+
+ScriptLanguageExtensionProfilingInfo :: struct {
+	signature: StringName,
+	call_count: u64,
+	total_time: u64,
+	self_time: u64,
+	internal_time: u64,
+}
+
+// Every one of them. A pointer to one crosses as the address, where a pointer to any other struct is
+// an instance of a registered class.
+@(private)
+Native_Struct :: union {
+	AudioFrame,
+	CaretInfo,
+	Glyph,
+	PhysicsServer2DExtensionMotionResult,
+	PhysicsServer2DExtensionRayResult,
+	PhysicsServer2DExtensionShapeRestInfo,
+	PhysicsServer2DExtensionShapeResult,
+	PhysicsServer3DExtensionMotionCollision,
+	PhysicsServer3DExtensionMotionResult,
+	PhysicsServer3DExtensionRayResult,
+	PhysicsServer3DExtensionShapeRestInfo,
+	PhysicsServer3DExtensionShapeResult,
+	ScriptLanguageExtensionProfilingInfo,
+}
+
 override_a_star2d_filter_neighbor :: proc(c: ^Class($T), $f: proc(self: ^T, from_id: i64, neighbor_id: i64) -> bool) {
 	override(c, "AStar2D", "_filter_neighbor", 2522259332, f)
 }
@@ -59,7 +206,7 @@ override_animation_node_extension_process_animation_node :: proc(c: ^Class($T), 
 override_audio_effect_instantiate :: proc(c: ^Class($T), $f: proc(self: ^T) -> AudioEffectInstance) {
 	override(c, "AudioEffect", "_instantiate", 1659796816, f)
 }
-override_audio_effect_instance_process :: proc(c: ^Class($T), $f: proc(self: ^T, src_buffer: rawptr, r_dst_buffer: rawptr, frame_count: i64)) {
+override_audio_effect_instance_process :: proc(c: ^Class($T), $f: proc(self: ^T, src_buffer: [^]AudioFrame, r_dst_buffer: [^]AudioFrame, frame_count: i64)) {
 	override(c, "AudioEffectInstance", "_process", 1649997291, f)
 }
 override_audio_effect_instance_process_silence :: proc(c: ^Class($T), $f: proc(self: ^T) -> bool) {
@@ -113,7 +260,7 @@ override_audio_stream_playback_get_playback_position :: proc(c: ^Class($T), $f: 
 override_audio_stream_playback_seek :: proc(c: ^Class($T), $f: proc(self: ^T, position: f64)) {
 	override(c, "AudioStreamPlayback", "_seek", 373806689, f)
 }
-override_audio_stream_playback_mix :: proc(c: ^Class($T), $f: proc(self: ^T, buffer: rawptr, rate_scale: f64, frames: i64) -> i64) {
+override_audio_stream_playback_mix :: proc(c: ^Class($T), $f: proc(self: ^T, buffer: [^]AudioFrame, rate_scale: f64, frames: i64) -> i64) {
 	override(c, "AudioStreamPlayback", "_mix", 925936155, f)
 }
 override_audio_stream_playback_tag_used_streams :: proc(c: ^Class($T), $f: proc(self: ^T)) {
@@ -125,7 +272,7 @@ override_audio_stream_playback_set_parameter :: proc(c: ^Class($T), $f: proc(sel
 override_audio_stream_playback_get_parameter :: proc(c: ^Class($T), $f: proc(self: ^T, name: StringName) -> Variant) {
 	override(c, "AudioStreamPlayback", "_get_parameter", 2760726917, f)
 }
-override_audio_stream_playback_resampled_mix_resampled :: proc(c: ^Class($T), $f: proc(self: ^T, dst_buffer: rawptr, frame_count: i64) -> i64) {
+override_audio_stream_playback_resampled_mix_resampled :: proc(c: ^Class($T), $f: proc(self: ^T, dst_buffer: [^]AudioFrame, frame_count: i64) -> i64) {
 	override(c, "AudioStreamPlaybackResampled", "_mix_resampled", 50157827, f)
 }
 override_audio_stream_playback_resampled_get_stream_sampling_rate :: proc(c: ^Class($T), $f: proc(self: ^T) -> f64) {
@@ -1046,7 +1193,7 @@ override_movie_writer_get_supported_extensions :: proc(c: ^Class($T), $f: proc(s
 override_movie_writer_write_begin :: proc(c: ^Class($T), $f: proc(self: ^T, movie_size: Vector2i, fps: i64, base_path: String) -> Error) {
 	override(c, "MovieWriter", "_write_begin", 1866453460, f)
 }
-override_movie_writer_write_frame :: proc(c: ^Class($T), $f: proc(self: ^T, frame_image: Image, audio_frame_block: rawptr) -> Error) {
+override_movie_writer_write_frame :: proc(c: ^Class($T), $f: proc(self: ^T, frame_image: Image, audio_frame_block: [^]i32) -> Error) {
 	override(c, "MovieWriter", "_write_frame", 2784607037, f)
 }
 override_movie_writer_write_end :: proc(c: ^Class($T), $f: proc(self: ^T)) {
@@ -1079,10 +1226,10 @@ override_multiplayer_api_extension_object_configuration_add :: proc(c: ^Class($T
 override_multiplayer_api_extension_object_configuration_remove :: proc(c: ^Class($T), $f: proc(self: ^T, object: Object, configuration: Variant) -> Error) {
 	override(c, "MultiplayerAPIExtension", "_object_configuration_remove", 1171879464, f)
 }
-override_multiplayer_peer_extension_get_packet :: proc(c: ^Class($T), $f: proc(self: ^T, r_buffer: rawptr, r_buffer_size: rawptr) -> Error) {
+override_multiplayer_peer_extension_get_packet :: proc(c: ^Class($T), $f: proc(self: ^T, r_buffer: ^[^]u8, r_buffer_size: ^i32) -> Error) {
 	override(c, "MultiplayerPeerExtension", "_get_packet", 3099858825, f)
 }
-override_multiplayer_peer_extension_put_packet :: proc(c: ^Class($T), $f: proc(self: ^T, buffer: rawptr, buffer_size: i64) -> Error) {
+override_multiplayer_peer_extension_put_packet :: proc(c: ^Class($T), $f: proc(self: ^T, buffer: [^]u8, buffer_size: i64) -> Error) {
 	override(c, "MultiplayerPeerExtension", "_put_packet", 3099858825, f)
 }
 override_multiplayer_peer_extension_get_available_packet_count :: proc(c: ^Class($T), $f: proc(self: ^T) -> i64) {
@@ -1355,10 +1502,10 @@ override_open_xr_spatial_component_data_get_structure_data :: proc(c: ^Class($T)
 override_open_xr_structure_base_get_header :: proc(c: ^Class($T), $f: proc(self: ^T, next: i64) -> i64) {
 	override(c, "OpenXRStructureBase", "_get_header", 3744713108, f)
 }
-override_packet_peer_extension_get_packet :: proc(c: ^Class($T), $f: proc(self: ^T, r_buffer: rawptr, r_buffer_size: rawptr) -> Error) {
+override_packet_peer_extension_get_packet :: proc(c: ^Class($T), $f: proc(self: ^T, r_buffer: ^[^]u8, r_buffer_size: ^i32) -> Error) {
 	override(c, "PacketPeerExtension", "_get_packet", 3099858825, f)
 }
-override_packet_peer_extension_put_packet :: proc(c: ^Class($T), $f: proc(self: ^T, buffer: rawptr, buffer_size: i64) -> Error) {
+override_packet_peer_extension_put_packet :: proc(c: ^Class($T), $f: proc(self: ^T, buffer: [^]u8, buffer_size: i64) -> Error) {
 	override(c, "PacketPeerExtension", "_put_packet", 3099858825, f)
 }
 override_packet_peer_extension_get_available_packet_count :: proc(c: ^Class($T), $f: proc(self: ^T) -> i64) {
@@ -1664,40 +1811,40 @@ override_physics_direct_body_state3d_extension_integrate_forces :: proc(c: ^Clas
 override_physics_direct_body_state3d_extension_get_space_state :: proc(c: ^Class($T), $f: proc(self: ^T) -> PhysicsDirectSpaceState3D) {
 	override(c, "PhysicsDirectBodyState3DExtension", "_get_space_state", 2069328350, f)
 }
-override_physics_direct_space_state2d_extension_intersect_ray :: proc(c: ^Class($T), $f: proc(self: ^T, from: Vector2, to: Vector2, collision_mask: i64, collide_with_bodies: bool, collide_with_areas: bool, hit_from_inside: bool, r_result: rawptr) -> bool) {
+override_physics_direct_space_state2d_extension_intersect_ray :: proc(c: ^Class($T), $f: proc(self: ^T, from: Vector2, to: Vector2, collision_mask: i64, collide_with_bodies: bool, collide_with_areas: bool, hit_from_inside: bool, r_result: ^PhysicsServer2DExtensionRayResult) -> bool) {
 	override(c, "PhysicsDirectSpaceState2DExtension", "_intersect_ray", 2840492092, f)
 }
-override_physics_direct_space_state2d_extension_intersect_point :: proc(c: ^Class($T), $f: proc(self: ^T, position: Vector2, canvas_instance_id: i64, collision_mask: i64, collide_with_bodies: bool, collide_with_areas: bool, r_results: rawptr, max_results: i64) -> i64) {
+override_physics_direct_space_state2d_extension_intersect_point :: proc(c: ^Class($T), $f: proc(self: ^T, position: Vector2, canvas_instance_id: i64, collision_mask: i64, collide_with_bodies: bool, collide_with_areas: bool, r_results: [^]PhysicsServer2DExtensionShapeResult, max_results: i64) -> i64) {
 	override(c, "PhysicsDirectSpaceState2DExtension", "_intersect_point", 522407812, f)
 }
-override_physics_direct_space_state2d_extension_intersect_shape :: proc(c: ^Class($T), $f: proc(self: ^T, shape_rid: RID, transform: Transform2D, motion: Vector2, margin: f64, collision_mask: i64, collide_with_bodies: bool, collide_with_areas: bool, r_result: rawptr, max_results: i64) -> i64) {
+override_physics_direct_space_state2d_extension_intersect_shape :: proc(c: ^Class($T), $f: proc(self: ^T, shape_rid: RID, transform: Transform2D, motion: Vector2, margin: f64, collision_mask: i64, collide_with_bodies: bool, collide_with_areas: bool, r_result: [^]PhysicsServer2DExtensionShapeResult, max_results: i64) -> i64) {
 	override(c, "PhysicsDirectSpaceState2DExtension", "_intersect_shape", 1584897015, f)
 }
-override_physics_direct_space_state2d_extension_cast_motion :: proc(c: ^Class($T), $f: proc(self: ^T, shape_rid: RID, transform: Transform2D, motion: Vector2, margin: f64, collision_mask: i64, collide_with_bodies: bool, collide_with_areas: bool, r_closest_safe: rawptr, r_closest_unsafe: rawptr) -> bool) {
+override_physics_direct_space_state2d_extension_cast_motion :: proc(c: ^Class($T), $f: proc(self: ^T, shape_rid: RID, transform: Transform2D, motion: Vector2, margin: f64, collision_mask: i64, collide_with_bodies: bool, collide_with_areas: bool, r_closest_safe: ^f32, r_closest_unsafe: ^f32) -> bool) {
 	override(c, "PhysicsDirectSpaceState2DExtension", "_cast_motion", 1410701151, f)
 }
-override_physics_direct_space_state2d_extension_collide_shape :: proc(c: ^Class($T), $f: proc(self: ^T, shape_rid: RID, transform: Transform2D, motion: Vector2, margin: f64, collision_mask: i64, collide_with_bodies: bool, collide_with_areas: bool, r_results: rawptr, max_results: i64, r_result_count: rawptr) -> bool) {
+override_physics_direct_space_state2d_extension_collide_shape :: proc(c: ^Class($T), $f: proc(self: ^T, shape_rid: RID, transform: Transform2D, motion: Vector2, margin: f64, collision_mask: i64, collide_with_bodies: bool, collide_with_areas: bool, r_results: rawptr, max_results: i64, r_result_count: ^i32) -> bool) {
 	override(c, "PhysicsDirectSpaceState2DExtension", "_collide_shape", 871510130, f)
 }
-override_physics_direct_space_state2d_extension_rest_info :: proc(c: ^Class($T), $f: proc(self: ^T, shape_rid: RID, transform: Transform2D, motion: Vector2, margin: f64, collision_mask: i64, collide_with_bodies: bool, collide_with_areas: bool, r_rest_info: rawptr) -> bool) {
+override_physics_direct_space_state2d_extension_rest_info :: proc(c: ^Class($T), $f: proc(self: ^T, shape_rid: RID, transform: Transform2D, motion: Vector2, margin: f64, collision_mask: i64, collide_with_bodies: bool, collide_with_areas: bool, r_rest_info: ^PhysicsServer2DExtensionShapeRestInfo) -> bool) {
 	override(c, "PhysicsDirectSpaceState2DExtension", "_rest_info", 772675997, f)
 }
-override_physics_direct_space_state3d_extension_intersect_ray :: proc(c: ^Class($T), $f: proc(self: ^T, from: Vector3, to: Vector3, collision_mask: i64, collide_with_bodies: bool, collide_with_areas: bool, hit_from_inside: bool, hit_back_faces: bool, pick_ray: bool, r_result: rawptr) -> bool) {
+override_physics_direct_space_state3d_extension_intersect_ray :: proc(c: ^Class($T), $f: proc(self: ^T, from: Vector3, to: Vector3, collision_mask: i64, collide_with_bodies: bool, collide_with_areas: bool, hit_from_inside: bool, hit_back_faces: bool, pick_ray: bool, r_result: ^PhysicsServer3DExtensionRayResult) -> bool) {
 	override(c, "PhysicsDirectSpaceState3DExtension", "_intersect_ray", 2022529123, f)
 }
-override_physics_direct_space_state3d_extension_intersect_point :: proc(c: ^Class($T), $f: proc(self: ^T, position: Vector3, collision_mask: i64, collide_with_bodies: bool, collide_with_areas: bool, r_results: rawptr, max_results: i64) -> i64) {
+override_physics_direct_space_state3d_extension_intersect_point :: proc(c: ^Class($T), $f: proc(self: ^T, position: Vector3, collision_mask: i64, collide_with_bodies: bool, collide_with_areas: bool, r_results: [^]PhysicsServer3DExtensionShapeResult, max_results: i64) -> i64) {
 	override(c, "PhysicsDirectSpaceState3DExtension", "_intersect_point", 3378904092, f)
 }
-override_physics_direct_space_state3d_extension_intersect_shape :: proc(c: ^Class($T), $f: proc(self: ^T, shape_rid: RID, transform: Transform3D, motion: Vector3, margin: f64, collision_mask: i64, collide_with_bodies: bool, collide_with_areas: bool, r_result_count: rawptr, max_results: i64) -> i64) {
+override_physics_direct_space_state3d_extension_intersect_shape :: proc(c: ^Class($T), $f: proc(self: ^T, shape_rid: RID, transform: Transform3D, motion: Vector3, margin: f64, collision_mask: i64, collide_with_bodies: bool, collide_with_areas: bool, r_result_count: [^]PhysicsServer3DExtensionShapeResult, max_results: i64) -> i64) {
 	override(c, "PhysicsDirectSpaceState3DExtension", "_intersect_shape", 728953575, f)
 }
-override_physics_direct_space_state3d_extension_cast_motion :: proc(c: ^Class($T), $f: proc(self: ^T, shape_rid: RID, transform: Transform3D, motion: Vector3, margin: f64, collision_mask: i64, collide_with_bodies: bool, collide_with_areas: bool, r_closest_safe: rawptr, r_closest_unsafe: rawptr, r_info: rawptr) -> bool) {
+override_physics_direct_space_state3d_extension_cast_motion :: proc(c: ^Class($T), $f: proc(self: ^T, shape_rid: RID, transform: Transform3D, motion: Vector3, margin: f64, collision_mask: i64, collide_with_bodies: bool, collide_with_areas: bool, r_closest_safe: ^f32, r_closest_unsafe: ^f32, r_info: ^PhysicsServer3DExtensionShapeRestInfo) -> bool) {
 	override(c, "PhysicsDirectSpaceState3DExtension", "_cast_motion", 2320624824, f)
 }
-override_physics_direct_space_state3d_extension_collide_shape :: proc(c: ^Class($T), $f: proc(self: ^T, shape_rid: RID, transform: Transform3D, motion: Vector3, margin: f64, collision_mask: i64, collide_with_bodies: bool, collide_with_areas: bool, r_results: rawptr, max_results: i64, r_result_count: rawptr) -> bool) {
+override_physics_direct_space_state3d_extension_collide_shape :: proc(c: ^Class($T), $f: proc(self: ^T, shape_rid: RID, transform: Transform3D, motion: Vector3, margin: f64, collision_mask: i64, collide_with_bodies: bool, collide_with_areas: bool, r_results: rawptr, max_results: i64, r_result_count: ^i32) -> bool) {
 	override(c, "PhysicsDirectSpaceState3DExtension", "_collide_shape", 2320624824, f)
 }
-override_physics_direct_space_state3d_extension_rest_info :: proc(c: ^Class($T), $f: proc(self: ^T, shape_rid: RID, transform: Transform3D, motion: Vector3, margin: f64, collision_mask: i64, collide_with_bodies: bool, collide_with_areas: bool, r_rest_info: rawptr) -> bool) {
+override_physics_direct_space_state3d_extension_rest_info :: proc(c: ^Class($T), $f: proc(self: ^T, shape_rid: RID, transform: Transform3D, motion: Vector3, margin: f64, collision_mask: i64, collide_with_bodies: bool, collide_with_areas: bool, r_rest_info: ^PhysicsServer3DExtensionShapeRestInfo) -> bool) {
 	override(c, "PhysicsDirectSpaceState3DExtension", "_rest_info", 856242757, f)
 }
 override_physics_direct_space_state3d_extension_get_closest_point_to_object_volume :: proc(c: ^Class($T), $f: proc(self: ^T, object: RID, point: Vector3) -> Vector3) {
@@ -1742,7 +1889,7 @@ override_physics_server2d_extension_shape_get_data :: proc(c: ^Class($T), $f: pr
 override_physics_server2d_extension_shape_get_custom_solver_bias :: proc(c: ^Class($T), $f: proc(self: ^T, shape: RID) -> f64) {
 	override(c, "PhysicsServer2DExtension", "_shape_get_custom_solver_bias", 866169185, f)
 }
-override_physics_server2d_extension_shape_collide :: proc(c: ^Class($T), $f: proc(self: ^T, shape_A: RID, xform_A: Transform2D, motion_A: Vector2, shape_B: RID, xform_B: Transform2D, motion_B: Vector2, r_results: rawptr, result_max: i64, r_result_count: rawptr) -> bool) {
+override_physics_server2d_extension_shape_collide :: proc(c: ^Class($T), $f: proc(self: ^T, shape_A: RID, xform_A: Transform2D, motion_A: Vector2, shape_B: RID, xform_B: Transform2D, motion_B: Vector2, r_results: rawptr, result_max: i64, r_result_count: ^i32) -> bool) {
 	override(c, "PhysicsServer2DExtension", "_shape_collide", 738864683, f)
 }
 override_physics_server2d_extension_space_create :: proc(c: ^Class($T), $f: proc(self: ^T) -> RID) {
@@ -2027,7 +2174,7 @@ override_physics_server2d_extension_body_set_state_sync_callback :: proc(c: ^Cla
 override_physics_server2d_extension_body_set_force_integration_callback :: proc(c: ^Class($T), $f: proc(self: ^T, body: RID, callable: Callable, userdata: Variant)) {
 	override(c, "PhysicsServer2DExtension", "_body_set_force_integration_callback", 2828036238, f)
 }
-override_physics_server2d_extension_body_collide_shape :: proc(c: ^Class($T), $f: proc(self: ^T, body: RID, body_shape: i64, shape: RID, shape_xform: Transform2D, motion: Vector2, r_results: rawptr, result_max: i64, r_result_count: rawptr) -> bool) {
+override_physics_server2d_extension_body_collide_shape :: proc(c: ^Class($T), $f: proc(self: ^T, body: RID, body_shape: i64, shape: RID, shape_xform: Transform2D, motion: Vector2, r_results: rawptr, result_max: i64, r_result_count: ^i32) -> bool) {
 	override(c, "PhysicsServer2DExtension", "_body_collide_shape", 2131476465, f)
 }
 override_physics_server2d_extension_body_set_pickable :: proc(c: ^Class($T), $f: proc(self: ^T, body: RID, pickable: bool)) {
@@ -2036,7 +2183,7 @@ override_physics_server2d_extension_body_set_pickable :: proc(c: ^Class($T), $f:
 override_physics_server2d_extension_body_get_direct_state :: proc(c: ^Class($T), $f: proc(self: ^T, body: RID) -> PhysicsDirectBodyState2D) {
 	override(c, "PhysicsServer2DExtension", "_body_get_direct_state", 1191931871, f)
 }
-override_physics_server2d_extension_body_test_motion :: proc(c: ^Class($T), $f: proc(self: ^T, body: RID, from: Transform2D, motion: Vector2, margin: f64, collide_separation_ray: bool, recovery_as_collision: bool, r_result: rawptr) -> bool) {
+override_physics_server2d_extension_body_test_motion :: proc(c: ^Class($T), $f: proc(self: ^T, body: RID, from: Transform2D, motion: Vector2, margin: f64, collide_separation_ray: bool, recovery_as_collision: bool, r_result: ^PhysicsServer2DExtensionMotionResult) -> bool) {
 	override(c, "PhysicsServer2DExtension", "_body_test_motion", 104979818, f)
 }
 override_physics_server2d_extension_joint_create :: proc(c: ^Class($T), $f: proc(self: ^T) -> RID) {
@@ -2450,7 +2597,7 @@ override_physics_server3d_extension_body_set_force_integration_callback :: proc(
 override_physics_server3d_extension_body_set_ray_pickable :: proc(c: ^Class($T), $f: proc(self: ^T, body: RID, enable: bool)) {
 	override(c, "PhysicsServer3DExtension", "_body_set_ray_pickable", 1265174801, f)
 }
-override_physics_server3d_extension_body_test_motion :: proc(c: ^Class($T), $f: proc(self: ^T, body: RID, from: Transform3D, motion: Vector3, margin: f64, max_collisions: i64, collide_separation_ray: bool, recovery_as_collision: bool, r_result: rawptr) -> bool) {
+override_physics_server3d_extension_body_test_motion :: proc(c: ^Class($T), $f: proc(self: ^T, body: RID, from: Transform3D, motion: Vector3, margin: f64, max_collisions: i64, collide_separation_ray: bool, recovery_as_collision: bool, r_result: ^PhysicsServer3DExtensionMotionResult) -> bool) {
 	override(c, "PhysicsServer3DExtension", "_body_test_motion", 3627463434, f)
 }
 override_physics_server3d_extension_body_get_direct_state :: proc(c: ^Class($T), $f: proc(self: ^T, body: RID) -> PhysicsDirectBodyState3D) {
@@ -3140,10 +3287,10 @@ override_script_language_extension_profiling_stop :: proc(c: ^Class($T), $f: pro
 override_script_language_extension_profiling_set_save_native_calls :: proc(c: ^Class($T), $f: proc(self: ^T, enable: bool)) {
 	override(c, "ScriptLanguageExtension", "_profiling_set_save_native_calls", 2586408642, f)
 }
-override_script_language_extension_profiling_get_accumulated_data :: proc(c: ^Class($T), $f: proc(self: ^T, info_array: rawptr, info_max: i64) -> i64) {
+override_script_language_extension_profiling_get_accumulated_data :: proc(c: ^Class($T), $f: proc(self: ^T, info_array: [^]ScriptLanguageExtensionProfilingInfo, info_max: i64) -> i64) {
 	override(c, "ScriptLanguageExtension", "_profiling_get_accumulated_data", 50157827, f)
 }
-override_script_language_extension_profiling_get_frame_data :: proc(c: ^Class($T), $f: proc(self: ^T, info_array: rawptr, info_max: i64) -> i64) {
+override_script_language_extension_profiling_get_frame_data :: proc(c: ^Class($T), $f: proc(self: ^T, info_array: [^]ScriptLanguageExtensionProfilingInfo, info_max: i64) -> i64) {
 	override(c, "ScriptLanguageExtension", "_profiling_get_frame_data", 50157827, f)
 }
 override_script_language_extension_frame :: proc(c: ^Class($T), $f: proc(self: ^T)) {
@@ -3176,16 +3323,16 @@ override_skeleton_modifier3d_skeleton_changed :: proc(c: ^Class($T), $f: proc(se
 override_skeleton_modifier3d_validate_bone_names :: proc(c: ^Class($T), $f: proc(self: ^T)) {
 	override(c, "SkeletonModifier3D", "_validate_bone_names", 3218959716, f)
 }
-override_stream_peer_extension_get_data :: proc(c: ^Class($T), $f: proc(self: ^T, r_buffer: rawptr, r_bytes: i64, r_received: rawptr) -> Error) {
+override_stream_peer_extension_get_data :: proc(c: ^Class($T), $f: proc(self: ^T, r_buffer: [^]u8, r_bytes: i64, r_received: ^i32) -> Error) {
 	override(c, "StreamPeerExtension", "_get_data", 298948178, f)
 }
-override_stream_peer_extension_get_partial_data :: proc(c: ^Class($T), $f: proc(self: ^T, r_buffer: rawptr, r_bytes: i64, r_received: rawptr) -> Error) {
+override_stream_peer_extension_get_partial_data :: proc(c: ^Class($T), $f: proc(self: ^T, r_buffer: [^]u8, r_bytes: i64, r_received: ^i32) -> Error) {
 	override(c, "StreamPeerExtension", "_get_partial_data", 298948178, f)
 }
-override_stream_peer_extension_put_data :: proc(c: ^Class($T), $f: proc(self: ^T, data: rawptr, bytes: i64, r_sent: rawptr) -> Error) {
+override_stream_peer_extension_put_data :: proc(c: ^Class($T), $f: proc(self: ^T, data: [^]u8, bytes: i64, r_sent: ^i32) -> Error) {
 	override(c, "StreamPeerExtension", "_put_data", 298948178, f)
 }
-override_stream_peer_extension_put_partial_data :: proc(c: ^Class($T), $f: proc(self: ^T, data: rawptr, bytes: i64, r_sent: rawptr) -> Error) {
+override_stream_peer_extension_put_partial_data :: proc(c: ^Class($T), $f: proc(self: ^T, data: [^]u8, bytes: i64, r_sent: ^i32) -> Error) {
 	override(c, "StreamPeerExtension", "_put_partial_data", 298948178, f)
 }
 override_stream_peer_extension_get_available_bytes :: proc(c: ^Class($T), $f: proc(self: ^T) -> i64) {
@@ -3287,7 +3434,7 @@ override_text_server_extension_create_font_linked_variation :: proc(c: ^Class($T
 override_text_server_extension_font_set_data :: proc(c: ^Class($T), $f: proc(self: ^T, font_rid: RID, data: PackedByteArray)) {
 	override(c, "TextServerExtension", "_font_set_data", 1355495400, f)
 }
-override_text_server_extension_font_set_data_ptr :: proc(c: ^Class($T), $f: proc(self: ^T, font_rid: RID, data_ptr: rawptr, data_size: i64)) {
+override_text_server_extension_font_set_data_ptr :: proc(c: ^Class($T), $f: proc(self: ^T, font_rid: RID, data_ptr: [^]u8, data_size: i64)) {
 	override(c, "TextServerExtension", "_font_set_data_ptr", 4288446313, f)
 }
 override_text_server_extension_font_validate :: proc(c: ^Class($T), $f: proc(self: ^T, font_rid: RID) -> bool) {
@@ -3839,10 +3986,10 @@ override_text_server_extension_shaped_text_update_justification_ops :: proc(c: ^
 override_text_server_extension_shaped_text_is_ready :: proc(c: ^Class($T), $f: proc(self: ^T, shaped: RID) -> bool) {
 	override(c, "TextServerExtension", "_shaped_text_is_ready", 4155700596, f)
 }
-override_text_server_extension_shaped_text_get_glyphs :: proc(c: ^Class($T), $f: proc(self: ^T, shaped: RID) -> rawptr) {
+override_text_server_extension_shaped_text_get_glyphs :: proc(c: ^Class($T), $f: proc(self: ^T, shaped: RID) -> [^]Glyph) {
 	override(c, "TextServerExtension", "_shaped_text_get_glyphs", 2198884583, f)
 }
-override_text_server_extension_shaped_text_sort_logical :: proc(c: ^Class($T), $f: proc(self: ^T, shaped: RID) -> rawptr) {
+override_text_server_extension_shaped_text_sort_logical :: proc(c: ^Class($T), $f: proc(self: ^T, shaped: RID) -> [^]Glyph) {
 	override(c, "TextServerExtension", "_shaped_text_sort_logical", 3917799429, f)
 }
 override_text_server_extension_shaped_text_get_glyph_count :: proc(c: ^Class($T), $f: proc(self: ^T, shaped: RID) -> i64) {
@@ -3869,7 +4016,7 @@ override_text_server_extension_shaped_text_get_ellipsis_pos :: proc(c: ^Class($T
 override_text_server_extension_shaped_text_get_ellipsis_glyph_count :: proc(c: ^Class($T), $f: proc(self: ^T, shaped: RID) -> i64) {
 	override(c, "TextServerExtension", "_shaped_text_get_ellipsis_glyph_count", 2198884583, f)
 }
-override_text_server_extension_shaped_text_get_ellipsis_glyphs :: proc(c: ^Class($T), $f: proc(self: ^T, shaped: RID) -> rawptr) {
+override_text_server_extension_shaped_text_get_ellipsis_glyphs :: proc(c: ^Class($T), $f: proc(self: ^T, shaped: RID) -> [^]Glyph) {
 	override(c, "TextServerExtension", "_shaped_text_get_ellipsis_glyphs", 2198884583, f)
 }
 override_text_server_extension_shaped_text_overrun_trim_to_width :: proc(c: ^Class($T), $f: proc(self: ^T, shaped: RID, width: f64, trim_flags: TextServer_TextOverrunFlag)) {
@@ -3908,7 +4055,7 @@ override_text_server_extension_shaped_text_get_underline_thickness :: proc(c: ^C
 override_text_server_extension_shaped_text_get_dominant_direction_in_range :: proc(c: ^Class($T), $f: proc(self: ^T, shaped: RID, start: i64, end: i64) -> i64) {
 	override(c, "TextServerExtension", "_shaped_text_get_dominant_direction_in_range", 2156738276, f)
 }
-override_text_server_extension_shaped_text_get_carets :: proc(c: ^Class($T), $f: proc(self: ^T, shaped: RID, position: i64, r_caret: rawptr)) {
+override_text_server_extension_shaped_text_get_carets :: proc(c: ^Class($T), $f: proc(self: ^T, shaped: RID, position: i64, r_caret: ^CaretInfo)) {
 	override(c, "TextServerExtension", "_shaped_text_get_carets", 1191777527, f)
 }
 override_text_server_extension_shaped_text_get_selection :: proc(c: ^Class($T), $f: proc(self: ^T, shaped: RID, start: i64, end: i64) -> PackedVector2Array) {
@@ -4193,10 +4340,10 @@ override_visual_shader_node_custom_is_highend :: proc(c: ^Class($T), $f: proc(se
 override_visual_shader_node_custom_is_available :: proc(c: ^Class($T), $f: proc(self: ^T, mode: Shader_Mode, type_: VisualShader_Type) -> bool) {
 	override(c, "VisualShaderNodeCustom", "_is_available", 1932120545, f)
 }
-override_web_rtc_data_channel_extension_get_packet :: proc(c: ^Class($T), $f: proc(self: ^T, r_buffer: rawptr, r_buffer_size: rawptr) -> Error) {
+override_web_rtc_data_channel_extension_get_packet :: proc(c: ^Class($T), $f: proc(self: ^T, r_buffer: ^[^]u8, r_buffer_size: ^i32) -> Error) {
 	override(c, "WebRTCDataChannelExtension", "_get_packet", 3099858825, f)
 }
-override_web_rtc_data_channel_extension_put_packet :: proc(c: ^Class($T), $f: proc(self: ^T, buffer: rawptr, buffer_size: i64) -> Error) {
+override_web_rtc_data_channel_extension_put_packet :: proc(c: ^Class($T), $f: proc(self: ^T, buffer: [^]u8, buffer_size: i64) -> Error) {
 	override(c, "WebRTCDataChannelExtension", "_put_packet", 3099858825, f)
 }
 override_web_rtc_data_channel_extension_get_available_packet_count :: proc(c: ^Class($T), $f: proc(self: ^T) -> i64) {

@@ -31,7 +31,7 @@ written by `tools/gen_caps.py ucaps.h char_range.cpp godot/gen_caps_48.odin _48`
 release changes the tables, add a file with its own suffix and a case to `check_caps_version`.
 
 The hand-written files are the rest of `godot/*.odin`. The core among them (`core.odin`, `class.odin`,
-`fields.odin`, `variant.odin`, `callable.odin`, `access.odin`, `tasks.odin`) turns Odin structs and
+`fields.odin`, `variant.odin`, `callable.odin`, `dynamic.odin`, `access.odin`, `tasks.odin`) turns Odin structs and
 procs into engine classes. The others hold the builtin types' methods written in Odin, the bulk procs
 on the servers, and helpers such as saving and audio; the [API outline](api.md) lists them by job.
 They use the generated code; the generated code calls back into `core.odin` only to look up its

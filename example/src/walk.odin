@@ -1,12 +1,18 @@
 // What a loop body may do to the Variant it walks: `variant_next` beside GDScript's own `for`, for
 // example/project/walk_test.gd. And what an Array or a Dictionary holds after a call that frees an
-// object in it whose destructor changes it.
+// object in it whose destructor changes it. And an Odin class GDScript's `for` walks.
 package example
 
 import "../../godot"
 import gde "../../gdextension"
 
 Looper :: struct {}
+
+// Counts from `start` down to 1. The loop's place is in the Array the engine passes, not in the
+// struct, so two loops can walk one Countdown at once.
+Countdown :: struct {
+	start: i64,
+}
 
 // More steps than any walk of the test takes, so that one that never ends still fails.
 MOST_STEPS :: 20
@@ -45,6 +51,28 @@ register_walk :: proc() {
 		d := d
 		godot.dictionary_merge(&d, other, true)
 	}, {"d", "other"})
+	d := godot.class(Countdown, "Countdown", "RefCounted")
+	godot.fields(d)
+	godot.method(d, "_iter_init", countdown_first, {"iter"})
+	godot.method(d, "_iter_next", countdown_next, {"iter"})
+	godot.method(d, "_iter_get", proc(self: ^Countdown, at: godot.Variant) -> i64 {
+		at := at
+		return godot.variant_int(&at)
+	}, {"at"})
+}
+
+// Both answer whether there is a value to read.
+countdown_first :: proc(self: ^Countdown, iter: godot.Array) -> bool {
+	iter := iter
+	godot.array_set(&iter, 0, godot.variant(self.start))
+	return self.start > 0
+}
+
+countdown_next :: proc(self: ^Countdown, iter: godot.Array) -> bool {
+	iter := iter
+	at := godot.variant_int(godot.array_at(&iter, 0)) - 1
+	godot.array_set(&iter, 0, godot.variant(at))
+	return at > 0
 }
 
 // Calls `body` with each value of `over`, and answers how many there were, -1 when `over` cannot

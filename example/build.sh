@@ -372,8 +372,63 @@ if ! grep -q "Bench_Unit changed: rerun tools/codecgen" <<<"$bad_out"; then prin
 echo "codec stale: PASS"
 # godot/Netsync imports wire through the wire collection; the godot package itself builds without
 # it, as the peer builds below show.
-wire_collection=-collection:wire=$(realpath ../wire)
-odin build src -build-mode:shared -debug "$wire_collection" -out:project/bin/libexample.linux.x86_64.so
+collections=(-collection:wire="$(realpath ../wire)" -collection:res="$(realpath project)")
+odin build src -build-mode:shared -debug "${collections[@]}" -out:project/bin/libexample.linux.x86_64.so
+# A preload of a file the project does not have fails the build, and so does a path that is not res://.
+for entry in 'res://brisk_wlaker.tres|the project has no file at this path' 'brisk_walker.tres|the path must start with res://'; do
+	bad=$(mktemp -d "$(cd .. && pwd)/tmp/preloadbad.XXXXXX")
+	cat >"$bad/use.odin" <<ODIN
+package preloadbad
+
+import "../../godot"
+
+use :: proc() -> godot.Resource {
+	return godot.preload("${entry%%|*}", godot.Resource)
+}
+ODIN
+	if bad_out=$(odin check "$bad" -no-entry-point "${collections[@]}" 2>&1); then rm -rf "$bad"; echo "preload bad: FAIL it built with ${entry%%|*}"; exit 1; fi
+	rm -rf "$bad"
+	if ! grep -qF "${entry#*|}" <<<"$bad_out"; then printf '%s\n' "$bad_out" | head -5; echo "preload bad: FAIL wrong error"; exit 1; fi
+done
+echo "preload bad: PASS"
+# An RPC whose values do not fit its proc, in type or in number, fails the build.
+for values in '"five"' '5, 6' ''; do
+	bad=$(mktemp -d "$(cd .. && pwd)/tmp/rpcbad.XXXXXX")
+	cat >"$bad/use.odin" <<ODIN
+package rpcbad
+
+import "../../godot"
+
+Player :: struct {}
+
+hit :: proc(self: ^Player, amount: i64) {}
+
+use :: proc(self: ^Player) -> godot.Error { return godot.rpc(self, hit, $values) }
+ODIN
+	if bad_out=$(odin check "$bad" -no-entry-point 2>&1); then rm -rf "$bad"; echo "rpc bad: FAIL it built with ($values)"; exit 1; fi
+	rm -rf "$bad"
+	# With no values one overload is left, and the compiler names the proc's type instead.
+	if ! grep -qE "that match with the given arguments|Cannot assign value 'hit'" <<<"$bad_out"; then printf '%s\n' "$bad_out" | head -5; echo "rpc bad: FAIL wrong error"; exit 1; fi
+done
+echo "rpc bad: PASS"
+# A pointer to one of the engine's structures crosses only in an engine virtual, so a method that
+# takes one fails the build, where a pointer to a registered class's struct is an object.
+bad=$(mktemp -d "$(cd .. && pwd)/tmp/nativebad.XXXXXX")
+cat >"$bad/use.odin" <<'ODIN'
+package nativebad
+
+import "../../godot"
+
+Player :: struct {}
+
+use :: proc(c: ^godot.Class(Player)) {
+	godot.method(c, "draw", proc(self: ^Player, glyph: ^godot.Glyph) {}, {"glyph"})
+}
+ODIN
+if bad_out=$(odin check "$bad" -no-entry-point 2>&1); then rm -rf "$bad"; echo "native bad: FAIL it built"; exit 1; fi
+rm -rf "$bad"
+if ! grep -q "only an engine virtual passes one" <<<"$bad_out"; then printf '%s\n' "$bad_out" | head -5; echo "native bad: FAIL wrong error"; exit 1; fi
+echo "native bad: PASS"
 # leaks NAME TEXT: fails when the engine's shutdown in TEXT reports objects, resources or RIDs
 # left alive, which an Odin binding that drops a reference leaves behind.
 leaks() {
@@ -1132,7 +1187,7 @@ while c.recv(65536): pass
 		cp release/* "$scratch/release"
 		sed -i "s|TEMPLATE|$template|" "$scratch/release/export_presets.cfg"
 		sed -i '/^config\/name=/a run/main_loop_type="ReleaseLoop"\nrun/main_scene="res://release_main.tscn"' "$scratch/release/project.godot"
-		odin build src -build-mode:shared -o:speed "$wire_collection" -out:"$scratch/release/bin/libexample.linux.x86_64.so"
+		odin build src -build-mode:shared -o:speed "${collections[@]}" -out:"$scratch/release/bin/libexample.linux.x86_64.so"
 		mkdir "$scratch/game"
 		run=$("$1" --headless --path "$scratch/release" --export-release Linux "$scratch/game/game" 2>&1) || { printf '%s\n' "$run"; echo "release export: FAIL export"; exit 1; }
 		clean "release export" "$run"
@@ -1197,9 +1252,9 @@ while c.recv(65536): pass
 	# An optimized -debug build inlines the bounds trap and the method into their callers: the report
 	# still names the stop, from the inlined procs .debug_info records, and prints each call the
 	# inlined code stands in for. The debug build goes back after.
-	odin build src -build-mode:shared -o:speed -debug "$wire_collection" -out:project/bin/libexample.linux.x86_64.so
+	odin build src -build-mode:shared -o:speed -debug "${collections[@]}" -out:project/bin/libexample.linux.x86_64.so
 	bounds=$("$1" --headless --path project -s bounds_test.gd -- contextless 2>&1 || true)
-	odin build src -build-mode:shared -debug "$wire_collection" -out:project/bin/libexample.linux.x86_64.so
+	odin build src -build-mode:shared -debug "${collections[@]}" -out:project/bin/libexample.linux.x86_64.so
 	clean "optimized bounds" "$bounds"
 	if ! grep -q '^odin: a failed bounds check' <<<"$bounds" ||
 		! grep -q '^0x[0-9a-f]*: runtime::bounds_trap at .*/error_checks.odin:[0-9]' <<<"$bounds" ||

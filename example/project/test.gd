@@ -3,6 +3,9 @@ extends SceneTree
 # Runs the example's classes from GDScript and quits 0 on success, 1 on any failure.
 #   godot --headless --path example/project -s test.gd
 
+# Declared here for `Bag.hear`, which connects to it from Odin.
+signal spoken(n: int)
+
 var _arrived: int = -1
 var _ticker: Ticker
 var _failures: int = 0
@@ -11,7 +14,7 @@ var _gate: ScriptErrorGate = ScriptErrorGate.new()
 # Checks that reached their end. A GDScript runtime error returns from the function it hits and
 # lets its caller go on, so a check cut short by one would otherwise pass on what it never checked.
 var _checks_ended: int = 0
-const CHECKS: int = 11
+const CHECKS: int = 12
 # Frames before the run gives up: a runtime error in `_process` aborts it before `quit`, every
 # frame, so without a cap a broken check would hang the run instead of failing it.
 const MAX_FRAMES: int = 60
@@ -74,6 +77,21 @@ func _initialize() -> void:
 	if not connected or follower.get(&"slot_1") != 1 or follower.get(&"slot_2") != 103 or follower.get(&"slot_3") != 4:
 		print("FAIL: Bag.follow connected %s, slots %s %s %s, not 1 103 4" % [connected, follower.get(&"slot_1"), follower.get(&"slot_2"), follower.get(&"slot_3")])
 		failures += 1
+	# Odin ends one of the two connections: `arrived` no longer reaches slot 1, `moved` still does.
+	var following: int = follower.following(followed)
+	follower.unfollow(followed)
+	follower.set(&"slot_1", 0)
+	followed.walk(Vector3(2, 0, 3), 1.0)
+	if following != 2 or follower.following(followed) != 1 or follower.get(&"slot_1") != 0:
+		print("FAIL: Bag.unfollow left %d of %d, slot 1 %s, not 1 of 2, 0" % [follower.following(followed), following, follower.get(&"slot_1")])
+		failures += 1
+	# Odin connects to a signal this script declares, and emits it.
+	var hearer: Bag = Bag.new()
+	var heard: bool = hearer.hear(self)
+	spoken.emit(7)
+	if not heard or hearer.get(&"slot_0") != 12:
+		print("FAIL: Bag.hear connected %s, slot 0 %s, not 12" % [heard, hearer.get(&"slot_0")])
+		failures += 1
 	# Odin connects to a Button's engine signals: pressed, with nothing; toggled, with a bool; and
 	# child_entered_tree, with a Node. Odin emits the first two; then the engine fires toggled, and
 	# GDScript emits child_entered_tree, which the engine fires only inside the tree, and the root is
@@ -109,9 +127,11 @@ func _initialize() -> void:
 	failures += _check_coroutines()
 	failures += _check_untyped()
 	failures += _check_bag()
+	failures += _check_gauge()
 	failures += _check_extras()
 	failures += _check_waits()
 	failures += _check_glyphs()
+	failures += _check_native()
 	failures += _check_unset()
 	_failures = failures
 
@@ -146,6 +166,107 @@ func _check_instances(w: Walker) -> int:
 class ScriptedBag extends Bag:
 	func _score(x: int) -> int:
 		return x * 3
+
+
+# Fields with an `on_set` hook: each write from GDScript stores the value and then runs the hook once
+# with the value before, whatever its type, however it is written.
+func _check_gauge() -> int:
+	var g: Gauge = Gauge.new()
+	var saw: Array = [[g.runs, g.level, g.was]]
+	g.level = 150
+	saw.append([g.runs, g.level, g.was])
+	var untyped: Variant = g
+	untyped.level = -5
+	saw.append([g.runs, g.level, g.was])
+	g.set(&"level", 7)
+	saw.append([g.runs, g.level, g.was])
+	g.set(&"level", "text")
+	saw.append([g.runs, g.level, g.was])
+	g.label = "a"
+	g.label = "b"
+	saw.append([g.runs, g.label, g.was])
+	g.marks = [1, 2]
+	g.marks = [3]
+	saw.append([g.runs, g.marks, g.was])
+	g.turn = Transform3D.IDENTITY.translated(Vector3.UP)
+	saw.append([g.runs, g.turn.origin, g.was == str(Transform3D.IDENTITY)])
+	var node: Node = Node.new()
+	g.target = node
+	g.any = node
+	saw.append([g.runs, g.target == node and g.any == node, g.was])
+	g.any = null
+	g.target = null
+	saw.append([g.runs, g.target == null and g.any == null, g.was])
+	node.free()
+	var want: Array = [
+		[0, 10, ""], [1, 100, "10"], [2, 0, "100"], [3, 7, "0"], [3, 7, "0"], [5, "b", "a"], [7, [3], "[1, 2]"],
+		[8, Vector3.UP, true], [10, true, "false"], [12, true, "true"],
+	]
+	var failures: int = 0
+	if saw != want:
+		print("FAIL: Gauge saw %s, not %s" % [saw, want])
+		failures += 1
+	failures += _check_gauge_curve()
+	var copy: Gauge = g.duplicate()
+	if copy.level != 7 or copy.label != "b" or copy.marks != [3] or copy.runs == 0:
+		print("FAIL: a duplicated Gauge holds %s %s %s after %d hooks" % [copy.level, copy.label, copy.marks, copy.runs])
+		failures += 1
+	return failures
+
+
+# A hook that moves its connection from the resource before to the new one, which it can only do while
+# the one before still lives: the field held the last reference to it.
+func _check_gauge_curve() -> int:
+	var g: Gauge = Gauge.new()
+	var saw: Array = []
+	var first: Curve = Curve.new()
+	g.curve = first
+	saw.append([g.runs, g.was, first.get_reference_count()])
+	first.add_point(Vector2.ZERO)
+	saw.append([g.runs, g.was])
+	g.curve = first
+	saw.append([g.runs, first.get_reference_count()])
+	var second: Curve = Curve.new()
+	g.curve = second
+	first.add_point(Vector2.ONE)
+	saw.append([g.runs, g.was, first.get_reference_count()])
+	var gone: WeakRef = weakref(second)
+	second.add_point(Vector2.ZERO)
+	second = null
+	g.curve = null
+	saw.append([g.runs, g.was, gone.get_ref() == null])
+	var want: Array = [[1, "-1", 2], [2, "1"], [2, 2], [3, "1", 1], [5, "1", true]]
+	if saw == want:
+		return 0
+	print("FAIL: Gauge.curve saw %s, not %s" % [saw, want])
+	return 1
+
+
+# A preloaded resource: one Walker on every call, kept by the library with one reference for each class
+# it was asked for as. A call's result lives until the function that made the call returns, so each
+# count is taken in a function of its own.
+func _check_preload(b: Bag) -> int:
+	var failures: int = 0
+	if not _preload_same(b):
+		print("FAIL: Bag.preloaded is not the project's brisk_walker.tres")
+		failures += 1
+	if not b.preload_wrong():
+		print("FAIL: Bag.preload_wrong took a resource of another class")
+		failures += 1
+	var held: int = _preload_references(b)
+	if held != 3:
+		print("FAIL: a preloaded Walker has %d references, not the library's two and the caller's" % held)
+		failures += 1
+	return failures
+
+
+func _preload_same(b: Bag) -> bool:
+	var kept: Walker = b.preloaded()
+	return kept != null and kept.speed == 6.5 and kept == b.preloaded() and kept == load("res://brisk_walker.tres")
+
+
+func _preload_references(b: Bag) -> int:
+	return b.preloaded().get_reference_count()
 
 
 # Bag's dynamic slots, revert values, validation and _to_string.
@@ -1030,6 +1151,7 @@ func _check_extras() -> int:
 	if not is_equal_approx(b2.load_speed("user://saved_walker.tres"), 6.5) or b2.load_speed("user://missing.tres") != -1.0:
 		print("FAIL: Bag.load_speed gave %s, not 6.5" % b2.load_speed("user://saved_walker.tres"))
 		failures += 1
+	failures += _check_preload(b2)
 	if b2.greet("wörld€😀") != "hi, wörld€😀 (13 bytes)" or b2.greet("ascii") != "hi, ascii (5 bytes)":
 		print("FAIL: Bag.greet gave %s" % b2.greet("wörld€😀"))
 		failures += 1
@@ -8634,6 +8756,42 @@ func _check_glyphs() -> int:
 	if glyphs.size() != 2 or glyphs[0].advance != 4.5 or glyphs[0].index != 77 or glyphs[1].start != 5 or glyphs[1].index != 88:
 		print("FAIL: the Odin text server's glyphs read as %s" % [glyphs])
 		failures += 1
+	var carets: Dictionary = server.shaped_text_get_carets(RID(), 7)
+	var want: Dictionary = {
+		"leading_rect": Rect2(7, 2, 3, 4),
+		"leading_direction": TextServer.DIRECTION_LTR,
+		"trailing_rect": Rect2(),
+		"trailing_direction": TextServer.DIRECTION_RTL,
+	}
+	if carets != want:
+		print("FAIL: the Odin text server's carets read as %s" % [carets])
+		failures += 1
+	_checks_ended += 1
+	return failures
+
+
+# Virtuals that take and fill the engine's buffers, counts and structures by address.
+func _check_native() -> int:
+	var failures: int = 0
+	var stream: LoopStream = LoopStream.new()
+	var sent: Array = [stream.put_data([1, 2, 3, 4, 5]), stream.get_data(2), stream.get_data(3), stream.get_data(1)[0]]
+	if sent != [OK, [OK, PackedByteArray([1, 2])], [OK, PackedByteArray([3, 4, 5])], ERR_FILE_EOF]:
+		print("FAIL: the Odin stream answered %s" % [sent])
+		failures += 1
+	var packet: LoopPacket = LoopPacket.new()
+	var put: Array = [packet.put_packet([6, 7, 8]), packet.get_packet(), packet.get_packet_error()]
+	if put != [OK, PackedByteArray([6, 7, 8]), OK]:
+		print("FAIL: the Odin packet peer answered %s" % [put])
+		failures += 1
+	var space: FloorSpace = FloorSpace.new()
+	var down: Dictionary = space.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(0, 1, 0), Vector3(4, -3, 0)))
+	if down.position != Vector3(1, 0, 0) or down.normal != Vector3.UP or down.collider != space or down.shape != 3 or down.face_index != 9:
+		print("FAIL: the Odin space's ray hit %s" % [down])
+		failures += 1
+	if not space.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3.UP, Vector3(0, 2, 0))).is_empty():
+		print("FAIL: the Odin space's ray hit with nothing below it")
+		failures += 1
+	space.free()
 	_checks_ended += 1
 	return failures
 

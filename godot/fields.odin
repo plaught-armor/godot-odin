@@ -56,8 +56,27 @@ Field :: struct {
 	// OBJECT, tagged `class:"Name"`: the extension class a Variant write must be, which its class
 	// tag cannot tell: an extension class's tag is its engine parent's.
 	exact:    ^StringName,
+	setter:   Setter,
+	// HOOKED: runs the `on_set` hook on the record `self`, with the value before at `old`.
+	hook:     proc(self, old: rawptr),
+}
+
+// What a write from the engine does to a field.
+@(private)
+Setter :: enum u8 {
+	// Stores the value.
+	STORE,
+	// Stores the value, then runs the hook `on_set` gave.
+	HOOKED,
 	// Tagged `godot:"readonly"`: no setter, and the instance's `set` refuses it.
-	readonly: bool,
+	NONE,
+}
+
+// A hook `on_set` gave, until `fields` registers the field it names.
+@(private)
+Set_Hook :: struct {
+	field: string,
+	run:   proc(self, old: rawptr),
 }
 
 // What create and free do to an instance beyond zeroing it: copy the defaults in, make every
@@ -77,6 +96,8 @@ Layout :: struct {
 	by_name:  []Name_Slot,
 	// 64 minus log2 of len(by_name): the hash keeps the top bits of the product.
 	shift:    u64,
+	// Every `on_set` hook until `fields` takes them; empty from then on.
+	hooks:    [dynamic]Set_Hook,
 }
 
 @(private)
@@ -307,9 +328,43 @@ fields :: proc(c: ^Class($T), template: ^T = nil) {
 		if g, ok := reflect.struct_tag_lookup(sf.tag, "category"); ok { open_category(&c.name, g) }
 		if g, ok := reflect.struct_tag_lookup(sf.tag, "group"); ok { open_group(&c.name, g, false) }
 		if g, ok := reflect.struct_tag_lookup(sf.tag, "subgroup"); ok { open_group(&c.name, g, true) }
+		f.hook = take_hook(&c.layout, sf.name)
 		register_field(&c.name, sf, f)
 	}
 	index_fields(&c.layout)
+	if len(c.layout.hooks) > 0 { fmt.panicf("godot_odin: on_set of %s.%s, a field that is not a property", c.title, c.layout.hooks[0].field) }
+	delete(c.layout.hooks)
+	c.layout.hooks = nil
+}
+
+// Runs `hook` each time the engine has set the property `field`, a field of `T`: a script's
+// assignment, the inspector, a tween, a scene as it loads, `duplicate`. This is the `set` of a
+// GDScript property, called with the value already stored. The hook may change it once more, as in
+// `self.health = clamp(self.health, 0, 100)`, and `old` is the value before, for a hook that acts on
+// a change alone or lets go of what it had. `old` is the field's to release: what it holds lives until
+// the hook returns. A write from Odin runs no hook, nor does the default a new instance starts with.
+// Call it before `fields`.
+on_set :: proc(c: ^Class($T), $field: string, $hook: $P) where intrinsics.type_is_proc(P) {
+	#assert(intrinsics.type_has_field(T, field), "on_set: the class's struct has no field of this name")
+	#assert(P == proc(self: ^T, old: intrinsics.type_field_type(T, field)), "on_set: the hook takes (self: ^T, old: the field's type) and returns nothing")
+	context.allocator = ctx.allocator
+	fmt.assertf(len(c.layout.fields) == 0, "godot_odin: on_set of %s.%s after fields; call it before", c.title, field)
+	for h in c.layout.hooks { fmt.assertf(h.field != field, "godot_odin: two on_set hooks of %s.%s", c.title, field) }
+	run :: proc(self, old: rawptr) {
+		hook((^T)(self), (^intrinsics.type_field_type(T, field))(old)^)
+	}
+	append(&c.layout.hooks, Set_Hook{field, run})
+}
+
+// Takes the hook `on_set` gave the field `name` off the list; nil when there is none.
+@(private)
+take_hook :: proc(l: ^Layout, name: string) -> proc(self, old: rawptr) {
+	for h, i in l.hooks {
+		if h.field != name { continue }
+		unordered_remove(&l.hooks, i)
+		return h.run
+	}
+	return nil
 }
 
 // GDScript's value for a type where that is not all zeros, written to `at`: all zeros is a transform
@@ -614,8 +669,8 @@ register_field :: proc(class: ^StringName, sf: reflect.Struct_Field, f: ^Field) 
 	setter := gde.ClassMethodInfo {
 		name               = &set_sn,
 		method_userdata    = f,
-		call_func          = field_set_call,
-		ptrcall_func       = field_set_ptr,
+		call_func          = field_set_call if f.hook == nil else field_set_hooked_call,
+		ptrcall_func       = field_set_ptr if f.hook == nil else field_set_hooked_ptr,
 		method_flags       = u32(gde.FLAG_NORMAL),
 		argument_count     = 1,
 		arguments_info     = &arg_info,
@@ -635,9 +690,14 @@ register_field :: proc(class: ^StringName, sf: reflect.Struct_Field, f: ^Field) 
 	names := info.usage & u32(PropertyUsageFlags_PROPERTY_USAGE_CLASS_IS_ENUM | PropertyUsageFlags_PROPERTY_USAGE_CLASS_IS_BITFIELD)
 	// `godot:"readonly"`: no setter, so a script's assignment fails and `set` leaves the value. It is
 	// shown, not saved: a saved value would be refused at load for want of a setter.
-	f.readonly = reflect.struct_tag_get(sf.tag, "godot") == "readonly"
+	if reflect.struct_tag_get(sf.tag, "godot") == "readonly" {
+		fmt.assertf(f.hook == nil, "godot_odin: on_set of field %s, which is readonly", sf.name)
+		f.setter = .NONE
+	} else if f.hook != nil {
+		f.setter = .HOOKED
+	}
 	gde.classdb_register_extension_class_method(library, class, &getter)
-	if f.readonly {
+	if f.setter == .NONE {
 		destroy[.STRING_NAME](&set_sn)
 		set_sn = name_of("")
 		info.usage = u32(PropertyUsageFlags_PROPERTY_USAGE_EDITOR | PropertyUsageFlags_PROPERTY_USAGE_READ_ONLY) | names
@@ -1342,6 +1402,66 @@ field_set_slow :: proc "contextless" (f: ^Field, instance: gde.ClassInstancePtr,
 		if counted(f.type) { destroy[f.type](&old) }
 	}
 	err.error = .OK
+}
+
+// A field's value before a write, of any type a field can be, kept for its `on_set` hook.
+@(private = "file")
+Old_Value :: struct #align (16) {
+	bytes:  [MOST_VALUE]u8,
+	// The object it holds a reference to, else nil.
+	object: RefCounted,
+}
+
+// Copies the value of the field `f` at `p` to `old`, which then holds it too. `old_drop` lets go.
+@(private = "file")
+old_take :: proc(f: ^Field, p: rawptr, old: ^Old_Value) {
+	assert(f.size <= MOST_VALUE)
+	old.object = nil
+	if f.type != .OBJECT && counted(f.type) {
+		src := [1]gde.ConstTypePtr{p}
+		copy_from[f.type](&old.bytes, &src[0])
+		return
+	}
+	intrinsics.mem_copy(&old.bytes, p, f.size)
+	if f.type != .OBJECT || !f.counted { return }
+	old.object = held_object(f, p)
+	if old.object != nil { ref_counted_reference(old.object) }
+}
+
+@(private = "file")
+old_drop :: proc(f: ^Field, old: ^Old_Value) {
+	if old.object != nil {
+		release(old.object)
+	} else if f.type != .OBJECT && counted(f.type) {
+		destroy[f.type](&old.bytes)
+	}
+}
+
+// The setter of a field with an `on_set` hook: `field_set_ptr`, then the hook. The hook may free the
+// instance, so nothing after it reads the field.
+@(private)
+field_set_hooked_ptr :: proc "c" (userdata: rawptr, instance: gde.ClassInstancePtr, args: [^]gde.ConstTypePtr, ret: gde.TypePtr) {
+	mark := enter()
+	context = call_context(mark)
+	f := (^Field)(userdata)
+	old: Old_Value = ---
+	old_take(f, field_at(instance, f), &old)
+	field_set_ptr(userdata, instance, args, ret)
+	f.hook(rawptr(uintptr(instance) + HEADER), &old.bytes)
+	old_drop(f, &old)
+}
+
+// `field_set_call`, then the hook, unless the value was one the field cannot take.
+@(private)
+field_set_hooked_call :: proc "c" (userdata: rawptr, instance: gde.ClassInstancePtr, args: [^]gde.ConstVariantPtr, count: gde.Int, ret: gde.VariantPtr, err: ^gde.CallError) {
+	mark := enter()
+	context = call_context(mark)
+	f := (^Field)(userdata)
+	old: Old_Value = ---
+	old_take(f, field_at(instance, f), &old)
+	field_set_call(userdata, instance, args, count, ret, err)
+	if err.error == .OK { f.hook(rawptr(uintptr(instance) + HEADER), &old.bytes) }
+	old_drop(f, &old)
 }
 
 // Makes the Array or Dictionary field `f` at `p`, which holds nothing, empty, typed as its tag says.

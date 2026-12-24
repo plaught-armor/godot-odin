@@ -3,8 +3,11 @@
 // example/project/args_test.gd.
 package example
 
+import gde "../../gdextension"
 import "../../godot"
+import "../../godot/Node"
 import "../../godot/Object"
+import "../../godot/SceneTree"
 import "../../godot/String"
 
 // A node that notes the class of the last object it was given.
@@ -50,7 +53,7 @@ register_args :: proc() {
 	godot.method(t, "ghost_callable", taker_ghost_callable)
 	godot.method(t, "wait_node", taker_wait_node)
 	godot.method(t, "wait_ghost", taker_wait_ghost)
-	godot.method(t, "take_strings", proc(self: ^Taker, list: godot.TypedArray(godot.String)) { note_list(self, list) }, {"list"}, rpc = {mode = .ANY_PEER})
+	godot.method(t, "take_strings", taker_strings, {"list"}, rpc = {mode = .ANY_PEER})
 	godot.method(t, "take_ints", proc(self: ^Taker, list: godot.TypedArray(i64)) { note_list(self, list) }, {"list"})
 	godot.method(t, "take_nodes", proc(self: ^Taker, list: Nodes) { note_list(self, list) }, {"list"}, rpc = {mode = .ANY_PEER})
 	godot.method(t, "take_ghosts", proc(self: ^Taker, list: godot.TypedArray(^Ghost)) { note_list(self, list) }, {"list"})
@@ -64,6 +67,10 @@ register_args :: proc() {
 	godot.method(t, "both_callable", proc(self: ^Taker) -> godot.Callable { return godot.callable(self, taker_nodes_roles) })
 	godot.method(t, "wait_nodes", taker_wait_nodes)
 	godot.method(t, "dropped", proc() -> i64 { return taker_dropped })
+	godot.method(t, "by_name", taker_by_name, {"node", "list"})
+	godot.method(t, "send_node", taker_send_node, {"peer", "node"})
+	godot.method(t, "send_strings", taker_send_strings, {"list"})
+	godot.method(t, "send_unlisted", taker_send_unlisted, {"node"})
 }
 
 @(private = "file")
@@ -96,6 +103,39 @@ taker_listen :: proc(self: ^Taker) {
 }
 
 taker_node_callable :: proc(self: ^Taker) -> godot.Callable { return godot.callable(self, taker_node) }
+
+// Calls `node`'s methods and sets its properties by name with plain Odin values: at once, at the end
+// of the frame, through its group and over 0.02 seconds. Answers the "hits" it set and read back, or
+// -1 for a node outside the tree, which has no groups or tweens to reach.
+taker_by_name :: proc(self: ^Taker, node: godot.Node2D, list: godot.Array) -> i64 {
+	if !Node.is_inside_tree(godot.Node(node)) { return -1 }
+	godot.set(node, "name", "Renamed")
+	godot.call(node, "set_meta", "hits", 5)
+	godot.call(node, "set_meta", "list", list)
+	godot.call(node, "add_to_group", "by_name")
+	godot.call_deferred(node, "set_meta", "late", godot.Vector2{1, 2})
+	godot.set_deferred(node, "z_index", 7)
+	tree := Node.get_tree(godot.Node(node))
+	godot.call_group(tree, "by_name", "set_meta", "grouped", self)
+	tween := SceneTree.create_tween(tree)
+	defer godot.release(tween)
+	godot.release(godot.tween_property(tween, node, "position:x", 40.0, 0.02))
+	hits := godot.call_ret(node, "get_meta", "hits", 0)
+	defer gde.variant_destroy(&hits)
+	return godot.variant_int(&hits)
+}
+
+// `take_node` and `take_strings` on other peers, checked against their procs, and an RPC that `method`
+// did not register as one, which logs an error.
+taker_send_node :: proc(self: ^Taker, peer: i64, node: godot.Node) -> godot.Error { return godot.rpc_id(self, peer, taker_node, node) }
+
+taker_send_strings :: proc(self: ^Taker, list: godot.TypedArray(godot.String)) -> godot.Error { return godot.rpc(self, taker_strings, list) }
+
+taker_send_unlisted :: proc(self: ^Taker, node: godot.Node) -> godot.Error { return godot.rpc(self, taker_unlisted, node) }
+
+taker_strings :: proc(self: ^Taker, list: godot.TypedArray(godot.String)) { note_list(self, list) }
+
+taker_unlisted :: proc(self: ^Taker, node: godot.Node) { taker_node(self, node) }
 
 taker_ghost_callable :: proc(self: ^Taker) -> godot.Callable { return godot.callable(self, taker_ghost) }
 

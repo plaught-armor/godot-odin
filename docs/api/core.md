@@ -108,6 +108,40 @@ it is made, before the engine can send or take an RPC for it, and again after a 
 godot.method(c, "ping", ping, {"n"}, rpc = {mode = .ANY_PEER, transfer = .UNRELIABLE_ORDERED, call_local = true, channel = 1})
 ```
 
+`rpc(self, f, values...)` calls the RPC `f` on every connected peer, and `rpc_id(self, peer, f,
+values...)` on one, as `f.rpc(values...)` and `f.rpc_id(peer, values...)` do in GDScript. `f` is the
+proc given to `method`, and returns nothing. The compiler checks the values against its parameters,
+so a wrong type or count fails the build. Both answer the engine's `Error`. A proc that `method` did
+not register with an `rpc` mode logs an error and answers `.ERR_UNCONFIGURED`.
+
+```odin
+godot.rpc(self, ping, 5)
+godot.rpc_id(self, 1, ping, 5) // the server
+```
+
+### Calls by name
+
+For a method or property that Odin cannot name, such as a script's. The values are plain Odin
+values, converted as `variant` does and copied, so you keep yours. `object` is an Odin instance or an
+engine object, and every name is a constant. For a name made at run time, use `object_call` and the
+other engine methods, which take Variants.
+
+| Call | GDScript | Use |
+|---|---|---|
+| `call(object, "name", values...)` | `object.call("name", ...)` | Calls the method and drops its result. A missing method or a refused value logs an error. |
+| `call_ret(object, "name", values...) -> Variant` | the same | Calls the method for its result, which you own: read it, then destroy it. |
+| `call_deferred(object, "name", values...)` | `object.call_deferred("name", ...)` | Calls the method at the end of the frame, unless the object is freed first. |
+| `call_group(tree, "group", "name", values...)` | `get_tree().call_group(...)` | Calls the method of every node in the group that has it. |
+| `set(object, "name", value)` | `object.set("name", value)` | Sets the property. A property the object does not have is ignored. |
+| `set_deferred(object, "name", value)` | `object.set_deferred("name", value)` | Sets it at the end of the frame. |
+| `tween_property(tween, object, "path", value, seconds) -> PropertyTweener` | `tween.tween_property(...)` | Moves the property to `value`. `path` can name a part, such as `"position:x"`. `value` must have the property's own type, except that the engine converts between an integer and a float. You own the reference of the result: release it. |
+
+```odin
+godot.call(door, "open", 0.5, "key")
+godot.set_deferred(shape, "disabled", true)
+godot.release(godot.tween_property(tween, self, "position:x", 40.0, 0.5))
+```
+
 Ownership across a registered method:
 
 - Counted parameters (String, Array...) are borrowed for the call. A return is handed to the caller.
@@ -152,6 +186,7 @@ container of its type, after the error.
 | Proc | Use |
 |---|---|
 | `fields(c, template = nil)` | Makes every field of `T` a property, in field order, with `get_<field>` and `set_<field>`. `template` (copied) is the value each new instance starts as. A transform, `Basis`, `Quaternion`, `Projection` or `Color` it leaves all zeros starts as in GDScript: identity, or opaque black. For a transparent `Color` or a zero transform, set the field in `init`. |
+| `on_set(c, "field", hook)` | Runs `hook(self: ^T, old: F)` each time the engine has set the field, as a GDScript property's `set:` does. `F` is the field's type; the compiler checks the name and the types. Call it before `fields`. See [A hook on a write](#a-hook-on-a-write). |
 | `hold(&self.field, obj)` | Writes an object field from Odin. It takes a reference to `obj` if RefCounted and drops the old one. Null clears. |
 | `hold_name(&self.field, name)` | The same for a StringName field. |
 | `Weak(T)` | A field type for an object that may be freed first: `target: godot.Weak(godot.Node2D)`. It keeps the instance id, holds nothing alive, and reads as null once the object is freed. A property of class `T` with the inspector, tags and scene paths of a plain `T` field. `T` is an engine class that is not RefCounted, or `godot.Object`, whose `class` tag works too; a field tagged `godot:"-"` takes any class. |
@@ -218,6 +253,26 @@ A hint on a field of another type, a missing or extra text, or an unknown kind s
 Integers `u8` to `u64` read back unsigned. A `bit_set` field crosses as an integer of its bits and
 shows as a flags checklist. Array and Dictionary fields always start empty.
 
+### A hook on a write
+
+`godot.on_set(c, "level", proc(self: ^Gauge, old: i64) { self.level = clamp(self.level, 0, 100) })`
+runs its proc after each write to the property `level`: a script's assignment, the inspector, a tween,
+a scene as it loads, `duplicate`. The new value is in the field already, and the hook may change it
+again. `old` is the value before the write.
+
+- `old` is not the hook's to destroy. What it holds, such as the last reference to a Resource, lives
+  until the hook returns, so the hook can still disconnect from it. An object that is not RefCounted
+  may have been freed before the write; give the field the type `Weak(T)` where that can happen.
+- The hook runs on every write, one of the same value included. Compare with `old` to act on a change
+  alone.
+- A write from Odin runs no hook, and neither does the value a new instance starts with. Call the hook
+  yourself where you want it.
+- A value the property cannot take, such as a String for an `int`, is refused and runs no hook. The
+  exception is an array or dictionary of the wrong element type in a typed field: the engine logs the
+  error, the field stays as it was, and the hook runs.
+- A field without a hook costs what it did before. One with a hook is set through its setter on every
+  path, which adds a call to an untyped write.
+
 ## Enums, flags and constants
 
 | Proc | Use |
@@ -235,8 +290,11 @@ shows as a flags checklist. Array and Dictionary fields always start empty.
 | `TypedSignal(P)` | A signal typed by proc type `P`, such as `TypedSignal(proc(steps: i64, to: Vector3))`. `P`'s parameters, names included, are the signal's. |
 | `signal(c, name, P) -> TypedSignal(P)` | Registers a typed signal. Every parameter of `P` needs a name, and `P` returns nothing. `proc()` is a signal without values. |
 | `<class>_signal_<name>() -> TypedSignal(P)` | Engine class `<class>`'s own signal `<name>`, typed by its arguments: `BaseButton.signal_toggled()` is `TypedSignal(proc(toggled_on: bool))`, `Node.signal_tree_exited()` is `TypedSignal(proc())`. Each class's alias package has its signals as `signal_<name>`; an inherited signal is under the class that declares it. The first call makes the name and logs an engine error when the running engine lacks the signal. |
+| `script_signal("name", P) -> TypedSignal(P)` | A signal that a script declares, for `connect`, `emit` and `await`: `script_signal("hit", proc(amount: i64))`. The compiler cannot see the script, so `P` is your word for it. A value that does not fit is refused when the signal comes, with an engine error. |
 | `emit(self, s, values...)` | Emits typed signal `s` from `self`'s object, with one value per parameter of `P`. `self` is an Odin instance or an engine object, such as a `Button`. The compiler checks each value's type. |
 | `connect(from, s, self, f, flags = 0) -> Error` | Connects typed signal `s` of `from`, an Odin instance or an engine object, to `f(self, values...)`. The compiler checks `f`'s parameters after `self` against `P`. The engine drops the connection when `self`'s object is freed. `flags` takes `Object_ConnectFlags_CONNECT_*` values. |
+| `disconnect(from, s, self, f)` | Ends the connection `connect` made with the same four. The engine logs an error if there is none. Give the handler a name: a proc literal written out again is another proc. |
+| `is_connected(from, s, self, f) -> bool` | Whether that connection stands. |
 | `await(from, s) -> (values..., ok)` | Waits in a coroutine for typed signal `s` of `from`, as GDScript's `await`. See [Coroutines and waits](runtime.md#coroutines-and-waits). |
 | `Arg{name, type}` | One argument of a signal whose types are only known at run time. |
 | `signal(c, name, ..Arg) -> ^StringName` | Registers such a signal. Keep the returned name for `emit`. |
@@ -316,10 +374,34 @@ a hook of their own, declare a script virtual and call it from your override.
 | `get_node(root, scene_path) -> T` | The node a `Scene_Path` constant from `tools/odin_scenegen.py` names, typed from the scene: an engine class, or `^T` for a registered class. `root` is the root of an instance of that scene. On a missing node or one of another class it logs an engine error and returns nil. See [Scene paths](#scene-paths). |
 | `load(path, T) -> T` | The resource at `path` (`"res://..."` or `"user://..."`), as engine class `T`, through the resource cache. Nil, and the engine logs an error, if nothing loads there; nil if what loads is not a `T`. RefCounted: `release`. |
 | `load(path, c) -> ^T` | The same for a resource of registered class `c`. Release it with `release(object_of(r))`. |
+| `preload("res://...", T) -> T` | The resource at a constant path, as GDScript's `preload` gives it: the build fails when the project has no such file, and every call returns the same resource. You own no reference. See [Preloaded resources](#preloaded-resources). |
+| `preload("res://...", c) -> ^T` | The same for a resource of registered class `c`. |
 | `cast_to(obj, T) -> T` | `obj` as engine class `T` if it is one, else nil. Engine classes only. Use `instance_of` for yours. |
 | `share_object(obj) -> T` | `obj` with one more reference, for returning an engine object you keep. |
 | `release(obj)` | Drops one reference, and frees the object if that was the last. |
 | `is_live(id: u64) -> bool` | Whether the object with that instance id still exists. |
+
+### Preloaded resources
+
+`godot.preload("res://enemy.tscn", godot.PackedScene)` needs to know where the project is while it
+builds, so name the folder of `project.godot` in the build command:
+
+```sh
+odin build src -build-mode:shared -collection:res=project -out:project/bin/libmy_ext.linux.x86_64.so
+```
+
+A path that names no file, or does not start with `res://`, is then a build error at the call. A build
+that calls `preload` nowhere needs no such flag.
+
+- The first call loads the resource, and the calls after it cost one atomic read. GDScript loads with
+  the script; call `preload` in `_ready`, or on a loading screen, to keep the load out of the game.
+- The library keeps one reference until it unloads, after `unload` has run. Do not `release` what
+  `preload` returns; return it from a method as `share_object(r)`, or `share(r)` for a struct.
+- A file that does not load, or that holds a resource of another class, logs an engine error, and the
+  call returns nil. The next call tries again.
+- The compiler sees the file, not what an export takes. An export preset that packs only some
+  resources needs this one among them.
+- Any thread may call it.
 
 ## Scene paths
 

@@ -443,6 +443,7 @@ deinitialize :: proc "c" (userdata: rawptr, level: gde.InitializationLevel) {
 	for i := len(singletons) - 1; i >= 0; i -= 1 { engine_unregister_singleton(engine, singletons[i]^) }
 	coroutine_close()
 	if on_unload != nil { on_unload() }
+	preloads_close()
 	gpu_close()
 	for i := len(registered) - 1; i >= 0; i -= 1 {
 		gde.classdb_unregister_extension_class(library, registered[i])
@@ -718,8 +719,8 @@ hook_properties :: proc(info: ^gde.ClassCreationInfo6, options: Options($T)) {
 	set :: proc "c" (instance: gde.ClassInstancePtr, name: gde.ConstStringNamePtr, value: gde.ConstVariantPtr) -> gde.Bool {
 		want := (^StringName)(name)^
 		if f := field_named(&(^Class(T))((^Header)(instance).class).layout, want); f != nil {
-			// Left to the engine, which finds no setter and leaves the value.
-			if f.readonly { return 0 }
+			// Left to the engine: it finds the hooked setter and calls it, or none and leaves the value.
+			if f.setter != .STORE { return 0 }
 			// A value the field cannot take falls through to the engine's setter, which fails the
 			// same way and reports it.
 			args := [1]gde.ConstVariantPtr{value}
@@ -1150,7 +1151,10 @@ method :: proc(c: ^Class($T), name: cstring, $f: $P, args: []cstring = nil, defa
 	gde.classdb_register_extension_class_method(library, &c.name, &info)
 	destroy[.STRING_NAME](&method_name)
 	for i in 0 ..< int(m.count) { destroy[.STRING_NAME](&d.names[i]) }
-	if rpc.mode != .NONE { add_rpc(c, name, rpc) }
+	if rpc.mode != .NONE {
+		add_rpc(c, name, rpc)
+		when SELF { rpc_name(rpc_slot(f), name) }
+	}
 }
 
 // What registering a method tells the engine about its parameters, filled by `describe_params`.
@@ -1272,6 +1276,20 @@ TypedSignal :: struct($P: typeid) {
 	name: ^StringName,
 }
 
+// The signal `name` that no Odin class registers, one a script declares, typed by `P`:
+// `script_signal("hit", proc(amount: i64))`, for `connect`, `emit` and `await`. The compiler cannot
+// see the script, so `P` is a promise: a value it cannot hold is refused at the call, with an
+// engine error. The name is made on the first call and kept for the life of the process. Safe
+// from any thread: racing first calls keep one name.
+script_signal :: #force_inline proc "contextless" ($name: string, $P: typeid) -> TypedSignal(P) where intrinsics.type_is_proc(P) {
+	@(static) cache: u64
+	if intrinsics.atomic_load_explicit(&cache, .Acquire) == 0 {
+		made := name_of(name)
+		if _, stored := intern_store(&cache, transmute(u64)made); !stored { destroy[.STRING_NAME](&made) }
+	}
+	return {(^StringName)(&cache)}
+}
+
 // One signal argument: its name and Variant type, for a signal `signal_args` registers.
 Arg :: struct {
 	name: cstring,
@@ -1357,6 +1375,23 @@ connect_hook :: proc(from: Object, s: ^StringName, self: ^$T, f: $P, flags: Obje
 	err := object_connect(from, s^, c, i64(flags))
 	destroy[.CALLABLE](&c)
 	return err
+}
+
+// Ends the connection `connect_hook` made with the same arguments: a Callable made anew for `self`
+// and `f` equals the connected one (`hook_equal`).
+@(private)
+disconnect_hook :: proc(from: Object, s: ^StringName, self: ^$T, f: $P) {
+	c := callable_method(self, f)
+	defer destroy[.CALLABLE](&c)
+	object_disconnect(from, s^, c)
+}
+
+// Whether the connection `connect_hook` made with the same arguments still stands.
+@(private)
+is_connected_hook :: proc(from: Object, s: ^StringName, self: ^$T, f: $P) -> bool {
+	c := callable_method(self, f)
+	defer destroy[.CALLABLE](&c)
+	return object_is_connected(from, s^, c)
 }
 
 // Registers `name` as a virtual a script extending class `c` can override, as `GDVIRTUAL` does in

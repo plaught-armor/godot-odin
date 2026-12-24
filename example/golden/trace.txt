@@ -54,7 +54,7 @@ class Bag
   array_copies_counted(Array(1, 2, 3)) = true
   bump_all(Array(2, 3, 4)) = true
   bumper() = Callable() -> null
-  classes_used() = PackedStringArray("Resource", "Node", "Object", "RefCounted", "MultiMeshInstance3D", "TextServerExtension", "AudioStream", "AudioStreamPlayback", "AudioEffect", "AudioEffectInstance", "EditorPlugin", "Image", "FileAccess")
+  classes_used() = PackedStringArray("Resource", "Node", "Object", "RefCounted", "MultiMeshInstance3D", "TextServerExtension", "StreamPeerExtension", "PacketPeerExtension", "PhysicsDirectSpaceState3DExtension", "AudioStream", "AudioStreamPlayback", "AudioEffect", "AudioEffectInstance", "EditorPlugin", "Image", "FileAccess")
   colors() = PackedStringArray("red", "green", "blue")
   compute_check(null) = "FAIL: no RenderingDevice"
   count() = 0
@@ -76,6 +76,7 @@ class Bag
   find_text("Ab, cd ef", "Ab, cd ef", 3) = -1
   float_texts(PackedFloat64Array(1.5, -2, 3.25), 3) = PackedStringArray("1.5", "-2.0", "3.25")
   follow(<Walker>) = true
+  following(<Walker>) = 0
   formatted("Ab, cd ef", 7, "Ab, cd ef") = "Ab, cd ef"
   formatted_name(&"jump", 7, "Ab, cd ef") = "jump"
   get_box() = <RefCounted>
@@ -92,6 +93,7 @@ class Bag
   handle_mismatches() = 0
   has_marks(3) = true
   has_text("Ab, cd ef", "Ab, cd ef") = true
+  hear(null) = false
   instance_mismatches(RID(), RID()) = 46
   int_texts(PackedInt64Array(1, -2, 3), 3, true) = PackedStringArray("1", "-2", "10")
   is_jump(&"jump") = true
@@ -121,6 +123,8 @@ class Bag
   part_is("Ab, cd ef", "Ab, cd ef", "Ab, cd ef") = PackedInt64Array(0, 0)
   path_copies_counted(PackedStringArray("Ab", "c d", "12")) = true
   pathed("Ab, cd ef") = NodePath("Ab, cd ef")
+  preload_wrong() = true
+  preloaded() = <Walker>
   press_button(<Button>, true) = null
   proc_total() = 6
   products_2d(Transform2D(1.7551651, 0.9588511, -2.0449164, 2.1950665, 1, 2), Transform2D(1.7551651, 0.9588511, -2.0449164, 2.1950665, 1, 2), Vector2(1, 2), Rect2(1, 2, 3, 4), PackedVector2Array(1, 2, 3, 4), 1.5) = PackedInt64Array(1066358458, 1081239914, 3238084365, 1077338635, 3215644260, 1089153760, 3215644260, 1089153760, 3239590582, 1089153760, 1096228706, 1094353492, 1076395760, 1069029747, 3225702366, 1079163380, 1069547520, 1077936128, 0, 0, 0, 3234090974, 1091673417, 1097769959, 3215644260, 1089153760, 3220505480, 1096450645, 0, 0, 1085125233, 1050263792)
@@ -262,7 +266,8 @@ class Bag
   typed_range(3) = Array[int](0, 1, 2)
   typed_shout(Array(1, 2, 3)) = false
   typed_words() = Array[String]("a", "bc")
-  variant_calls() = 321
+  unfollow(<Walker>) = null
+  variant_calls() = 328
   variant_ops() = Array(7, true, false, 60, true, 2, 0, true, "AB", true, false, Color(1, 0, 0, 1), true, false, true, false, true, true, false, 2.0, true, false, Vector2(5, 2), true, 20, true, true, false, false, true, true, 5.0, Array(1), Array(5.0), false, true, "(5.0, 2.0)", 5863208, 5863208, true, false, true)
   variant_utilities(Array(1, 2, 3)) = Array(null, null, null)
   variants_counted(PackedStringArray("Ab", "c d", "12")) = true
@@ -295,6 +300,40 @@ class Blank
   set_rows(Array(1, 2, 3)) = null
   table() = {}
   writes() = 0
+class Countdown
+  str "<Countdown#id>"
+  property start: 0 then 3
+  get_start() = 3
+  set_start(3) = null
+class FloorSpace
+  str "<FloorSpace#id>"
+class Gauge
+  str "():<Gauge#id>"
+  property level: 10 then 3
+  property label: "" then "Ab, cd ef"
+  property curve: null then <Curve>
+  property marks: Array[int]() then Array[int](1, 2, 3)
+  property target: null then <Node>
+  property any: null then <Object>
+  property turn: Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0) then Transform3D(0.87758255, 0, 0.47942555, 0, 1, 0, -0.47942555, 0, 0.87758255, 1, 2, 3)
+  property runs: 7 then 7
+  property was: "[X: (1.0, 0.0, 0.0), Y: (0.0, 1.0, 0.0), Z: (0.0, 0.0, 1.0), O: (0.0, 0.0, 0.0)]" then "[X: (1.0, 0.0, 0.0), Y: (0.0, 1.0, 0.0), Z: (0.0, 0.0, 1.0), O: (0.0, 0.0, 0.0)]"
+  get_any() = <Object>
+  get_curve() = <Curve>
+  get_label() = "Ab, cd ef"
+  get_level() = 3
+  get_marks() = Array[int](1, 2, 3)
+  get_runs() = 7
+  get_target() = <Node>
+  get_turn() = Transform3D(0.87758255, 0, 0.47942555, 0, 1, 0, -0.47942555, 0, 0.87758255, 1, 2, 3)
+  get_was() = "[X: (1.0, 0.0, 0.0), Y: (0.0, 1.0, 0.0), Z: (0.0, 0.0, 1.0), O: (0.0, 0.0, 0.0)]"
+  set_any(<Object>) = null
+  set_curve(<Curve>) = null
+  set_label("Ab, cd ef") = null
+  set_level(3) = null
+  set_marks(Array[int](1, 2, 3)) = null
+  set_target(<Node>) = null
+  set_turn(Transform3D(0.87758255, 0, 0.47942555, 0, 1, 0, -0.47942555, 0, 0.87758255, 1, 2, 3)) = null
 class Ghost
   str "<Ghost#id>"
   property seen: 0 then 3
@@ -343,6 +382,10 @@ class Hints
   set_secret("Ab, cd ef") = null
   set_stance(3) = null
   set_target(NodePath("Body")) = null
+class LoopPacket
+  str "<LoopPacket#id>"
+class LoopStream
+  str "<LoopStream#id>"
 class Looper
   str "<Looper#id>"
   fill(Array(7, 7, 7), 7) = null
@@ -558,6 +601,7 @@ class Taker
   property kept: Array[RefCounted]() then Array[RefCounted](<RefCounted>, <RefCounted>, <RefCounted>)
   property act: Callable(invalid) then Callable(2) -> 2
   both_callable() = Callable(2, 3) -> null
+  by_name(<Node2D>, Array(1, 2, 3)) = -1
   dropped() = 0
   get_act() = Callable(2) -> 2
   get_dict() = {"a": 1, "b": 2}
@@ -571,6 +615,9 @@ class Taker
   ghost_callable() = Callable(2) -> null
   listen() = null
   node_callable() = Callable(2) -> null
+  send_node(3, <Node>) = 3
+  send_strings(Array[String]("w1", "w2", "w3")) = 3
+  send_unlisted(<Node>) = 3
   set_act(Callable(2) -> 2) = null
   set_dict({"a": 1, "b": 2}) = null
   set_held(<Node>) = null

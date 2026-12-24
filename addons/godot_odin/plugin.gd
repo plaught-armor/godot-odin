@@ -19,7 +19,7 @@ const WATCH_DIR: String = "godot_odin/watch_dir"
 const COMMAND: String = "godot_odin/command"
 const EXTENSION: String = "godot_odin/extension"
 const DEFAULT_WATCH_DIR: String = "src"
-const DEFAULT_COMMAND: String = "odin build src -build-mode:shared -collection:wire=addons/godot_odin/wire -out:bin/libextension.linux.x86_64.so"
+const DEFAULT_COMMAND: String = "odin build src -build-mode:shared -collection:wire=addons/godot_odin/wire -collection:res=. -out:bin/libextension.linux.x86_64.so"
 # Where the starter extension's .gdextension goes, and the default for EXTENSION.
 const STARTER_EXTENSION: String = "res://extension.gdextension"
 const TEMPLATE: String = "res://addons/godot_odin/template/"

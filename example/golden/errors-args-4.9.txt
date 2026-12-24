@@ -4,3 +4,4 @@
     581 ERROR assign (godot/args.odin)
     270 ERROR callv (core/object/object.cpp)
     175 ERROR emit_signalp (core/object/object.cpp)
+      1 ERROR taker_send_unlisted (example/src/args.odin)

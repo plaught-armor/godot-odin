@@ -729,9 +729,44 @@ MEMBER_META = {"float": "f32", "int32": "i32", "double": "f64", "int64": "i64"}
 # Builtins passed to and from ptrcall as Odin scalars: ptrcall stores every int as 64 bits, every
 # float as a double, a bool as one byte.
 SCALAR = {"int": "i64", "float": "f64", "bool": "bool"}
+# The C types in the fields of the API's native structures, which hold them at their C size.
+NATIVE_FIELD = {"int": "i32", "int32_t": "i32", "uint8_t": "u8", "uint16_t": "u16", "uint64_t": "u64",
+                "float": "f32", "real_t": "f32", "Object *": "Object",
+                # The C++ enum is an int, where ptrcall's TextServer_Direction is 64 bits.
+                "TextServer::Direction": "i32"}
+# Fields the engine's structure ends with and its API dump leaves out, without which every element
+# after an array's first is read and written at the wrong place.
+NATIVE_LEFT_OUT = {"ScriptLanguageExtensionProfilingInfo": "uint64_t internal_time"}
+NATIVE_MEMBER = re.compile(r"(?P<type>[\w:]+(?: \*)?) ?(?P<name>\w+)(?:\[(?P<count>\d+)\])?(?: = (?P<default>\S+))?")
+# The pointers engine virtuals pass and answer: `[^]T` where C means an array, `^T` where it means one
+# value. Odin has no const, so a `const T*`, which the engine owns, loses it here.
+POINTER = {
+    "void*": "rawptr", "const void*": "rawptr", "const GDExtensionInitializationFunction*": "rawptr",
+    "const uint8_t*": "[^]u8", "uint8_t*": "[^]u8", "const uint8_t **": "^[^]u8",
+    "const int32_t*": "[^]i32", "int32_t*": "^i32", "float*": "^f32",
+    "const AudioFrame*": "[^]AudioFrame", "AudioFrame*": "[^]AudioFrame",
+    "const Glyph*": "[^]Glyph", "CaretInfo*": "^CaretInfo",
+    "ScriptLanguageExtensionProfilingInfo*": "[^]ScriptLanguageExtensionProfilingInfo",
+    **{f"PhysicsServer{d}DExtension{k}*": f"{p}PhysicsServer{d}DExtension{k}" for d in (2, 3)
+       for k, p in (("RayResult", "^"), ("ShapeResult", "[^]"), ("ShapeRestInfo", "^"), ("MotionResult", "^"))},
+}
 # The bits of the engine's infinity, as an f32 constant.
 INFINITY = "0h7F80_0000"
 CONFIG = "float_64"  # single-precision real_t, 64-bit pointers: this engine's build.
+
+
+def native_members(struct, text):
+    """The fields of a native structure's format, such as `int start = -1;Object *collider`."""
+    left_out = NATIVE_LEFT_OUT.get(struct)
+    if left_out and left_out.split()[-1] in text:
+        raise SystemExit(f"odin_bindgen: the API names {struct}'s `{left_out}` now: drop it from NATIVE_LEFT_OUT")
+    members = []
+    for field in text.split(";") + ([left_out] if left_out else []):
+        m = NATIVE_MEMBER.fullmatch(field.strip())
+        if m is None:
+            raise SystemExit(f"odin_bindgen: cannot read {struct}'s field `{field}`")
+        members.append(m)
+    return members
 
 
 class Api:
@@ -745,6 +780,7 @@ class Api:
                           for c in data["builtin_class_sizes"] if c["build_configuration"] == CONFIG)
         self.members = next({k["name"]: k["members"] for k in c["classes"]}
                             for c in data["builtin_class_member_offsets"] if c["build_configuration"] == CONFIG)
+        self.native_structures = {s["name"]: native_members(s["name"], s["format"]) for s in data["native_structures"]}
         self.skipped = []
 
     # Types -----------------------------------------------------------------------------------
@@ -779,7 +815,9 @@ class Api:
         if t in self.classes:
             return t
         if "*" in t:
-            return "rawptr"
+            if t not in POINTER:
+                raise SystemExit(f"odin_bindgen: no Odin type for the pointer `{t}`: add it to POINTER")
+            return POINTER[t]
         return None
 
     def emit_enum(self, name, enum):
@@ -950,8 +988,32 @@ class Api:
         return (f"override_{snake(cls)}{m['name']} :: proc(c: ^Class($T), $f: proc({', '.join(params)}){ret}) {{\n"
                 f"\toverride(c, \"{cls}\", \"{m['name']}\", {m['hash']}, f)\n}}\n")
 
+    def emit_native_structs(self):
+        """The structures engine virtuals pass by address, laid out as C lays them out."""
+        structs = self.native_structures
+        out = ["// The structures engine virtuals pass by address, with the engine's C layout. A field's comment\n"
+               "// names the value the engine starts it with, where that is not zero.\n\n"]
+        for name, members in structs.items():
+            if name == "ObjectID":
+                out.append("ObjectID :: Weak_Id\n\n")
+                continue
+            out.append(f"{name} :: struct {{\n")
+            for m in members:
+                kind = m["type"]
+                if kind not in NATIVE_FIELD and kind not in structs and kind not in self.builtins:
+                    raise SystemExit(f"odin_bindgen: no Odin type for {name}.{m['name']}, a `{kind}`: add it to NATIVE_FIELD")
+                count = f"[{m['count']}]" if m["count"] else ""
+                default = (m["default"] or "0").removesuffix(".f")
+                note = f" // starts as {default}" if default != "0" else " // a TextServer_Direction" if "::" in kind else ""
+                out.append(f"\t{m['name']}: {count}{NATIVE_FIELD.get(kind, kind)},{note}\n")
+            out.append("}\n\n")
+        out.append("// Every one of them. A pointer to one crosses as the address, where a pointer to any other struct is\n"
+                   "// an instance of a registered class.\n"
+                   "@(private)\nNative_Struct :: union {\n" + "".join(f"\t{n},\n" for n in structs if n != "ObjectID") + "}\n\n")
+        return "".join(out)
+
     def emit_virtual_procs(self):
-        out = [HEADER, "package godot\n\n"]
+        out = [HEADER, "package godot\n\n", self.emit_native_structs()]
         for name, c in self.classes.items():
             for m in c.get("methods", []):
                 if m.get("is_virtual"):
@@ -1324,12 +1386,13 @@ def emit_calls():
         out.append(f"\twhen COUNT > {k} {{ take_slot(intrinsics.type_proc_parameter_type(P, FIRST + {k}), COUNT, {k}, slots, own, made, built) }}\n")
     out.append("}\n")
     out.append(emit_signal_calls())
+    out.append(emit_dynamic_calls())
     return "".join(out)
 
 
 def emit_signal_calls():
-    """emit / connect for typed signals: one overload per arity, so each value and the handler take
-    the types of the signal's proc type, which the compiler then checks."""
+    """emit / connect / disconnect / is_connected for typed signals: one overload per arity, so each
+    value and the handler take the types of the signal's proc type, which the compiler then checks."""
     most = MOST_PARAMS - 1
     out = ["\n// Emits a signal from `self`'s object: an Odin instance, or an engine object such as a Button.\n"
            "// `emit(self, s, values...)` takes typed signal `s` and one value per parameter of its proc type,\n"
@@ -1340,7 +1403,11 @@ def emit_signal_calls():
            "// `f(self, values...)`; the compiler checks `f`'s parameters after `self` against `s`'s. The\n"
            "// engine drops the connection when `self`'s object is freed. `flags` are\n"
            "// `Object_ConnectFlags_CONNECT_*` values or'ed together.\n"
-           "connect :: proc{" + ", ".join(f"connect_{n}" for n in range(most + 1)) + "}\n"]
+           "connect :: proc{" + ", ".join(f"connect_{n}" for n in range(most + 1)) + "}\n\n"
+           "// Ends the connection `connect(from, s, self, f)` made. The engine logs an error if there is none.\n"
+           "disconnect :: proc{" + ", ".join(f"disconnect_{n}" for n in range(most + 1)) + "}\n\n"
+           "// Whether `connect(from, s, self, f)` made a connection that still stands.\n"
+           "is_connected :: proc{" + ", ".join(f"is_connected_{n}" for n in range(most + 1)) + "}\n"]
     for n in range(most + 1):
         types = ", ".join(f"$A{i}" for i in range(n))
         values = "".join(f", a{i}: A{i}" for i in range(n))
@@ -1356,8 +1423,70 @@ def emit_signal_calls():
         out.append(f"\n@(private)\nconnect_{n} :: proc(from: $F, s: TypedSignal(proc({types})), self: ^$T, f: proc(^T{handler}), "
                    "flags := Object_ConnectFlags(0)) -> Error {\n"
                    "\treturn connect_hook(object_from(from), s.name, self, f, flags)\n}\n")
+        same = f"proc(from: $F, s: TypedSignal(proc({types})), self: ^$T, f: proc(^T{handler}))"
+        out.append(f"\n@(private)\ndisconnect_{n} :: {same} {{\n"
+                   "\tdisconnect_hook(object_from(from), s.name, self, f)\n}\n")
+        out.append(f"\n@(private)\nis_connected_{n} :: {same} -> bool {{\n"
+                   "\treturn is_connected_hook(object_from(from), s.name, self, f)\n}\n")
     return "".join(out)
 
+
+def emit_dynamic_calls():
+    """call / call_ret / call_deferred / call_group by name and rpc / rpc_id by proc, with plain Odin
+    values: one overload per number of values. See godot/dynamic.odin."""
+    most = MOST_PARAMS - 1
+    group = lambda name: ", ".join(f"{name}_{n}" for n in range(most + 1))
+    out = ["\n// Calls method `name` of `self`'s object, an Odin instance or an engine object, with plain Odin\n"
+           "// values, as GDScript's `obj.call(\"name\", values...)` does, and drops what it returns. The engine\n"
+           "// checks the values as the call runs, and logs an error when the method is missing or refuses\n"
+           "// one. A method Odin can name is better called as a proc, which the compiler checks.\n"
+           "call :: proc{" + group("call") + "}\n\n"
+           "// `call` for the method's result, a Variant the caller owns: read it, then destroy it.\n"
+           "call_ret :: proc{" + group("call_ret") + "}\n\n"
+           "// Calls once at the end of this frame, on the main thread, as GDScript's `call_deferred` does.\n"
+           "// `call_deferred(self, \"name\", values...)` calls a method of `self`'s object by name, with plain Odin\n"
+           "// values. `call_deferred(self, f, binds..)` calls the proc `f` with `self`, an Odin instance, and\n"
+           "// `call_deferred(f, binds..)` a plain proc; their Variants are all of `f`'s arguments and move in,\n"
+           "// as `callable`'s do. The engine skips the call if `self`'s object is freed first.\n"
+           "call_deferred :: proc{call_deferred_method, call_deferred_proc, " + group("call_deferred") + "}\n\n"
+           "// Calls method `name` of every node in `group` with plain Odin values, as GDScript's\n"
+           "// `get_tree().call_group(\"group\", \"name\", values...)` does. Nodes without the method are skipped.\n"
+           "call_group :: proc{" + group("call_group") + "}\n\n"
+           "// Calls RPC `f` of `self`'s node on every connected peer, as GDScript's `f.rpc(values...)` does.\n"
+           "// `f` is the proc `method` registered with an `rpc` mode, and returns nothing; the compiler checks\n"
+           "// the values against its parameters. The engine logs the error it answers.\n"
+           "rpc :: proc{" + group("rpc") + "}\n\n"
+           "// `rpc` on one peer: 1 is the server, and a negative id every peer but that one.\n"
+           "rpc_id :: proc{" + group("rpc_id") + "}\n"]
+    for n in range(most + 1):
+        out.append(emit_dynamic_arity(n))
+    return "".join(out)
+
+
+def emit_dynamic_arity(n):
+    """The forms of `emit_dynamic_calls` that take `n` values."""
+    plain = "".join(f", a{i}: $A{i}" for i in range(n))
+    typed = "".join(f", a{i}: A{i}" for i in range(n))
+    shape = "proc(^T" + "".join(f", $A{i}" for i in range(n)) + ")"
+    pack = f"\targs: [{n}]Variant = ---\n" if n else ""
+    pack += "".join(f"\tvariant_into(&args[{i}], a{i})\n" for i in range(n))
+    args = "args[:]" if n else "nil"
+    named = "self: $S, $name: string" + plain
+    forms = [
+        (f"call_{n}", named, "", f"\tret := dynamic_call(object_from(self), intern(name), {args})\n\tgde.variant_destroy(&ret)\n"),
+        (f"call_ret_{n}", named, " -> Variant", f"\treturn dynamic_call(object_from(self), intern(name), {args})\n"),
+        (f"call_deferred_{n}", named, "", f"\tdynamic_deferred(object_from(self), intern(name), {args})\n"),
+        (f"call_group_{n}", "tree: SceneTree, $group, $name: string" + plain, "",
+         f"\tdynamic_group(tree, intern(group), intern(name), {args})\n"),
+        (f"rpc_{n}", f"self: ^$T, $f: {shape}{typed}, loc := #caller_location", " -> Error", f"\treturn rpc_send(object_of(self), 0, rpc_slot(f), {args}, loc)\n"),
+        (f"rpc_id_{n}", f"self: ^$T, peer: i64, $f: {shape}{typed}, loc := #caller_location", " -> Error",
+         f"\treturn rpc_send(object_of(self), peer, rpc_slot(f), {args}, loc)\n"),
+    ]
+    out = []
+    for name, params, ret, body in forms:
+        checked = "@(private, require_results)" if name.startswith("call_ret") else "@(private)"
+        out.append(f"\n{checked}\n{name} :: proc \"contextless\" ({params}){ret} {{\n{pack}{body}}}\n")
+    return "".join(out)
 
 
 def emit_await_calls():

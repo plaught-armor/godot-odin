@@ -105,6 +105,7 @@ class Bag : RefCounted
   method fog_volume_done() -> Nil usage=6 flags=1
   method fog_volume_place(scenario: RID usage=6, red: RID usage=6, blue: RID usage=6) -> Nil usage=6 flags=1
   method follow(walker: Object class=Walker usage=6) -> bool usage=6 flags=1
+  method following(walker: Object class=Walker usage=6) -> int usage=6 flags=1
   method formatted(s: String usage=6, values: Nil usage=131078, placeholder: String usage=6) -> String usage=6 flags=1
   method formatted_name(n: StringName usage=6, values: Nil usage=131078, placeholder: String usage=6) -> String usage=6 flags=1
   method get_box() -> Object class=RefCounted usage=6 flags=5
@@ -121,6 +122,7 @@ class Bag : RefCounted
   method handle_mismatches() -> int usage=6 flags=33
   method has_marks(marks: int class=Bag.Mark usage=518) -> bool usage=6 flags=1
   method has_text(s: String usage=6, part: String usage=6) -> bool usage=6 flags=1
+  method hear(speaker: Object usage=6) -> bool usage=6 flags=1
   method instance_mismatches(mesh: RID usage=6, scenario: RID usage=6) -> int usage=6 flags=1
   method int_texts(numbers: PackedInt64Array usage=6, base: int usage=6, capitalize_hex: bool usage=6) -> PackedStringArray usage=6 flags=1
   method is_jump(name: StringName usage=6) -> bool usage=6 flags=1
@@ -231,6 +233,8 @@ class Bag : RefCounted
   method paths_done() -> int usage=6 flags=33
   method paths_place() -> Nil usage=6 flags=33
   method physics_mismatches(space_3d: RID usage=6, space_2d: RID usage=6) -> int usage=6 flags=1
+  method preload_wrong() -> bool usage=6 flags=1
+  method preloaded() -> Object class=Resource usage=6 flags=1
   method press_button(button: Object class=Button usage=6, on: bool usage=6) -> Nil usage=6 flags=1
   method proc_total() -> int usage=6 flags=33
   method products_2d(a: Transform2D usage=6, b: Transform2D usage=6, v: Vector2 usage=6, r: Rect2 usage=6, ps: PackedVector2Array usage=6, x: float usage=6) -> PackedInt64Array usage=6 flags=1
@@ -381,6 +385,7 @@ class Bag : RefCounted
   method typed_range(n: int usage=6) -> Array usage=6 flags=1
   method typed_shout(xs: Array usage=6) -> bool usage=6 flags=1
   method typed_words() -> Array usage=6 flags=1
+  method unfollow(walker: Object class=Walker usage=6) -> Nil usage=6 flags=1
   method variant_calls() -> int usage=6 flags=33
   method variant_ops() -> Array usage=6 flags=33
   method variant_utilities(cases: Array usage=6) -> Array usage=6 flags=1
@@ -434,7 +439,51 @@ class Blank : RefCounted
   method table() -> Dictionary usage=6 flags=1
   method writes() -> int usage=6 flags=1
   signal emptied() -> Nil usage=6 flags=1
+class Countdown : RefCounted
+  property start: int usage=6
+    get get_start set set_start
+  method _iter_get(at: Nil usage=131078) -> int usage=6 flags=1
+  method _iter_init(iter: Array usage=6) -> bool usage=6 flags=1
+  method _iter_next(iter: Array usage=6) -> bool usage=6 flags=1
+  method get_start() -> int usage=6 flags=5
+  method set_start(value: int usage=6) -> Nil usage=6 flags=1
 class ExamplePlugin : EditorPlugin (not instantiable)
+class FloorSpace : PhysicsDirectSpaceState3DExtension
+class Gauge : Resource
+  property level: int hint=1 "0,100" usage=6
+    get get_level set set_level
+  property label: String usage=6
+    get get_label set set_label
+  property curve: Object class=Curve hint=17 "Curve" usage=6
+    get get_curve set set_curve
+  property marks: Array hint=23 "2:" usage=6
+    get get_marks set set_marks
+  property target: Object class=Node hint=34 "Node" usage=0
+    get get_target set set_target
+  property any: Object class=Object usage=0
+    get get_any set set_any
+  property turn: Transform3D usage=6
+    get get_turn set set_turn
+  property runs: int usage=268435460
+    get get_runs set 
+  property was: String usage=268435460
+    get get_was set 
+  method get_any() -> Object class=Object usage=6 flags=5
+  method get_curve() -> Object class=Curve hint=17 "Curve" usage=6 flags=5
+  method get_label() -> String usage=6 flags=5
+  method get_level() -> int hint=1 "0,100" usage=6 flags=5
+  method get_marks() -> Array hint=31 "int" usage=6 flags=5
+  method get_runs() -> int usage=6 flags=5
+  method get_target() -> Object class=Node hint=34 "Node" usage=6 flags=5
+  method get_turn() -> Transform3D usage=6 flags=5
+  method get_was() -> String usage=6 flags=5
+  method set_any(value: Object class=Object usage=6) -> Nil usage=6 flags=1
+  method set_curve(value: Object class=Curve hint=17 "Curve" usage=6) -> Nil usage=6 flags=1
+  method set_label(value: String usage=6) -> Nil usage=6 flags=1
+  method set_level(value: int hint=1 "0,100" usage=6) -> Nil usage=6 flags=1
+  method set_marks(value: Array hint=31 "int" usage=6) -> Nil usage=6 flags=1
+  method set_target(value: Object class=Node hint=34 "Node" usage=6) -> Nil usage=6 flags=1
+  method set_turn(value: Transform3D usage=6) -> Nil usage=6 flags=1
 class Ghost : Node
   property seen: int usage=6
     get get_seen set set_seen
@@ -495,6 +544,8 @@ class Hints : RefCounted
   method set_secret(value: String hint=36 "" usage=6) -> Nil usage=6 flags=1
   method set_stance(value: int hint=2 "Swing 1:0,Item 2:1,A 2b:2,Hole Up:3" usage=6) -> Nil usage=6 flags=1
   method set_target(value: NodePath hint=26 "Button" usage=6) -> Nil usage=6 flags=1
+class LoopPacket : PacketPeerExtension
+class LoopStream : StreamPeerExtension
 class Looper : RefCounted
   method fill(a: Array usage=6, v: Nil usage=131078) -> Nil usage=6 flags=1
   method hook_on_temp() -> Callable usage=6 flags=1
@@ -790,6 +841,7 @@ class Taker : Node
   property act: Callable usage=6
     get get_act set set_act
   method both_callable() -> Callable usage=6 flags=1
+  method by_name(node: Object class=Node2D usage=6, list: Array usage=6) -> int usage=6 flags=1
   method dropped() -> int usage=6 flags=33
   method get_act() -> Callable usage=6 flags=5
   method get_dict() -> Dictionary usage=6 flags=5
@@ -803,6 +855,9 @@ class Taker : Node
   method ghost_callable() -> Callable usage=6 flags=1
   method listen() -> Nil usage=6 flags=1
   method node_callable() -> Callable usage=6 flags=1
+  method send_node(peer: int usage=6, node: Object class=Node usage=6) -> int usage=6 flags=1
+  method send_strings(list: Array hint=31 "String" usage=6) -> int usage=6 flags=1
+  method send_unlisted(node: Object class=Node usage=6) -> int usage=6 flags=1
   method set_act(value: Callable usage=6) -> Nil usage=6 flags=1
   method set_dict(value: Dictionary usage=6) -> Nil usage=6 flags=1
   method set_held(value: Object class=Node hint=34 "Node" usage=6) -> Nil usage=6 flags=1

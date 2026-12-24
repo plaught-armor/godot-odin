@@ -49,10 +49,8 @@ Other thread facts:
 // `context.temp_allocator` in one call.
 AUDIO_TEMP_MAX :: 64 * 1024
 
-// One stereo sample, the engine's AudioFrame.
-Audio_Frame :: struct {
-	left, right: f32,
-}
+// One stereo sample.
+Audio_Frame :: AudioFrame
 
 // The violation counts since the library loaded. All zero means every real-time call kept the
 // rules (as far as the bindings can see).

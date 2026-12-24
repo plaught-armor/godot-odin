@@ -53,17 +53,25 @@ rpcs :: proc(c: ^godot.Class(Walker)) {
 //@ docs/api/core.md 1 body
 }
 
-//@ docs/api/core.md 2 decls
+rpc_send :: proc(self: ^Walker) {
+//@ docs/api/core.md 2 body
+}
+
+calls_by_name :: proc(self: ^Walker, door, shape: godot.Node, tween: godot.Tween) {
+//@ docs/api/core.md 3 body
+}
+
+//@ docs/api/core.md 4 decls
 
 callables :: proc() {
-//@ docs/api/core.md 2 body
+//@ docs/api/core.md 4 body
 	_ = c
 }
 
-//@ docs/api/core.md 3 all
+//@ docs/api/core.md 5 all
 
 scene_path_again :: proc(self: ^Walker) {
-//@ docs/api/core.md 4 body
+//@ docs/api/core.md 6 body
 	_ = sprite
 }
 

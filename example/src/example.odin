@@ -75,8 +75,10 @@ register :: proc() {
 	register_walk()
 	register_api_check()
 	register_glyphs()
+	register_native()
 	register_blank()
 	register_audio()
+	register_gauge()
 }
 
 // Moves the walker along `direction` (normalised by the caller) for `time` seconds at its speed,

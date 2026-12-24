@@ -340,6 +340,21 @@ How an Odin type crosses to the engine, for parameters, returns and fields:
 | `^T` of a registered class | `Object` of that class |
 | `Variant` | any value |
 
+An engine virtual can also pass an address, which crosses as it is. Its `override_` proc names the
+type:
+
+| Odin | C | Example |
+|---|---|---|
+| `[^]T` | an array of `T`, whose length is another parameter | `[^]u8` in `_put_data`, `[^]godot.Glyph` in `_shaped_text_get_glyphs` |
+| `^T` | one value to set, nil when the engine does not want it | `^i32` for `r_received`, `^godot.PhysicsServer3DExtensionRayResult` for `r_result` |
+| `^[^]u8` | where to put the address of bytes you keep | `r_buffer` in `_get_packet` |
+| `rawptr` | `void*` | `r_results` in `_collide_shape` |
+
+The engine's native structures, such as `Glyph`, `CaretInfo`, `AudioFrame` and the results of the
+physics servers, are Odin structs with the engine's C layout. An array the engine passes as
+`const`, such as the `data` of `_put_data`, is read-only: Odin's types do not show it. A registered
+method cannot take any of these.
+
 Anything else, such as a slice or a map, has no engine type and fails to compile with
 `godot_odin: this Odin type has no Variant type`. Fields take `String`, not `string`: a field is
 stored in the engine's layout, and an Odin `string` field panics at register time.

@@ -297,6 +297,9 @@ register_extras :: proc() {
 	godot.method(b, "typed_bump", bag_typed_bump, {"xs"})
 	godot.method(b, "typed_shout", bag_typed_shout, {"xs"})
 	godot.method(b, "follow", bag_follow, {"walker"})
+	godot.method(b, "following", bag_following, {"walker"})
+	godot.method(b, "unfollow", bag_unfollow, {"walker"})
+	godot.method(b, "hear", bag_hear, {"speaker"})
 	godot.method(b, "watch_button", bag_watch_button, {"button"})
 	godot.method(b, "press_button", bag_press_button, {"button", "on"})
 	godot.method(b, "named", bag_named, {"s"})
@@ -328,6 +331,8 @@ register_extras :: proc() {
 	godot.method(b, "dict_loose", bag_dict_loose)
 	godot.method(b, "load_kinds", bag_load_kinds, {"path"})
 	godot.method(b, "load_speed", bag_load_speed, {"path"})
+	godot.method(b, "preloaded", bag_preloaded)
+	godot.method(b, "preload_wrong", bag_preload_wrong)
 	godot.method(b, "greet", bag_greet, {"name"})
 	godot.method(b, "kinds", bag_kinds, {"label"})
 	godot.method(b, "describe", bag_describe, {"node", "n"})
@@ -5639,6 +5644,33 @@ bag_follow :: proc(self: ^Bag, walker: ^Walker) -> bool {
 	return a == .OK && m == .OK
 }
 
+// How many of the two connections `bag_follow` makes stand.
+bag_following :: proc(self: ^Bag, walker: ^Walker) -> i64 {
+	if walker == nil { return 0 }
+	return i64(godot.is_connected(walker, arrived, self, bag_on_arrived)) + i64(godot.is_connected(walker, moved, self, bag_on_moved))
+}
+
+// Ends the connection to `walker`'s `arrived` that `bag_follow` made, if it stands, and leaves the
+// one to `moved`.
+bag_unfollow :: proc(self: ^Bag, walker: ^Walker) {
+	if walker == nil || !godot.is_connected(walker, arrived, self, bag_on_arrived) { return }
+	godot.disconnect(walker, arrived, self, bag_on_arrived)
+}
+
+// Connects the signal `spoken(n: int)` that `speaker`'s script declares to this bag, which adds `n`
+// to slot 0, and emits it once from Odin with 5. Answers whether it connected.
+bag_hear :: proc(self: ^Bag, speaker: godot.Object) -> bool {
+	if speaker == nil { return false }
+	spoken := godot.script_signal("spoken", proc(n: i64))
+	if godot.connect(speaker, spoken, self, bag_on_spoken) != .OK { return false }
+	godot.emit(speaker, spoken, 5)
+	return true
+}
+
+bag_on_spoken :: proc(self: ^Bag, n: i64) {
+	self.slots[0] += n
+}
+
 // Connects engine signals of `button` to this bag: BaseButton's `pressed`, which carries nothing and
 // adds 1 to slot 0; `toggled`, whose `toggled_on` sets slot 1 to 1 or -1; and Node's
 // `child_entered_tree`, whose node's instance id goes in slot 2. Answers whether all three connected.
@@ -5850,6 +5882,23 @@ bag_load_speed :: proc(self: ^Bag, path: string) -> f64 {
 	if w == nil { return -1 }
 	defer godot.release(godot.object_of(w))
 	return w.speed
+}
+
+// The Walker the project keeps in brisk_walker.tres, preloaded as its struct and as its class: both
+// are one resource, whichever call asks for it.
+bag_preloaded :: proc(self: ^Bag) -> godot.Resource {
+	w := godot.preload("res://brisk_walker.tres", walker_class)
+	r := godot.preload("res://brisk_walker.tres", godot.Resource)
+	if w == nil || godot.object_of(w) != godot.Object(r) { return nil }
+	return godot.share_object(r)
+}
+
+// Whether preloading a Walker as a Texture2D, and a file that is no resource, both give nil. Each logs
+// an error.
+bag_preload_wrong :: proc(self: ^Bag) -> bool {
+	t := godot.preload("res://brisk_walker.tres", godot.Texture2D)
+	r := godot.preload("res://project.godot", walker_class)
+	return t == nil && r == nil
 }
 
 // "hi, `name`" with its byte count: Odin strings in and out, copied at the call boundary.

@@ -70,6 +70,7 @@ func _initialize() -> void:
 	_check_objects()
 	_check_containers()
 	_check_field_twins()
+	await _check_by_name()
 	await _check_rpcs()
 	OS.remove_logger(_counter)
 	if _failures == 0:
@@ -686,12 +687,48 @@ func _check_rpcs() -> void:
 	await _check_rpc(client, server, &"take_scores", {"a": 1}, "dict")
 	await _check_rpc(client, server, &"take_scores", {5: 1}, REFUSED, 2)
 	await _check_rpc(client, server, &"take_roles", {"a": client}, REFUSED, _wrong_class + 1)
+	await _check_sent(server, "send_node", client.send_node.bind(1, null), "null")
+	await _check_sent(server, "send_strings", client.send_strings.bind(["a"]), "list")
+	var before: int = _counter.count()
+	_expect("send_unlisted", client.send_unlisted(null), ERR_UNCONFIGURED, _counter.count() - before, 1)
 	client_peer.close()
 	server_peer.close()
 	set_multiplayer(null, ^"/root/Server")
 	set_multiplayer(null, ^"/root/Client")
 	server.get_parent().free()
 	client.get_parent().free()
+
+
+# An RPC that Odin sends by its proc, checked where it arrives.
+func _check_sent(server: Taker, what: String, send: Callable, want: String) -> void:
+	server.saw = "-"
+	var before: int = _counter.count()
+	var error: Error = send.call()
+	for i: int in 300:
+		await process_frame
+		if server.saw != "-" or _counter.count() != before:
+			break
+	_expect(what, [error, server.saw], [OK, want], _counter.count() - before, 0)
+
+
+# Methods and properties Odin reaches by name with plain values.
+func _check_by_name() -> void:
+	var taker: Taker = Taker.new()
+	var node: Node2D = Node2D.new()
+	get_root().add_child(node)
+	await process_frame # The root is in the tree from the first frame.
+	var before: int = _counter.count()
+	var list: Array = [1, "two"]
+	_expect("by_name", taker.by_name(node, list), 5, _counter.count() - before, 0)
+	_expect("by_name now", [node.name, node.get_meta(&"list"), node.get_meta(&"grouped") == taker], [&"Renamed", list, true], 0, 0)
+	_expect("by_name is late", [node.has_meta(&"late"), node.z_index], [false, 0], 0, 0)
+	for i: int in 300:
+		await process_frame
+		if node.position.x == 40.0:
+			break
+	_expect("by_name later", [node.get_meta(&"late"), node.z_index, node.position.x], [Vector2(1, 2), 7, 40.0], _counter.count() - before, 0)
+	node.free()
+	taker.free()
 
 
 func _check_rpc(client: Taker, server: Taker, method: StringName, v: Variant, want: String, errors: int = 1) -> void:
