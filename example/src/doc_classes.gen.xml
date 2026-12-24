@@ -668,6 +668,15 @@
 		<method name="follow">
 			<description>Connects [code]walker[/code]'s typed signals [code]arrived[/code] and [code]moved[/code] to this bag, which keeps what they carry in slots 1 to 3. Answers whether both connected.</description>
 		</method>
+		<method name="following">
+			<description>How many of the two connections [code]bag_follow[/code] makes stand.</description>
+		</method>
+		<method name="unfollow">
+			<description>Ends the connection to [code]walker[/code]'s [code]arrived[/code] that [code]bag_follow[/code] made, if it stands, and leaves the one to [code]moved[/code].</description>
+		</method>
+		<method name="hear">
+			<description>Connects the signal [code]spoken(n: int)[/code] that [code]speaker[/code]'s script declares to this bag, which adds [code]n[/code] to slot 0, and emits it once from Odin with 5. Answers whether it connected.</description>
+		</method>
 		<method name="watch_button">
 			<description>Connects engine signals of [code]button[/code] to this bag: BaseButton's [code]pressed[/code], which carries nothing and adds 1 to slot 0; [code]toggled[/code], whose [code]toggled_on[/code] sets slot 1 to 1 or -1; and Node's [code]child_entered_tree[/code], whose node's instance id goes in slot 2. Answers whether all three connected.</description>
 		</method>

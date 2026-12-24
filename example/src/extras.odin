@@ -5648,15 +5648,17 @@ bag_following :: proc(self: ^Bag, walker: ^Walker) -> i64 {
 	return i64(godot.is_connected(walker, arrived, self, bag_on_arrived)) + i64(godot.is_connected(walker, moved, self, bag_on_moved))
 }
 
-// Ends the connection to `walker`'s `arrived` that `bag_follow` made, and leaves the one to `moved`.
+// Ends the connection to `walker`'s `arrived` that `bag_follow` made, if it stands, and leaves the
+// one to `moved`.
 bag_unfollow :: proc(self: ^Bag, walker: ^Walker) {
-	if walker == nil { return }
+	if walker == nil || !godot.is_connected(walker, arrived, self, bag_on_arrived) { return }
 	godot.disconnect(walker, arrived, self, bag_on_arrived)
 }
 
 // Connects the signal `spoken(n: int)` that `speaker`'s script declares to this bag, which adds `n`
 // to slot 0, and emits it once from Odin with 5. Answers whether it connected.
 bag_hear :: proc(self: ^Bag, speaker: godot.Object) -> bool {
+	if speaker == nil { return false }
 	spoken := godot.script_signal("spoken", proc(n: i64))
 	if godot.connect(speaker, spoken, self, bag_on_spoken) != .OK { return false }
 	godot.emit(speaker, spoken, 5)

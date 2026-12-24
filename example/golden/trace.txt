@@ -76,6 +76,7 @@ class Bag
   find_text("Ab, cd ef", "Ab, cd ef", 3) = -1
   float_texts(PackedFloat64Array(1.5, -2, 3.25), 3) = PackedStringArray("1.5", "-2.0", "3.25")
   follow(<Walker>) = true
+  following(<Walker>) = 0
   formatted("Ab, cd ef", 7, "Ab, cd ef") = "Ab, cd ef"
   formatted_name(&"jump", 7, "Ab, cd ef") = "jump"
   get_box() = <RefCounted>
@@ -92,6 +93,7 @@ class Bag
   handle_mismatches() = 0
   has_marks(3) = true
   has_text("Ab, cd ef", "Ab, cd ef") = true
+  hear(null) = false
   instance_mismatches(RID(), RID()) = 46
   int_texts(PackedInt64Array(1, -2, 3), 3, true) = PackedStringArray("1", "-2", "10")
   is_jump(&"jump") = true
@@ -262,7 +264,8 @@ class Bag
   typed_range(3) = Array[int](0, 1, 2)
   typed_shout(Array(1, 2, 3)) = false
   typed_words() = Array[String]("a", "bc")
-  variant_calls() = 321
+  unfollow(<Walker>) = null
+  variant_calls() = 324
   variant_ops() = Array(7, true, false, 60, true, 2, 0, true, "AB", true, false, Color(1, 0, 0, 1), true, false, true, false, true, true, false, 2.0, true, false, Vector2(5, 2), true, 20, true, true, false, false, true, true, 5.0, Array(1), Array(5.0), false, true, "(5.0, 2.0)", 5863208, 5863208, true, false, true)
   variant_utilities(Array(1, 2, 3)) = Array(null, null, null)
   variants_counted(PackedStringArray("Ab", "c d", "12")) = true
