@@ -24,8 +24,10 @@ generate_normals           :: godot.surface_tool_generate_normals
 generate_tangents          :: godot.surface_tool_generate_tangents
 get_aabb                   :: godot.surface_tool_get_aabb
 get_custom_format          :: godot.surface_tool_get_custom_format
+get_index_count            :: godot.surface_tool_get_index_count
 get_primitive_type         :: godot.surface_tool_get_primitive_type
 get_skin_weight_count      :: godot.surface_tool_get_skin_weight_count
+get_vertex_count           :: godot.surface_tool_get_vertex_count
 index                      :: godot.surface_tool_index
 optimize_indices_for_cache :: godot.surface_tool_optimize_indices_for_cache
 set_bones                  :: godot.surface_tool_set_bones

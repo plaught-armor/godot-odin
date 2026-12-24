@@ -6397,6 +6397,16 @@ atlas_texture_has_filter_clip :: proc "contextless" (self: AtlasTexture) -> bool
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret != 0
 }
+audio_bus_layout_generate_from_server_bus_layout :: proc "contextless" (self: AudioBusLayout) {
+	@(static) __mb_word: gde.MethodBindPtr
+	__mb := method_bind_once(&__mb_word, "AudioBusLayout", "generate_from_server_bus_layout", 3218959716)
+	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, nil)
+}
+audio_bus_layout_set_server_bus_layout :: proc "contextless" (self: AudioBusLayout) {
+	@(static) __mb_word: gde.MethodBindPtr
+	__mb := method_bind_once(&__mb_word, "AudioBusLayout", "set_server_bus_layout", 3218959716)
+	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, nil)
+}
 audio_effect_amplify_set_volume_db :: proc "contextless" (self: AudioEffectAmplify, volume: f64) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "AudioEffectAmplify", "set_volume_db", 373806689)
@@ -17315,6 +17325,20 @@ char_fx_transform_set_outline :: proc "contextless" (self: CharFXTransform, outl
 	__args := [1]gde.ConstTypePtr{&__a_outline}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
+char_fx_transform_is_shadow :: proc "contextless" (self: CharFXTransform) -> bool {
+	@(static) __mb_word: gde.MethodBindPtr
+	__mb := method_bind_once(&__mb_word, "CharFXTransform", "is_shadow", 2240911060)
+	__ret: u8
+	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
+	return __ret != 0
+}
+char_fx_transform_set_shadow :: proc "contextless" (self: CharFXTransform, shadow: bool) {
+	@(static) __mb_word: gde.MethodBindPtr
+	__mb := method_bind_once(&__mb_word, "CharFXTransform", "set_shadow", 2586408642)
+	__a_shadow := u8(shadow)
+	__args := [1]gde.ConstTypePtr{&__a_shadow}
+	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
+}
 char_fx_transform_get_offset :: proc "contextless" (self: CharFXTransform) -> Vector2 {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "CharFXTransform", "get_offset", 1497962370)
@@ -17426,6 +17450,48 @@ char_fx_transform_set_font :: proc "contextless" (self: CharFXTransform, font: R
 	__mb := method_bind_once(&__mb_word, "CharFXTransform", "set_font", 2722037293)
 	__a_font := transmute([1]uintptr)font
 	__args := [1]gde.ConstTypePtr{&__a_font}
+	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
+}
+char_fx_transform_get_font_size :: proc "contextless" (self: CharFXTransform) -> i64 {
+	@(static) __mb_word: gde.MethodBindPtr
+	__mb := method_bind_once(&__mb_word, "CharFXTransform", "get_font_size", 3905245786)
+	__ret: i64
+	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
+	return __ret
+}
+char_fx_transform_set_font_size :: proc "contextless" (self: CharFXTransform, font_size: i64) {
+	@(static) __mb_word: gde.MethodBindPtr
+	__mb := method_bind_once(&__mb_word, "CharFXTransform", "set_font_size", 1286410249)
+	__a_font_size := font_size
+	__args := [1]gde.ConstTypePtr{&__a_font_size}
+	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
+}
+char_fx_transform_get_outline_size :: proc "contextless" (self: CharFXTransform) -> i64 {
+	@(static) __mb_word: gde.MethodBindPtr
+	__mb := method_bind_once(&__mb_word, "CharFXTransform", "get_outline_size", 3905245786)
+	__ret: i64
+	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
+	return __ret
+}
+char_fx_transform_set_outline_size :: proc "contextless" (self: CharFXTransform, outline_size: i64) {
+	@(static) __mb_word: gde.MethodBindPtr
+	__mb := method_bind_once(&__mb_word, "CharFXTransform", "set_outline_size", 1286410249)
+	__a_outline_size := outline_size
+	__args := [1]gde.ConstTypePtr{&__a_outline_size}
+	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
+}
+char_fx_transform_get_shadow_offset :: proc "contextless" (self: CharFXTransform) -> Vector2 {
+	@(static) __mb_word: gde.MethodBindPtr
+	__mb := method_bind_once(&__mb_word, "CharFXTransform", "get_shadow_offset", 3341600327)
+	__ret: Vector2
+	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
+	return __ret
+}
+char_fx_transform_set_shadow_offset :: proc "contextless" (self: CharFXTransform, shadow_offset: Vector2) {
+	@(static) __mb_word: gde.MethodBindPtr
+	__mb := method_bind_once(&__mb_word, "CharFXTransform", "set_shadow_offset", 743155724)
+	__a_shadow_offset := shadow_offset
+	__args := [1]gde.ConstTypePtr{&__a_shadow_offset}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
 }
 character_body2d_move_and_slide :: proc "contextless" (self: CharacterBody2D) -> bool {
@@ -68627,6 +68693,13 @@ open_xr_spatial_context_persistence_config_get_persistence_contexts :: proc "con
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
+open_xr_spatial_entity_extension_supports_archetypes :: proc "contextless" (self: OpenXRSpatialEntityExtension) -> bool {
+	@(static) __mb_word: gde.MethodBindPtr
+	__mb := method_bind_once(&__mb_word, "OpenXRSpatialEntityExtension", "supports_archetypes", 36873697)
+	__ret: u8
+	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
+	return __ret != 0
+}
 open_xr_spatial_entity_extension_supports_capability :: proc "contextless" (self: OpenXRSpatialEntityExtension, capability: OpenXRSpatialEntityExtension_Capability) -> bool {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "OpenXRSpatialEntityExtension", "supports_capability", 1940837202)
@@ -68747,6 +68820,15 @@ open_xr_spatial_entity_extension_get_spatial_snapshot_context :: proc "contextle
 	__a_spatial_snapshot := transmute([1]uintptr)spatial_snapshot
 	__args := [1]gde.ConstTypePtr{&__a_spatial_snapshot}
 	__ret: RID
+	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
+	return __ret
+}
+open_xr_spatial_entity_extension_get_snapshot_archetypes :: proc "contextless" (self: OpenXRSpatialEntityExtension, spatial_snapshot: RID) -> TypedDictionary(i64, Array) {
+	@(static) __mb_word: gde.MethodBindPtr
+	__mb := method_bind_once(&__mb_word, "OpenXRSpatialEntityExtension", "get_snapshot_archetypes", 3192676292)
+	__a_spatial_snapshot := transmute([1]uintptr)spatial_snapshot
+	__args := [1]gde.ConstTypePtr{&__a_spatial_snapshot}
+	__ret: TypedDictionary(i64, Array)
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
 	return __ret
 }
@@ -68963,6 +69045,20 @@ open_xr_spatial_entity_tracker_signal_spatial_tracking_state_changed :: proc "co
 	@(static) __sn: u64
 	return {engine_signal(&__sn, "OpenXRSpatialEntityTracker", "spatial_tracking_state_changed")}
 }
+open_xr_spatial_filter_archetype_set_archetype_id :: proc "contextless" (self: OpenXRSpatialFilterArchetype, archetype_id: i64) {
+	@(static) __mb_word: gde.MethodBindPtr
+	__mb := method_bind_once(&__mb_word, "OpenXRSpatialFilterArchetype", "set_archetype_id", 1286410249)
+	__a_archetype_id := archetype_id
+	__args := [1]gde.ConstTypePtr{&__a_archetype_id}
+	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
+}
+open_xr_spatial_filter_archetype_get_archetype_id :: proc "contextless" (self: OpenXRSpatialFilterArchetype) -> i64 {
+	@(static) __mb_word: gde.MethodBindPtr
+	__mb := method_bind_once(&__mb_word, "OpenXRSpatialFilterArchetype", "get_archetype_id", 3905245786)
+	__ret: i64
+	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
+	return __ret
+}
 open_xr_spatial_marker_tracking_capability_is_qrcode_supported :: proc "contextless" (self: OpenXRSpatialMarkerTrackingCapability) -> bool {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "OpenXRSpatialMarkerTrackingCapability", "is_qrcode_supported", 2240911060)
@@ -69138,6 +69234,15 @@ open_xr_structure_base_get_next :: proc "contextless" (self: OpenXRStructureBase
 	__ret: OpenXRStructureBase
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
+}
+open_xr_structure_base_has_structure_type :: proc "contextless" (self: OpenXRStructureBase, structure_type: i64) -> bool {
+	@(static) __mb_word: gde.MethodBindPtr
+	__mb := method_bind_once(&__mb_word, "OpenXRStructureBase", "has_structure_type", 3067735520)
+	__a_structure_type := structure_type
+	__args := [1]gde.ConstTypePtr{&__a_structure_type}
+	__ret: u8
+	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], &__ret)
+	return __ret != 0
 }
 optimized_translation_generate :: proc "contextless" (self: OptimizedTranslation, from: Translation) -> bool {
 	@(static) __mb_word: gde.MethodBindPtr
@@ -97863,6 +97968,20 @@ spring_bone_collision_capsule3d_get_mid_height :: proc "contextless" (self: Spri
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
+spring_bone_collision_capsule3d_set_collide_mode :: proc "contextless" (self: SpringBoneCollisionCapsule3D, collide_mode: SpringBoneCollision3D_CollideMode) {
+	@(static) __mb_word: gde.MethodBindPtr
+	__mb := method_bind_once(&__mb_word, "SpringBoneCollisionCapsule3D", "set_collide_mode", 717252161)
+	__a_collide_mode := collide_mode
+	__args := [1]gde.ConstTypePtr{&__a_collide_mode}
+	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
+}
+spring_bone_collision_capsule3d_get_collide_mode :: proc "contextless" (self: SpringBoneCollisionCapsule3D) -> SpringBoneCollision3D_CollideMode {
+	@(static) __mb_word: gde.MethodBindPtr
+	__mb := method_bind_once(&__mb_word, "SpringBoneCollisionCapsule3D", "get_collide_mode", 4276497290)
+	__ret: SpringBoneCollision3D_CollideMode
+	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
+	return __ret
+}
 spring_bone_collision_capsule3d_set_inside :: proc "contextless" (self: SpringBoneCollisionCapsule3D, enabled: bool) {
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "SpringBoneCollisionCapsule3D", "set_inside", 2586408642)
@@ -97888,6 +98007,20 @@ spring_bone_collision_sphere3d_get_radius :: proc "contextless" (self: SpringBon
 	@(static) __mb_word: gde.MethodBindPtr
 	__mb := method_bind_once(&__mb_word, "SpringBoneCollisionSphere3D", "get_radius", 1740695150)
 	__ret: f64
+	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
+	return __ret
+}
+spring_bone_collision_sphere3d_set_collide_mode :: proc "contextless" (self: SpringBoneCollisionSphere3D, collide_mode: SpringBoneCollision3D_CollideMode) {
+	@(static) __mb_word: gde.MethodBindPtr
+	__mb := method_bind_once(&__mb_word, "SpringBoneCollisionSphere3D", "set_collide_mode", 717252161)
+	__a_collide_mode := collide_mode
+	__args := [1]gde.ConstTypePtr{&__a_collide_mode}
+	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
+}
+spring_bone_collision_sphere3d_get_collide_mode :: proc "contextless" (self: SpringBoneCollisionSphere3D) -> SpringBoneCollision3D_CollideMode {
+	@(static) __mb_word: gde.MethodBindPtr
+	__mb := method_bind_once(&__mb_word, "SpringBoneCollisionSphere3D", "get_collide_mode", 4276497290)
+	__ret: SpringBoneCollision3D_CollideMode
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
 	return __ret
 }
@@ -100690,6 +100823,20 @@ surface_tool_begin :: proc "contextless" (self: SurfaceTool, primitive: Mesh_Pri
 	__a_primitive := primitive
 	__args := [1]gde.ConstTypePtr{&__a_primitive}
 	gde.object_method_bind_ptrcall(__mb, rawptr(self), &__args[0], nil)
+}
+surface_tool_get_vertex_count :: proc "contextless" (self: SurfaceTool) -> i64 {
+	@(static) __mb_word: gde.MethodBindPtr
+	__mb := method_bind_once(&__mb_word, "SurfaceTool", "get_vertex_count", 3905245786)
+	__ret: i64
+	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
+	return __ret
+}
+surface_tool_get_index_count :: proc "contextless" (self: SurfaceTool) -> i64 {
+	@(static) __mb_word: gde.MethodBindPtr
+	__mb := method_bind_once(&__mb_word, "SurfaceTool", "get_index_count", 3905245786)
+	__ret: i64
+	gde.object_method_bind_ptrcall(__mb, rawptr(self), nil, &__ret)
+	return __ret
 }
 surface_tool_add_vertex :: proc "contextless" (self: SurfaceTool, vertex: Vector3) {
 	@(static) __mb_word: gde.MethodBindPtr
