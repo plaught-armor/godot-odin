@@ -235,6 +235,7 @@ Packet_Type :: enum u8 {
 	Refuse,
 	Data,
 	Disconnect,
+	Punch, // opens a way through a NAT before there is a connection; for Side, never for an endpoint itself
 }
 
 Refuse_Reason :: enum u8 {
@@ -280,6 +281,15 @@ Event :: struct {
 	// put in the token, valid until the callback returns.
 	player:  u64,
 	token:   []u8,
+}
+
+// Who else uses this endpoint's socket (Endpoint.side): on_packet gets every datagram from addr, and
+// every Punch packet, and this endpoint does not. A second endpoint, on a .Shared transport, gets
+// its datagrams that way (feed). on_packet runs inside poll; the datagram is valid until it returns.
+Side :: struct {
+	addr:      transport.Addr, // as transport.dial_addr gives it
+	on_packet: proc(user: rawptr, d: ^transport.Datagram), // nil for no side
+	user:      rawptr,
 }
 
 // How a short-form data packet carries its seq. Fixed at open; see data_in.
@@ -524,6 +534,7 @@ Endpoint :: struct {
 	has_ticket: bool,
 	grants:     []Grant, // server, Config.tokens: per connection slot
 	used:       Used_Tokens,
+	side:       Side, // set it between polls
 	token_logged: bit_set[Refuse_Reason; u16],
 }
 
@@ -960,11 +971,37 @@ poll :: proc(e: ^Endpoint, now_ns: i64) {
 		}
 	}
 	tx_flush(e)
+	poll_end(e)
+}
+
+@(private)
+poll_end :: proc(e: ^Endpoint) {
 	e.polling = false
 	if e.closing {
 		e.closing = false
-		close(e, now_ns)
+		close(e, e.now)
 	}
+}
+
+// One datagram for an endpoint on a .Shared transport, from its parent's Side.on_packet. Does with it
+// what poll does with those it receives itself; answers go out at the next poll. After a close in
+// one of its callbacks it does nothing.
+feed :: proc(e: ^Endpoint, d: ^transport.Datagram, now_ns: i64) {
+	if len(e.conns) == 0 { return }
+	check_thread(e)
+	assert(!e.polling, "wire: endpoint.feed: called in one of this endpoint's own callbacks")
+	e.now, e.polling = now_ns, true
+	packet_in(e, d)
+	poll_end(e)
+}
+
+// Queues one datagram that belongs to no connection, a Punch, from this endpoint's socket. It leaves at
+// the next flush or poll. `to` is as transport.dial_addr gives it.
+send_raw :: proc(e: ^Endpoint, to: transport.Addr, via: transport.Local, b: []u8, now_ns: i64) {
+	check_thread(e)
+	assert(len(b) <= transport.MTU_DEFAULT)
+	e.now = now_ns
+	raw_send(e, to, via, b)
 }
 
 // Sends what is queued without waiting for the next poll.
@@ -990,6 +1027,7 @@ send :: proc(e: ^Endpoint, h: Conn_Handle, channel: int, data: []u8, now_ns: i64
 @(private)
 packet_in :: proc(e: ^Endpoint, d: ^transport.Datagram) {
 	p := d.buf[:d.len]
+	if e.side.on_packet != nil && d.addr == e.side.addr { e.side.on_packet(e.side.user, d); return }
 	if len(p) > 0 && p[0] & DATA_MARK != 0 { data_in(e, d.addr, d.local, p); return }
 	if len(p) < 12 { e.stats.short += 1; return }
 	if p[0] != WIRE_VERSION { e.stats.bad_version += 1; return }
@@ -1000,6 +1038,9 @@ packet_in :: proc(e: ^Endpoint, d: ^transport.Datagram) {
 	case .Cookie, .Welcome, .Refuse:
 		if e.cfg.role != .Client { e.stats.bad_type += 1; return }
 		client_in(e, d.addr, p)
+	case .Punch:
+		if e.side.on_packet == nil { e.stats.bad_type += 1; return }
+		e.side.on_packet(e.side.user, d)
 	case .Data, .Disconnect: // never in a handshake packet's type byte
 		e.stats.bad_type += 1
 	case:
@@ -1686,7 +1727,7 @@ client_in :: proc(e: ^Endpoint, from: transport.Addr, p: []u8) {
 		// pending until then.
 		if pkt_begin(e, 0, .Data) { pkt_end(e) }
 		emit(e, {kind = .Connected, conn = handle_of(e, 0)})
-	case .Hello, .Data, .Disconnect:
+	case .Hello, .Data, .Disconnect, .Punch: // packet_in hands over none of these
 	}
 }
 

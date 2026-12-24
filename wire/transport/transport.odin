@@ -28,6 +28,7 @@ Backend :: enum u8 {
 	Udp,
 	Ring,
 	Uring,
+	Shared, // sends through another transport (Config.parent) and receives nothing: a second endpoint on one socket
 }
 
 MTU_DEFAULT :: 1200
@@ -93,6 +94,9 @@ Config :: struct {
 	// .Ring
 	link:     ^Ring_Link,
 	side:     int, // 0 or 1
+	// .Shared: open for as long as this one is, on the same thread, and not .Shared itself. It does the
+	// receiving, so its owner hands over what is for this one (endpoint.feed). Its conditioner applies.
+	parent:   ^Transport,
 	// either
 	cond:     Conditioner_Config,
 	log:      Log_Proc,
@@ -140,6 +144,7 @@ Transport :: struct {
 	udp:       Udp,
 	ring:      Ring_End,
 	uring:     Uring,
+	parent:    ^Transport, // .Shared
 	cond:      Conditioner,
 	stats:     Stats,
 }
@@ -164,6 +169,7 @@ open :: proc(t: ^Transport, cfg: Config, allocator: mem.Allocator) -> bool {
 	case .Udp:  ok = udp_open(t, cfg, nrx)
 	case .Ring: ok = ring_open(t, cfg, nrx)
 	case .Uring: ok = uring_open(t, cfg, nrx)
+	case .Shared: ok = shared_open(t, cfg)
 	}
 	if !ok { close(t) }
 	return ok
@@ -181,6 +187,7 @@ close :: proc(t: ^Transport) {
 	case .Udp:  udp_close(t)
 	case .Ring: ring_close(t)
 	case .Uring: uring_close(t)
+	case .Shared: t.parent = nil
 	}
 	cond_destroy(&t.cond, t.allocator)
 	delete(t.tx, t.allocator)
@@ -199,12 +206,50 @@ tx_begin :: proc(t: ^Transport, n: int) -> []Datagram {
 // Sends the first `k` datagrams of the last tx_begin. Returns how many left (or, with the
 // conditioner, were queued); the rest are dropped and counted.
 send_batch :: proc(t: ^Transport, k: int, now_ns: i64) -> int {
+	if t.backend == .Shared { return shared_send(t, t.tx[:k], now_ns) }
+	return send_datagrams(t, t.ring.held[:k] if t.backend == .Ring && !t.cond.enabled else t.tx[:k], now_ns)
+}
+
+@(private)
+send_datagrams :: #force_inline proc(t: ^Transport, dgs: []Datagram, now_ns: i64) -> int {
 	if t.cond.enabled {
-		queued := cond_push(&t.cond, t.tx[:k], now_ns, &t.stats)
+		queued := cond_push(&t.cond, dgs, now_ns, &t.stats)
 		cond_flush(t, now_ns)
 		return queued
 	}
-	return backend_send(t, t.tx[:k] if t.backend != .Ring else t.ring.held[:k])
+	return backend_send(t, dgs)
+}
+
+@(private)
+shared_open :: proc(t: ^Transport, cfg: Config) -> bool {
+	why := ""
+	switch p := cfg.parent; true {
+	case p == nil: why = "it has no parent"
+	case p.backend == .Shared: why = "its parent is .Shared too"
+	case len(p.tx) == 0: why = "its parent is not open"
+	case t.mtu > p.mtu: why = "its mtu is larger than its parent's"
+	case cfg.cond.enabled: why = "its parent's conditioner applies, not one of its own"
+	}
+	if why != "" {
+		logf(t.log, .Error, "wire: transport.open: a .Shared transport did not open: %s", why)
+		return false
+	}
+	t.parent = cfg.parent
+	return true
+}
+
+// From this transport's own buffers: the parent's may hold a batch its owner has not sent yet.
+@(private)
+shared_send :: proc(t: ^Transport, dgs: []Datagram, now_ns: i64) -> int {
+	sent := 0
+	for at := 0; at < len(dgs); at += len(t.parent.tx) {
+		sent += send_datagrams(t.parent, dgs[at:min(at + len(t.parent.tx), len(dgs))], now_ns)
+	}
+	for d in dgs { t.stats.tx_bytes += d.len }
+	t.stats.tx_datagrams += sent
+	t.stats.tx_dropped += len(dgs) - sent
+	t.stats.tx_calls += 1
+	return sent
 }
 
 // The datagrams that arrived, valid until recv_done. Runs a conditioner's due deliveries first.
@@ -218,6 +263,7 @@ recv_batch :: proc(t: ^Transport, now_ns: i64) -> []Datagram {
 	case .Udp:  t.rx_n = udp_recv(t)
 	case .Ring: t.rx_n = ring_recv(t); t.rx_raw = t.rx_n
 	case .Uring: t.rx_n = uring_recv(t)
+	case .Shared: t.rx_n = 0
 	}
 	return t.rx[:t.rx_n]
 }
@@ -242,6 +288,7 @@ backend_send :: proc(t: ^Transport, dgs: []Datagram) -> int {
 			return 0
 		}
 		return udp_send(t, dgs)
+	case .Shared: // send_batch takes shared_send, and a parent is never .Shared
 	}
 	return 0
 }

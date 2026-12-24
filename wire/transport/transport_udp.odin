@@ -96,6 +96,7 @@ local :: proc(t: ^Transport) -> Addr {
 // IPv6 socket its mapped form (::ffff:a.b.c.d), which is how the kernel names the sender. ok is
 // false, with an error logged, when this socket cannot reach a at all.
 dial_addr :: proc(t: ^Transport, a: Addr) -> (to: Addr, ok: bool) {
+	if t.backend == .Shared { return dial_addr(t.parent, a) }
 	u := &t.udp
 	if !u.opened { return a, true } // the Ring has no addresses
 	if a.v6 && link_local(a.ip) {
