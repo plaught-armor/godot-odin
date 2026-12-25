@@ -270,7 +270,8 @@ runtime.
 
 ## License
 
-MIT. See `LICENSE`.
+MIT. See `LICENSE`. Some parts are ported from Godot and other projects, whose notices are in
+[`THIRD_PARTY.md`](THIRD_PARTY.md).
 
 The banner above and the repository's social preview image use the Godot logo by Andrea Calabró,
 licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), and the Odin logo from the
