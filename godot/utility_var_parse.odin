@@ -635,6 +635,7 @@ var_b64 :: #force_inline proc "contextless" (c: rune) -> i32 {
 
 // The size mbedtls_base64_decode gives `chars`, false where it refuses them. Spaces may only end
 // the text or come before a line break, and up to two '=' only end the digits.
+// This proc and the next are ported from Mbed TLS and changed: see THIRD_PARTY.md.
 var_base64_size :: proc "contextless" (chars: []rune) -> (int, bool) {
 	n, equals := 0, 0
 	for i := 0; i < len(chars); i += 1 {
