@@ -1,0 +1,8 @@
+WARNING: odin: Netsync.set_budget: connection 0: 60 bytes a second is 1 a tick, under the 36 bytes of the largest entity; raised to it
+   at: set_budget (godot/Netsync/Netsync.odin)
+WARNING: plain: a warning with a cause (the cause)
+   at: log_each (example/plain/src/main.odin)
+ERROR: odin: Netsync.set_view: kind 0 is not culled (server_interest)
+   at: culled (godot/Netsync/Netsync.odin)
+ERROR: plain: an error with a cause (the cause)
+   at: log_each (example/plain/src/main.odin)

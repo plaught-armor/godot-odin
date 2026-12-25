@@ -272,7 +272,20 @@ if ! diff -u src/gen_codec.odin "$scratch/codec/example_gen_codec.odin"; then ec
 # and the predicted ship's, from Pred_Ship, Pred_Move and Pred_Note in src/netsync_predict.odin.
 "$scratch/codecgen" src --out "$scratch/codec/example_gen_pred_codec.odin" --package example --prefix pship_ --state Pred_Ship --input Pred_Move --message Pred_Note --seed 0x7072 >/dev/null
 if ! diff -u src/gen_pred_codec.odin "$scratch/codec/example_gen_pred_codec.odin"; then echo "codec golden src/gen_pred_codec.odin: FAIL rerun tools/codecgen"; exit 1; fi
+# and the plain server's, from Unit and Crate in plain/src/main.odin.
+"$scratch/codecgen" plain/src --out "$scratch/codec/example_gen_plain_codec.odin" --package plain --prefix plain_ --state Unit --state Crate --seed 0x706c >/dev/null
+if ! diff -u plain/src/gen_codec.odin "$scratch/codec/example_gen_plain_codec.odin"; then echo "codec golden plain/src/gen_codec.odin: FAIL rerun tools/codecgen"; exit 1; fi
 echo "codec golden: PASS"
+# godot/Netsync in a program with no engine: a server and 160 clients over real sockets. Its stderr
+# holds the warnings and errors it raises on purpose, without the repo's path and the line numbers.
+odin build plain/src -out:"$scratch/plain" -o:speed -collection:wire=../wire
+if ! "$scratch/plain" "$scratch" >"$scratch/plain.out" 2>"$scratch/plain.err"; then
+	tail -20 "$scratch/plain.out" "$scratch/plain.err"
+	echo "plain server: FAIL"
+	exit 1
+fi
+sed -E "s|\($(realpath ..)/|(|; s/:[0-9]+\)\$/)/" "$scratch/plain.err" >"$scratch/plain.txt"
+golden plain "$scratch/plain.txt"
 # Types codecgen refuses: each case is the error it prints, then a package's source.
 bad_msgs=(
 	'contains itself|Bad :: struct { next: []Bad `wire:"max=4"` }'

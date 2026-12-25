@@ -110,6 +110,7 @@ client_monitors :: proc(m: ^Monitors, c: ^Client, e: ^endpoint.Endpoint, now_ns:
 
 @(private, require_results)
 monitors_add :: proc(m: ^Monitors, which: bit_set[Monitor], now_ns: i64, group: string, allocator: mem.Allocator) -> bool {
+	assert(godot.library != nil, "odin: Netsync: monitors are the engine's, and no engine loaded this program")
 	assert(godot.on_main_thread(), "odin: Netsync: monitors are added on the main thread")
 	m.allocator = allocator
 	err1, err2: mem.Allocator_Error
@@ -255,9 +256,11 @@ client_record :: proc(r: ^inspect.Recorder, c: ^Client, e: ^endpoint.Endpoint, p
 	return inspect.record_open(r, record_path(path), e, set, now_ns, c.allocator)
 }
 
-// path as the operating system knows it, in temp memory.
+// path as the operating system knows it, in temp memory. Without an engine there is no res:// or
+// user://, and path is that already.
 @(private)
 record_path :: proc(path: string) -> string {
+	if godot.library == nil { return path }
 	given := godot.string_of(path)
 	defer godot.destroy[.STRING](&given)
 	global := godot.project_settings_globalize_path(godot.project_settings_singleton(), given)
