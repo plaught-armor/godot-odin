@@ -60,6 +60,8 @@ run_group :: proc($f: $P, data: ^$D, count: int, tasks := -1, high_priority := f
 // chunks too, and `high_priority` is ignored: the helpers are always high priority. While it waits
 // for them, this thread may run other queued tasks, so hold no lock across the call. Tasks started
 // this way nest at most MAX_NESTED deep: further down, this thread takes every chunk.
+//
+// Where no engine loaded the package there is no pool: this thread takes every chunk, in order.
 parallel_for :: proc($f: $P, data: ^$D, count, chunk: int, tasks := -1, high_priority := false, description := "") where intrinsics.type_is_proc(P) {
 	run :: proc(c: ^Chunks, k: int) {
 		begin := k * c.chunk
@@ -83,6 +85,10 @@ parallel_for :: proc($f: $P, data: ^$D, count, chunk: int, tasks := -1, high_pri
 	c := Chunks{data = data, count = count, chunk = chunk}
 	if chunks == 1 {
 		run(&c, 0)
+		return
+	}
+	if library == nil {
+		for k in 0 ..< chunks { run(&c, k) }
 		return
 	}
 	if on_pool_thread() {

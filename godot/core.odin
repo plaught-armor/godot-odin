@@ -681,19 +681,42 @@ raw_error_with_message_ptr := raw_error_with_message_checked
 @(private)
 raw_error_checked :: proc "contextless" (description, function, file: cstring, line: i32, notify: gde.Bool) {
 	if realtime_refused() { return }
+	if gde.print_error == nil {
+		log_plain("ERROR: ", description, nil, function, file, line)
+		return
+	}
 	gde.print_error(description, function, file, line, notify)
 }
 
 @(private)
 raw_warning_checked :: proc "contextless" (description, function, file: cstring, line: i32, notify: gde.Bool) {
 	if realtime_refused() { return }
+	if gde.print_warning == nil {
+		log_plain("WARNING: ", description, nil, function, file, line)
+		return
+	}
 	gde.print_warning(description, function, file, line, notify)
 }
 
 @(private)
 raw_error_with_message_checked :: proc "contextless" (description, message, function, file: cstring, line: i32, notify: gde.Bool) {
 	if realtime_refused() { return }
+	if gde.print_error_with_message == nil {
+		log_plain("ERROR: ", message, description, function, file, line)
+		return
+	}
 	gde.print_error_with_message(description, message, function, file, line, notify)
+}
+
+// A line of the engine's log where no engine loaded this package, as in a server that is a plain
+// program: on stderr, in the engine's own layout. `cause` is nil for none.
+@(private)
+log_plain :: #force_no_inline proc "contextless" (kind: string, text, cause, function, file: cstring, line: i32) {
+	runtime.print_strings(kind, string(text))
+	if cause != nil { runtime.print_strings(" (", string(cause), ")") }
+	runtime.print_strings("\n   at: ", string(function), " (", string(file), ":")
+	runtime.print_i64(i64(line))
+	runtime.print_string(")\n")
 }
 
 // Logs why the engine refused a call made with Variants: the text GDScript stops with. `label` is
@@ -941,9 +964,14 @@ temp_used :: proc "contextless" () -> i64 {
 }
 
 // Prints a formatted line to the engine's output, as GDScript's `print` does: stdout and the
-// editor's Output panel. `fmt.println` reaches stdout only.
+// editor's Output panel. `fmt.println` reaches stdout only. So does this where no engine loaded the
+// package, as in a server that is a plain program.
 print :: proc(format: string, args: ..any) {
 	if realtime_refused() { return }
+	if library == nil {
+		fmt.printfln(format, ..args)
+		return
+	}
 	s := string_of(fmt.tprintf(format, ..args))
 	defer destroy[.STRING](&s)
 	v := variant(s)
@@ -953,12 +981,15 @@ print :: proc(format: string, args: ..any) {
 
 // Logs a formatted warning in the engine's log and editor, as `push_warning` does. The text is
 // what the log shows. A `cause`, such as the check that failed, goes beside it, where a Logger
-// and the editor's Errors panel see it.
+// and the editor's Errors panel see it. Where no engine loaded the package, as in a server that is
+// a plain program, this and `error` write to stderr.
 warn :: proc(format: string, args: ..any, cause := "", loc := #caller_location) {
 	if realtime_refused() { return }
 	text, function, file := fmt.ctprintf(format, ..args), fmt.ctprintf("%s", loc.procedure), fmt.ctprintf("%s", loc.file_path)
 	if cause == "" {
 		raw_warning(text, function, file, loc.line, 1)
+	} else if gde.print_warning_with_message == nil {
+		log_plain("WARNING: ", text, fmt.ctprintf("%s", cause), function, file, loc.line)
 	} else {
 		gde.print_warning_with_message(fmt.ctprintf("%s", cause), text, function, file, loc.line, 1)
 	}

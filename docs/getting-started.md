@@ -529,6 +529,7 @@ mismatch:
 | `pod stale bad` | A `// pod` struct changed without rerunning `tools/odin_podgen.py` must fail to build with `rerun it`. Runs even without an engine path. |
 | `docgen golden` | `example/golden/docgen.txt`: the help XML `tools/odin_docgen.py` writes for a small class with a signal, an enum and a two-paragraph comment. Runs even without an engine path. |
 | `codec golden` | The codecs `tools/codecgen` generates for `wire/` and the example with the committed ones. Runs even without an engine path. |
+| `plain golden` | `example/golden/plain.txt`: the warnings and errors that `example/plain`, a server and 160 clients in a program with no engine, raises on purpose. Runs even without an engine path. |
 | `codec refuses` | `tools/codecgen` must refuse each type it cannot encode, with that case's message. Runs even without an engine path. |
 | `codec stale` | A struct changed without rerunning `tools/codecgen` must fail to build with `rerun tools/codecgen`. Runs even without an engine path. |
 | `pretty golden` | `example/golden/pretty.txt`: how `tools/godot_pretty.py` prints engine values in gdb. Needs gdb. |

@@ -29,6 +29,36 @@ uses, such as `import "wire:endpoint"` and `import "wire:codec"`:
 odin build src -build-mode:dynamic -collection:wire=<godot-odin>/wire ...
 ```
 
+### A server without Godot
+
+`godot/Netsync` also works in a plain program that no engine loaded, so a dedicated server can be an
+ordinary executable: no engine build, no export and no project files on the machine. Build it from a
+package with a `main` that has the game's simulation and its codec, and give it the same `Netsync`
+calls:
+
+```sh
+odin build server -o:speed -use-separate-modules -collection:wire=<godot-odin>/wire
+```
+
+Keep `-use-separate-modules`: without it an optimized executable is one module, and a game's worth of
+code took over two minutes to compile that takes 12 seconds with it.
+
+What differs there:
+
+- The log. `godot.print` writes to stdout, and `godot.warn` and `godot.error` to stderr in the
+  engine's layout, so `Netsync.engine_log` works as it is.
+- Threads. There is no worker pool: `server_tick` does all its work on the thread that calls it, with
+  the same result (see [Threads](#threads)).
+- Recordings. `server_record` takes a path of the operating system, not `user://`.
+- Monitors. `server_monitors` needs the engine's Performance singleton and stops with an assert.
+
+The math of the `godot` package that is written in Odin, such as the vectors', works as well. A call
+that reaches the engine, such as one on an object, a String or a Variant, crashes, so keep those out of
+the code that the server shares with the game. `example/plain/src/main.odin` is such a server with 160
+clients, and `example/build.sh` runs it.
+
+### Tests
+
 `odin test wire/<package> -o:speed` runs each package's own tests. The example's `build.sh` runs
 them before the suite, and checks that every committed codec is the one codecgen makes now.
 
@@ -1206,6 +1236,9 @@ engine's worker pool, and the server ends each as one thread would leave it:
   range costs more in the pool than it saves). Each range folds its clients' acks and encodes
   their packets on one `codec.Worker`, which writes only that range's peers and a log of its hold
   count changes. The main thread then replays the logs in range order and sends the packets.
+
+In a [server without Godot](#a-server-without-godot) there is no pool, and one thread does every
+range in order.
 
 A game that drives `wire/codec` itself gets the same split from `codec.worker_init`,
 `codec.server_step_range(s, peers, acks, wk)` on each thread, and `codec.worker_replay(s, wk)`

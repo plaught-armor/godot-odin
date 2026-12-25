@@ -5,7 +5,7 @@
 #
 # Three checks, all with -strict-style -vet -vet-style -vet-semicolon -warnings-as-errors:
 #
-#   1. The example, its refused library, bench and demos, vetting only their own package. The compiler vets a generic
+#   1. The example, its refused library and plain server, bench and demos, vetting only their own package. The compiler vets a generic
 #      proc's `where` clause in the package that calls it, so a clause the style rules reject
 #      breaks a user's build even when the user vets only their own code. -strict-style always
 #      applies to every file, ours included.
@@ -20,7 +20,7 @@ set -euo pipefail
 repo=$(cd "$(dirname "$0")/.." && pwd)
 flags=(-no-entry-point -strict-style -vet -vet-style -vet-semicolon -warnings-as-errors)
 
-for dir in example example/refused bench demos; do
+for dir in example example/refused example/plain bench demos; do
 	pkg=$(grep -h -m1 '^package ' "$repo/$dir"/src/*.odin | head -1 | awk '{print $2}')
 	odin check "$repo/$dir/src" "${flags[@]}" -vet-packages:"$pkg" -collection:wire="$repo/wire" -collection:res="$repo/example/project"
 done
@@ -48,4 +48,4 @@ for dir in bench meetd netreport meet/nat; do
 	odin check "$repo/wire/$dir" "${flags[@]}"
 done
 
-echo "check_strict: ${#dirs[@]} packages, the example, refused, bench, demos and wire's programs pass"
+echo "check_strict: ${#dirs[@]} packages, the example, refused, plain, bench, demos and wire's programs pass"
