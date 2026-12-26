@@ -135,7 +135,11 @@ size_kind :: proc "contextless" (out: ^Kind_Size, kd: ^Kind, max_n: int, r: ^bit
 	out.packets = 1
 	out.spawned = bits.ids_count(r, map_bits, max_n) or_return
 	out.despawned = bits.ids_count(r, map_bits, max_n) or_return
-	out.changed = bits.ids_count(r, map_bits, max_n) or_return
+	if bits.get(r, 1) == 1 {
+		out.changed = bits.held_count(r, map_bits, max_n) or_return
+	} else {
+		out.changed = bits.ids_gaps_count(r, max_n) or_return
+	}
 	if full && out.despawned + out.changed != 0 { return false }
 	out.id_bits = r.pos - from
 	from = r.pos

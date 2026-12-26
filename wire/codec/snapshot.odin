@@ -35,7 +35,9 @@ package codec
 //   extrapolated from it);
 //   per kind, in the codec's wire order: 1 bit, 0 for no change. Else three id sets (bits.ids_put):
 //   spawned S (absent in the baseline), despawned D (present in it), changed C (present in both,
-//   some field differs); then, when S or C holds an id, the field masks: 1 bit, then 1 and one F-bit
+//   some field differs), whose form 1 is not the bitmap but a flag for each id present in the
+//   baseline and not in D (bits.held_put): most rows of a baseline often change, and it may hold few
+//   of the ids; then, when S or C holds an id, the field masks: 1 bit, then 1 and one F-bit
 //   mask every S and C id has, or 0 and 1 bit for one of two forms over the S and C ids, in that
 //   order: 0 and a mask per id (1 bit for "the same as the previous mask", else 0 and F bits), or 1
 //   and per field a flag per id (bits.flags_put); a C mask is never 0; then, with a gap, a C id and
@@ -139,7 +141,8 @@ Snap_Common :: struct {
 	ptrs:      []rawptr, // the game's ^#soa[]Kind per kind: src on the server, dst on the client
 	ring:      [SNAP_RING]Snap,
 	scratch:   []Kind_Scratch,
-	bits:      []u64, // bits.ids_put scratch, the largest id space
+	bits:      []u64, // bits.ids_put and changed_get scratch, the largest id space, clear between uses
+	held_rows: []u64, // changed_get scratch, the largest kind's words
 	words:     []u64,
 	kinds:     []Snap_Kind,
 	lists:     []u32,
@@ -244,16 +247,17 @@ common_init :: proc(c: ^Snap_Common, codec: ^Codec, max_n: []int, ptrs: []rawptr
 		snaps[SNAP_RING] = extra
 		nsnap += 1
 	}
-	per, lists, lanes, space, masks := 0, 0, 0, 0, 0
+	per, lists, lanes, space, masks, rows := 0, 0, 0, 0, 0, 0
 	for kd, k in codec.kinds {
 		per += (kd.row * max_n[k] + 7) / 8 * int(blocks) + (max_n[k] + 63) / 64
 		lists += 3 * max_n[k]
 		lanes += kd.fields * max_n[k]
 		masks += max_n[k]
 		space = max(space, 1 << id_map_make(kd.id_map, max_n[k]).bits)
+		rows = max(rows, (max_n[k] + 63) / 64)
 	}
 	err: [8]mem.Allocator_Error
-	c.words, err[0] = make([]u64, per * nsnap + masks + (space + 63) / 64, allocator)
+	c.words, err[0] = make([]u64, per * nsnap + masks + (space + 63) / 64 + rows, allocator)
 	c.kinds, err[1] = make([]Snap_Kind, nk * nsnap, allocator)
 	c.lists, err[2] = make([]u32, lists, allocator)
 	c.scratch, err[3] = make([]Kind_Scratch, nk, allocator)
@@ -297,7 +301,8 @@ common_init :: proc(c: ^Snap_Common, codec: ^Codec, max_n: []int, ptrs: []rawptr
 		ln += kd.fields * n
 		at += n
 	}
-	c.bits = c.words[at:]
+	c.bits = c.words[at:][:(space + 63) / 64]
+	c.held_rows = c.words[at + len(c.bits):][:rows]
 	return true
 }
 
@@ -854,6 +859,21 @@ client_apply :: proc(c: ^Client, pkt: []u8) -> Refusal {
 	return .None
 }
 
+// The changed ids of a kind, as changed_put writes them: at is the kind's present set at the
+// baseline, nil for a full, and d the ids the packet despawns. A full lists no changed ids: it has
+// no rows to pick from, so form 1 is refused there.
+@(private)
+@(require_results)
+changed_get :: proc(c: ^Client, m: bits.Id_Map, max_n: int, at: []u64, d: []u32, r: ^bits.Reader, out: []u32) -> (n: int, ok: bool) {
+	if bits.get(r, 1) == 0 { return bits.ids_gaps_get(r, m, max_n, out) }
+	when ODIN_TEST { held_lists += 1 }
+	if at == nil { return 0, false }
+	held := c.held_rows[:len(at)]
+	copy(held, at)
+	for id in d { held[id >> 6] &~= u64(1) << (id & 63) }
+	return bits.held_get(r, held, c.bits, m.bits, out)
+}
+
 @(private)
 // on_prev: the base is the newest applied tick, so its C slots are already there. A delta's kind
 // packs the rows its lists touch into rec (and sets its bit in packed) before it writes any.
@@ -869,7 +889,7 @@ decode_kind :: proc(c: ^Client, k: int, base, before: ^Snap, ratio: i64, on_prev
 	ok1, ok2, ok3: bool
 	sc.ns, ok1 = bits.ids_get(r, m, n, sc.s)
 	sc.nd, ok2 = bits.ids_get(r, m, n, sc.d)
-	sc.nc, ok3 = bits.ids_get(r, m, n, sc.c)
+	sc.nc, ok3 = changed_get(c, m, n, base.kinds[k].present if !full else nil, sc.d[:sc.nd], r, sc.c)
 	if r.bad { return .Truncated }
 	if !ok1 || !ok2 || !ok3 || (full && sc.nd + sc.nc != 0) { return .Id }
 	if !full {
@@ -1026,6 +1046,10 @@ Mask_Form :: enum { Shared, Each, Planes }
 
 @(private, thread_local)
 mask_forms: [Mask_Form]int
+
+// ODIN_TEST: the changed sets the decoder read as flags over the held rows.
+@(private, thread_local)
+held_lists: int
 
 when ODIN_TEST {
 	// Scratch kept per test thread on the heap, reused: a fresh allocation each capture would
