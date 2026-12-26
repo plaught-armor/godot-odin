@@ -660,7 +660,7 @@ snap_fragmented :: proc(t: ^testing.T) {
 	w: World
 	testing.expect(t, world_init(t, &w, 15))
 	defer world_destroy(&w)
-	for _ in 0 ..< SHIPS / 2 {
+	for _ in 0 ..< SHIPS * 2 / 3 {
 		id, _ := server_spawn(&w.server, 0)
 		new_ship(&w, id)
 	}
@@ -3048,14 +3048,13 @@ snap_mask_planes :: proc(t: ^testing.T) {
 	testing.expect(t, full && pkt != nil)
 	if !world_apply(t, &w, pkt) { return }
 	testing.expect(t, server_ack(s, &w.peer, client_ack(&w.client)))
-	half := u32(1) << s.maps[0].bits / 2 // ids go in mapped order
 	r := u32(1)
 	for step in 0 ..< 40 {
 		for id in 0 ..< N {
 			r = r * 1664525 + 1013904223
 			sh := &w.ships[id]
 			if step % 10 == 4 {
-				if bits.id_map(s.maps[0], u32(id)) < half { sh.hp += 1 } else { sh.score += 1; sh.heat += 1 }
+				if id < N / 2 { sh.hp += 1 } else { sh.score += 1; sh.heat += 1 }
 				continue
 			}
 			if step % 10 == 9 || r >> 24 < 230 { sh.hp += 1 }
@@ -3078,6 +3077,117 @@ snap_mask_planes :: proc(t: ^testing.T) {
 		testing.expect(t, server_ack(s, &w.peer, client_ack(&w.client)))
 		if !world_check(t, &w) { return }
 	}
+}
+
+// Changed ids by their place among the held rows: 59 units scattered over 1000 ids, most of them
+// changing, some despawned and others spawned, a third of the packets and of the acks lost. Every
+// packet that arrives is taken, and once none is lost the client holds what the server does.
+@(test)
+snap_changed_by_place :: proc(t: ^testing.T) {
+	w: World
+	testing.expect(t, world_init(t, &w, 77))
+	defer world_destroy(&w)
+	s := &w.server
+	for _ in 0 ..< UNITS { _, ok := server_spawn(s, 1); testing.expect(t, ok) }
+	for id in 0 ..< u32(UNITS) {
+		if id % 17 == 3 { new_unit(&w, id) } else { server_despawn(s, 1, id) }
+	}
+	z := new(Sizes)
+	defer free(z)
+	held, spawned, applied := 59, 0, 0
+	held_lists = 0
+	for step in 0 ..< 400 {
+		quiet := step >= 390
+		for id in 0 ..< u32(UNITS) {
+			if quiet || !id_has(s.ids[1].present, id) { continue }
+			roll := rand.uint32(w.g) % 100
+			if roll < 2 { server_despawn(s, 1, id); held -= 1; continue }
+			if roll < 80 { w.units[id].hp = f32_in(w.g, 0, 1000) }
+		}
+		for ; held < 58; held += 1 {
+			id, ok := server_spawn(s, 1)
+			if !ok { break } // every free id was given up a moment ago
+			new_unit(&w, id)
+			spawned += 1
+		}
+		testing.expect(t, server_capture(s))
+		pkt, _ := server_encode(s, &w.peer)
+		if pkt == nil { continue } // a full is on its way
+		if !quiet && step > 0 && rand.uint32(w.g) % 3 == 0 { continue }
+		if !testing.expect(t, size_snapshot(z, &w.codec, {SHIPS, UNITS}, pkt)) { return }
+		if !world_apply(t, &w, pkt) { return }
+		applied += 1
+		if quiet || rand.uint32(w.g) % 3 != 0 { testing.expect(t, server_ack(s, &w.peer, client_ack(&w.client))) }
+	}
+	testing.expect(t, world_check(t, &w))
+	testing.expect(t, spawned > 0)
+	testing.expectf(t, applied > 200 && held_lists > applied / 2, "%d of %d packets by place", held_lists, applied)
+}
+
+// track_next finds what a search of the whole list finds, for runs that wrap, ids not in the list and
+// lists shorter and longer than its first look.
+@(test)
+snap_track_next :: proc(t: ^testing.T) {
+	r := rand.create(79)
+	g := rand.default_random_generator(&r)
+	ids: [300]u32
+	for round in 0 ..< 400 {
+		pk := Peer_Kind{ids = ids[:], n = round % 20 if round < 200 else rand.int_max(300, g)}
+		every := 1 + rand.uint32(g) % 6
+		at: u32
+		for i in 0 ..< pk.n { at += 1 + rand.uint32(g) % every; ids[i] = at }
+		most := at + 3
+		walk: Track_Walk
+		for lap in 0 ..< 3 {
+			stride := 1 + rand.uint32(g) % 40
+			for id := u32(lap); id < most; id += 1 + rand.uint32(g) % stride {
+				want, found := slice.binary_search(ids[:pk.n], id)
+				testing.expect_value(t, track_next(&pk, &walk, id), want if found else -1)
+			}
+		}
+	}
+}
+
+// changed_get by itself: the ids a packet despawns are not among the held, and form 1 is refused in
+// a full, with another count of held rows than the client's, and cut short.
+@(test)
+snap_changed_get :: proc(t: ^testing.T) {
+	w: World
+	testing.expect(t, world_init(t, &w, 78))
+	defer world_destroy(&w)
+	c := &w.client
+	m := c.maps[1]
+	at, held, scratch: [(UNITS + 63) / 64]u64
+	out: [UNITS]u32
+	for id in 0 ..< u32(UNITS) { if id % 7 == 2 { at[id >> 6] |= 1 << (id & 63) } }
+	held = at
+	gone := []u32{9, 702}
+	for id in gone { held[id >> 6] &~= 1 << (id & 63) }
+	want := []u32{2, 16, 65, 695, 996}
+	picks := [?]u32{695, 996, 2, 16, 65}
+	buf: [64]u8
+	bw := bits.writer(buf[:])
+	bits.held_put(&bw, held[:], picks[:], m.bits, scratch[:])
+	testing.expect(t, slice.equal(picks[:], want))
+	size := bits.written(&bw)
+	count, ok := bits.finish(&bw)
+	testing.expect(t, ok)
+	pkt := buf[:count]
+	r := bits.reader(pkt)
+	n, got := changed_get(c, m, UNITS, at[:], gone, &r, out[:])
+	testing.expect(t, got && !r.bad)
+	testing.expect(t, slice.equal(out[:n], want))
+	testing.expect_value(t, r.pos, size)
+	r = bits.reader(pkt)
+	_, got = changed_get(c, m, UNITS, nil, nil, &r, out[:])
+	testing.expect(t, !got, "a full with changed ids")
+	r = bits.reader(pkt)
+	_, got = changed_get(c, m, UNITS, at[:], gone[:1], &r, out[:])
+	testing.expect(t, !got, "a row more held than the packet says")
+	r = bits.reader(pkt[:4])
+	_, got = changed_get(c, m, UNITS, at[:], gone, &r, out[:])
+	testing.expect(t, !got || r.bad, "a set cut short")
+	for word in c.bits { testing.expect_value(t, word, 0) }
 }
 
 // planes_put and planes_get by themselves, against the masks: every count around the words' edges,

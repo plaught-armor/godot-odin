@@ -196,7 +196,7 @@ history_commit :: proc "contextless" (h: ^History, t: u32, rec: Record) {
 }
 
 // The client's records hold their ids as a list, not a bitset: a packet's lists come in id map
-// order, and setting their bits costs more than packing the rows. A sparse record of m rows lays
+// order (C often by id), and setting their bits costs more than packing the rows. A sparse record of m rows lays
 // out its m slots, then its m ids (u32, at the first multiple of 4 past the rows) in row order;
 // an id may appear twice (a D+S is in both lists), with the same row. A dense record is the
 // whole block as it was at the tick applied before: it holds every id, since an id no older

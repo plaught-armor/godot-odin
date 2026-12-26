@@ -360,8 +360,9 @@ id_unmap :: #force_inline proc "contextless" (m: Id_Map, w: u32) -> u32 {
 	return ((w * m.inv) & ((1 << m.bits) - 1)) ~ m.xor // wraps: modulo 2^b
 }
 
-// ids_put writes the set ids (any order, no repeats) and fills order[:len(ids)].
-ids_put :: proc "contextless" (out: ^Writer, m: Id_Map, ids: []u32, scratch: []u64, order: []u32) {
+// ids_put writes the set ids (any order, no repeats) and fills order[:len(ids)]. With gaps_only it
+// never takes form 1, which held_put then has for itself.
+ids_put :: proc "contextless" (out: ^Writer, m: Id_Map, ids: []u32, scratch: []u64, order: []u32, gaps_only := false) {
 	// A local copy keeps the writer in registers (see codec.lane_put).
 	lw := out^
 	w := &lw
@@ -380,19 +381,19 @@ ids_put :: proc "contextless" (out: ^Writer, m: Id_Map, ids: []u32, scratch: []u
 		return
 	}
 	if count == space {
-		ids_put_all(w, m, order)
+		ids_put_all(w, m, order, gaps_only)
 		return
 	}
-	ids_put_scan(w, m, ids, scratch, order)
+	ids_put_scan(w, m, ids, scratch, order, gaps_only)
 }
 
 // ids_put for every id of the space (a tick where everything changed): the bits the scan writes,
 // without it. Every gap is 0, so the fixed gap form at width 0 wins, unless the bitmap is
 // shorter still.
 @(private)
-ids_put_all :: proc "contextless" (w: ^Writer, m: Id_Map, order: []u32) {
+ids_put_all :: proc "contextless" (w: ^Writer, m: Id_Map, order: []u32, gaps_only := false) {
 	space := 1 << m.bits
-	if gamma_bits(u32(space) + 1) + 6 > space {
+	if !gaps_only && gamma_bits(u32(space) + 1) + 6 > space {
 		put(w, 1, 1)
 		for left := space; left > 0; left -= 32 {
 			nb := uint(min(left, 32))
@@ -409,7 +410,7 @@ ids_put_all :: proc "contextless" (w: ^Writer, m: Id_Map, order: []u32) {
 
 // ids_put through scratch: the mapped ids set as bits, one walk to size the forms, one to write.
 @(private)
-ids_put_scan :: proc "contextless" (w: ^Writer, m: Id_Map, ids: []u32, scratch: []u64, order: []u32) {
+ids_put_scan :: proc "contextless" (w: ^Writer, m: Id_Map, ids: []u32, scratch: []u64, order: []u32, gaps_only := false) {
 	words := (1 << m.bits + 63) / 64
 	count := len(ids)
 	space := 1 << m.bits
@@ -438,7 +439,7 @@ ids_put_scan :: proc "contextless" (w: ^Writer, m: Id_Map, ids: []u32, scratch: 
 	}
 	fixed, kw := gap_form(count, eg, widest, k)
 	gap := count * int(kw) if fixed else eg
-	bitmap := gamma_bits(u32(count) + 1) + 6 + gap > space
+	bitmap := !gaps_only && gamma_bits(u32(count) + 1) + 6 + gap > space
 	put(w, u32(bitmap), 1)
 	if !bitmap {
 		gamma_put(w, u32(count) + 1)
@@ -627,17 +628,7 @@ SPARSE_IDS :: 16
 ids_put_sparse :: proc "contextless" (w: ^Writer, m: Id_Map, ids: []u32, keys: []u64, order: []u32) {
 	count := len(ids)
 	for id, i in ids { keys[i] = u64(id_map(m, id)) << 32 | u64(id) }
-	// Shell sort, gaps 1, 4, 13, 40, ...: keys are distinct, the sets small.
-	gap := 1
-	for gap < count / 3 { gap = gap * 3 + 1 }
-	for ; gap >= 1; gap /= 3 {
-		for i in gap ..< count {
-			key := keys[i]
-			j := i
-			for ; j >= gap && keys[j - gap] > key; j -= gap { keys[j] = keys[j - gap] }
-			keys[j] = key
-		}
-	}
+	sort_few(keys)
 	space := 1 << m.bits
 	mean := (space - count) / count
 	k := length(u32(max(mean, 1))) - 1
@@ -666,6 +657,21 @@ ids_put_sparse :: proc "contextless" (w: ^Writer, m: Id_Map, ids: []u32, keys: [
 	}
 }
 
+// Shell sort, gaps 1, 4, 13, 40, ...: for the few ids of a small set.
+@(private)
+sort_few :: #force_inline proc "contextless" (keys: []$T) {
+	gap := 1
+	for gap < len(keys) / 3 { gap = gap * 3 + 1 }
+	for ; gap >= 1; gap /= 3 {
+		for i in gap ..< len(keys) {
+			key := keys[i]
+			j := i
+			for ; j >= gap && keys[j - gap] > key; j -= gap { keys[j] = keys[j - gap] }
+			keys[j] = key
+		}
+	}
+}
+
 // ids_get reads a set into out (original ids, in wire order) and returns how many. It fails on a
 // truncated set, more ids than out holds, or an id that maps back to max_n or above.
 ids_get :: proc "contextless" (r: ^Reader, m: Id_Map, max_n: int, out: []u32) -> (n: int, ok: bool) {
@@ -685,6 +691,13 @@ ids_get :: proc "contextless" (r: ^Reader, m: Id_Map, max_n: int, out: []u32) ->
 		}
 		return n, !r.bad
 	}
+	return ids_gaps_get(r, m, max_n, out)
+}
+
+// ids_get past the form bit, of a set in form 0.
+@(require_results)
+ids_gaps_get :: proc "contextless" (r: ^Reader, m: Id_Map, max_n: int, out: []u32) -> (n: int, ok: bool) {
+	space := 1 << m.bits
 	c := gamma_get(r)
 	if r.bad || c == 0 { return 0, false }
 	count := int(c - 1)
@@ -716,6 +729,12 @@ ids_count :: proc "contextless" (r: ^Reader, map_bits: uint, max_n: int) -> (n: 
 		}
 		return n, !r.bad && n <= max_n
 	}
+	return ids_gaps_count(r, max_n)
+}
+
+// ids_count past the form bit, of a set in form 0.
+@(require_results)
+ids_gaps_count :: proc "contextless" (r: ^Reader, max_n: int) -> (n: int, ok: bool) {
 	c := gamma_get(r)
 	if r.bad || c == 0 || int(c - 1) > max_n { return 0, false }
 	n = int(c - 1)
@@ -728,6 +747,165 @@ ids_count :: proc "contextless" (r: ^Reader, map_bits: uint, max_n: int) -> (n: 
 		for _ in 0 ..< n { egk_get(r, kw) }
 	}
 	return n, !r.bad
+}
+
+// Members picked out of a set that both sides hold, such as the rows of a snapshot's baseline: 1
+// bit form, then (form 0) their ids as ids_put writes them, gaps_only, or (form 1) b bits how many
+// are held, less one, and a flag for each of those, the lowest first (flags_put). Form 1 costs a
+// few bits when all of them are picked, and never more than one each past that, however thin the
+// held set lies in the id space.
+//
+// The count is what a reader that does not hold the set needs to pass over it, and it refuses a
+// reader whose set is not the writer's.
+//
+// held and picked are bitsets, over ids or over any other order both sides agree on.
+
+// Whether form 1 is likely the smaller for count > 0 members picked out of held, of ids of b bits.
+// A gap between held members is held / 2^b as long as one between ids, so each saves the log of
+// that, against form 1's count and the head of its flags. From a third picked on, a flag each is
+// less than the gaps. A guess, so that a set is coded once: where the two are close it can take the
+// longer, by a twentieth of the set at most (test_bits_held).
+@(require_results)
+held_smaller :: proc "contextless" (count, held: int, b: uint) -> bool {
+	assert_contextless(count > 0 && count <= held && held <= 1 << b, "wire: bits: held_smaller: more picked than held, or held than ids")
+	if count * 3 >= held { return true }
+	// log2(held) in 1/65536, a straight line between powers of two.
+	l := length(u32(held)) - 1
+	log := int(l) << 16 + (held << 16 >> l) - 1 << 16
+	return count * (int(b) << 16 - log) > int(b + 3) << 16
+}
+
+// held_put writes form 1, its form bit too, for picks: at least one member of held, in any order, no
+// repeats, held no more than 2^b. It leaves picks ascending, the order held_get returns. scratch is
+// as long as held, all clear on entry and on return.
+held_put :: proc "contextless" (w: ^Writer, held: []u64, picks: []u32, b: uint, scratch: []u64) {
+	assert_contextless(len(picks) > 0 && len(scratch) >= len(held), "wire: bits: held_put: none picked, or scratch too small")
+	n: int
+	if len(picks) * SPARSE_IDS <= len(held) {
+		sort_few(picks)
+		n = held_rank(held, picks, scratch)
+	} else {
+		n = held_squeeze(held, picks, scratch)
+	}
+	assert_contextless(n <= 1 << b, "wire: bits: held_put: more held than ids")
+	put(w, 1, 1)
+	put(w, u32(n - 1), b)
+	flags_put(w, scratch, n)
+}
+
+// A flag for each held member, set in flags for the picked ones, and how many are held: for a few
+// picks, ascending, by counting the held below each.
+@(private)
+held_rank :: proc "contextless" (held: []u64, picks: []u32, flags: []u64) -> (n: int) {
+	wi, prev := 0, -1
+	#no_bounds_check for id in picks {
+		to := int(id >> 6)
+		bit := u64(1) << (id & 63)
+		assert_contextless(to < len(held) && held[to] & bit != 0, "wire: bits: held_put: a member picked that is not held")
+		assert_contextless(int(id) > prev, "wire: bits: held_put: a member picked twice")
+		prev = int(id)
+		for ; wi < to; wi += 1 { n += int(intrinsics.count_ones(held[wi])) }
+		at := n + int(intrinsics.count_ones(held[to] & (bit - 1)))
+		flags[at >> 6] |= 1 << uint(at & 63)
+	}
+	#no_bounds_check for ; wi < len(held); wi += 1 { n += int(intrinsics.count_ones(held[wi])) }
+	return
+}
+
+// held_rank for any number of picks, a word of the set at a time; it puts them in order.
+@(private)
+held_squeeze :: proc "contextless" (held: []u64, picks: []u32, flags: []u64) -> (n: int) {
+	for id in picks { flags[id >> 6] |= 1 << (id & 63) }
+	k := 0
+	#no_bounds_check for h, i in held {
+		p := flags[i]
+		assert_contextless(p &~ h == 0, "wire: bits: held_put: a member picked that is not held")
+		flags[i] = 0
+		out, nh := squeeze(p, h)
+		if nh == 0 { continue }
+		for ; p != 0; p &= p - 1 {
+			picks[k] = u32(i << 6) + u32(intrinsics.count_trailing_zeros(p))
+			k += 1
+		}
+		// The flags of the words before fill at most the words before, so what is written here was
+		// read already.
+		at, off := n >> 6, uint(n & 63)
+		flags[at] |= out << off
+		if off + nh > 64 { flags[at + 1] |= out >> (64 - off) }
+		n += int(nh)
+	}
+	assert_contextless(k == len(picks), "wire: bits: held_put: a member picked twice, or past the set")
+	return
+}
+
+// held_get reads a set in form 1, past the form bit, into out, ascending, and returns how many. It
+// fails on a truncated set, a count that is not held's, or none picked. flags is scratch as long as
+// held, all clear on entry and on return.
+@(require_results)
+held_get :: proc "contextless" (r: ^Reader, held, flags: []u64, b: uint, out: []u32) -> (n: int, ok: bool) {
+	assert_contextless(len(flags) >= len(held), "wire: bits: held_get: scratch too small")
+	count := 0
+	for h in held { count += int(intrinsics.count_ones(h)) }
+	if int(get(r, b)) + 1 != count || r.bad || count > len(out) { return 0, false }
+	most := flags_get(r, flags, count) or_return
+	flip := ~u64(0) if most else 0
+	at := 0
+	#no_bounds_check for h, i in held {
+		if h == 0 { continue }
+		word, off := at >> 6, uint(at & 63)
+		nh := uint(intrinsics.count_ones(h))
+		f := flags[word] >> off
+		if off + nh > 64 { f |= flags[word + 1] << (64 - off) }
+		at += int(nh)
+		for p := spread(f ~ flip, h); p != 0; p &= p - 1 {
+			out[n] = u32(i << 6) + u32(intrinsics.count_trailing_zeros(p))
+			n += 1
+		}
+	}
+	for &word in flags[:(count + 63) / 64] { word = 0 }
+	return n, n > 0
+}
+
+// held_count passes over what held_put wrote, past the form bit, and counts the members picked,
+// with no set of its own. False for none, or more than max_n held.
+@(require_results)
+held_count :: proc "contextless" (r: ^Reader, b: uint, max_n: int) -> (n: int, ok: bool) {
+	held := int(get(r, b)) + 1
+	if r.bad || held > max_n { return 0, false }
+	_, n = flags_count(r, held, 0) or_return
+	return n, n > 0
+}
+
+// The bits of x at the set bits of mask, moved together from bit 0 up, and how many mask has. A run
+// of set bits at a time: ids are handed out in order, so a word has few.
+@(private)
+squeeze :: #force_inline proc "contextless" (x, mask: u64) -> (out: u64, n: uint) {
+	if mask == ~u64(0) { return x, 64 }
+	for left := mask; left != 0; {
+		from := uint(intrinsics.count_trailing_zeros(left))
+		run := uint(intrinsics.count_trailing_zeros(~(left >> from))) // under 64: mask has a clear bit
+		ones := u64(1) << run - 1
+		out |= (x >> from & ones) << n
+		n += run
+		left &~= ones << from
+	}
+	return
+}
+
+// squeeze backwards: the low bits of x, moved to the set bits of mask.
+@(private)
+spread :: #force_inline proc "contextless" (x, mask: u64) -> (out: u64) {
+	if mask == ~u64(0) { return x }
+	n: uint
+	for left := mask; left != 0; {
+		from := uint(intrinsics.count_trailing_zeros(left))
+		run := uint(intrinsics.count_trailing_zeros(~(left >> from)))
+		ones := u64(1) << run - 1
+		out |= (x >> n & ones) << from
+		n += run
+		left &~= ones << from
+	}
+	return
 }
 
 // Smallest-three quaternions: the largest of x, y, z, w (by magnitude) is left out, its sign made

@@ -992,7 +992,7 @@ datagram. The full layout is at the top of `wire/codec/snapshot.odin` and `wire/
 
 | Packet | Fields |
 |---|---|
-| Snapshot | tick 32 bits, input slack 8 bits (signed: the newest input tick the server received from the client, late or ahead ones too, minus tick, clamped to ±127; -128 before any input), baseline back-offset 6 bits (0 for a full snapshot), gap 4 bits (0 for none; else the tick the client applied just before the baseline is baseline - gap); per kind, 1 bit for no change, else the spawned, despawned and changed id sets (an id in both the despawned and spawned sets is a refresh), a field mask per spawned and changed id, with a gap whether the changed ids are extrapolated (for the kind, then for all of them or each), and the changed fields, quantized and delta coded |
+| Snapshot | tick 32 bits, input slack 8 bits (signed: the newest input tick the server received from the client, late or ahead ones too, minus tick, clamped to ±127; -128 before any input), baseline back-offset 6 bits (0 for a full snapshot), gap 4 bits (0 for none; else the tick the client applied just before the baseline is baseline - gap); per kind, 1 bit for no change, else the spawned, despawned and changed id sets (an id in both the despawned and spawned sets is a refresh; the changed ids go as a flag for each row the client holds where that is smaller than the ids), a field mask per spawned and changed id, with a gap whether the changed ids are extrapolated (for the kind, then for all of them or each), and the changed fields, quantized and delta coded |
 | Input | ack 32 bits, applied mask 32 bits (bit i: the client applied tick ack - 1 - i), newest input tick 32 bits, count 3 bits; then the last count inputs, the oldest whole and each later one as a delta against the one before |
 
 A client sends its last 3 input ticks in each packet by default (`redundancy` in
@@ -1182,7 +1182,8 @@ a 64-bit word at a time, taking spawns off the relevant list when it averages un
 (8) ids a word. Games whose relevant sets really fill a 2–5% cap pay up to about 23% more encode
 on the sparse layout than the dense one would cost. The pick is per kind at connect, and the
 first client of each layout logs it once. The codec suite builds with
-`-define:WIRE_CODEC_LAYOUT=sparse` or `=dense` to run every kind on one layout.
+`-define:WIRE_CODEC_LAYOUT=sparse` or `=dense` to run every kind on one layout, and with
+`-define:WIRE_CODEC_HELD=true` to send every changed set as flags over the held rows.
 
 The budget is bytes a second, split over `tick_rate` ticks; what does not fit waits for later
 ticks, oldest change first, and unspent credit carries over, so a small rate sends a fuller

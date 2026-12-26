@@ -1,5 +1,6 @@
 package bits
 
+import "base:intrinsics"
 import "core:math"
 import "core:math/rand"
 import "core:slice"
@@ -927,5 +928,184 @@ test_bits_counts :: proc(t: ^testing.T) {
 		testing.expect(t, !ok || nb <= max_n)
 		fb, rb, ok = flags_count(&noise, max_n, split)
 		testing.expect(t, !ok || (fb >= 0 && fb <= split && rb >= 0 && rb <= max_n - split))
+	}
+}
+
+// Writes picked out of held in form 1 and reads it back three ways: whole, cut short at every
+// byte, and by a reader without the set. Returns the bits it took.
+@(private = "file")
+held_round :: proc(t: ^testing.T, held, picked: []u64, b: uint, max_n: int, loc := #caller_location) -> int {
+	buf: [2048]u8
+	flags: [16]u64
+	out: [1024]u32
+	list: [1024]u32
+	count := 0
+	for word, i in picked {
+		for p := word; p != 0; p &= p - 1 {
+			list[count] = u32(i * 64 + int(intrinsics.count_trailing_zeros(p)))
+			count += 1
+		}
+	}
+	want := list[:count]
+	picks := slice.clone(want, context.temp_allocator)
+	rand.shuffle(picks)
+	w := writer(buf[:])
+	held_put(&w, held, picks, b, flags[:])
+	took := written(&w)
+	put(&w, 5, 3)
+	bytes, fit := finish(&w)
+	testing.expect(t, fit, loc = loc)
+	testing.expect(t, flags == {}, "held_put left scratch set", loc = loc)
+	testing.expect(t, slice.equal(picks, want), "held_put left its picks out of order", loc = loc)
+	r := reader(buf[:bytes])
+	testing.expect_value(t, get(&r, 1), 1, loc = loc)
+	c := r
+	n, ok := held_get(&r, held, flags[:len(held)], b, out[:])
+	testing.expect(t, ok && slice.equal(out[:n], want), loc = loc)
+	testing.expect(t, flags == {}, "held_get left scratch set", loc = loc)
+	nc, cok := held_count(&c, b, max_n)
+	testing.expect(t, cok && nc == len(want) && c.pos == r.pos, loc = loc)
+	testing.expect_value(t, get(&r, 3), 5, loc = loc)
+	for cut in 0 ..< bytes - 1 {
+		s := reader(buf[:cut])
+		skip(&s, 1)
+		k, kok := held_get(&s, held, flags[:len(held)], b, out[:])
+		testing.expect(t, !kok || left(&s) >= 0, loc = loc)
+		testing.expect(t, k <= len(out) && flags == {}, loc = loc)
+	}
+	return took
+}
+
+// Random picks out of random held sets, thin and full, up to the whole id space: form 1 gives them
+// back in order, and held_smaller's pick is the shorter form or close to it.
+@(test)
+test_bits_held :: proc(t: ^testing.T) {
+	state := rand.create(2612)
+	context.random_generator = rand.default_random_generator(&state)
+	WORDS :: 16
+	scratch: [WORDS]u64
+	order, ids: [WORDS * 64]u32
+	buf: [4096]u8
+	most_over := 0
+	for round in 0 ..< 6000 {
+		max_n := 1 + rand.int_max(WORDS * 64)
+		if round % 7 == 0 { max_n = 1 << uint(rand.int_max(11)) }
+		b := length(u32(max_n - 1))
+		full := round % 5 == 0
+		holds := rand.float32()
+		if round % 3 == 0 { holds *= 0.1 }
+		share := rand.float32()
+		if round % 2 == 0 { share *= 0.2 }
+		if round % 11 == 0 { share = 1 }
+		held, picked: [WORDS]u64
+		nh, n := 0, 0
+		for id in 0 ..< max_n {
+			if !full && rand.float32() >= holds { continue }
+			held[id >> 6] |= 1 << uint(id & 63)
+			nh += 1
+			if rand.float32() >= share { continue }
+			picked[id >> 6] |= 1 << uint(id & 63)
+			ids[n] = u32(id)
+			n += 1
+		}
+		if n == 0 { continue }
+		words := (max_n + 63) / 64
+		kept := picked
+		took := held_round(t, held[:words], picked[:words], b, max_n)
+		// Never more than a flag each past the head.
+		testing.expect(t, took <= 1 + int(b) + 2 + nh)
+		if kept == held { testing.expect_value(t, took, 1 + int(b) + 2) }
+		m := Id_Map{bits = b, mul = 0x9e3779b1 & (1 << b - 1) | 1, xor = 0}
+		m.inv = m.mul
+		for _ in 0 ..< 5 { m.inv *= 2 - m.mul * m.inv } // wraps: modulo 2^32
+		w := writer(buf[:])
+		ids_put(&w, m, ids[:n], scratch[:], order[:], true)
+		gaps := written(&w)
+		_, fit := finish(&w)
+		testing.expect(t, fit && buf[0] & 1 == 0, "gaps_only wrote form 1")
+		chosen := took if held_smaller(n, nh, b) else gaps
+		most_over = max(most_over, chosen - min(took, gaps))
+	}
+	// The worst of 400,000 such sets lost 52 bits of 1,074, with a third of 1,009 picked.
+	testing.expectf(t, most_over <= 60, "held_smaller chose a form %d bits over the other", most_over)
+}
+
+// The two ways to the flags of held_put, by a rank for each pick and by a pass over every word, give
+// the same flags, count and order, for thin and full sets and from one pick to all.
+@(test)
+test_bits_held_rank :: proc(t: ^testing.T) {
+	state := rand.create(2613)
+	context.random_generator = rand.default_random_generator(&state)
+	WORDS :: 100
+	for round in 0 ..< 2000 {
+		words := 1 + rand.int_max(WORDS)
+		holds := rand.float32() * (0.02 if round % 2 == 0 else 1.1)
+		share := rand.float32() * (0.05 if round % 3 == 0 else 1.1)
+		held, fa, fb: [WORDS]u64
+		a, b: [WORDS * 64]u32
+		n := 0
+		for id in 0 ..< u32(words * 64) {
+			if rand.float32() >= holds { continue }
+			held[id >> 6] |= 1 << (id & 63)
+			if rand.float32() >= share { continue }
+			a[n] = id
+			n += 1
+		}
+		rand.shuffle(a[:n])
+		b = a
+		sort_few(a[:n])
+		na := held_rank(held[:words], a[:n], fa[:words])
+		nb := held_squeeze(held[:words], b[:n], fb[:words])
+		testing.expect_value(t, na, nb)
+		testing.expect(t, fa == fb && slice.equal(a[:n], b[:n]))
+		testing.expect(t, slice.is_sorted(a[:n]))
+	}
+}
+
+// What no writer makes: none picked, a held count that is not the reader's, more held than there
+// can be, and noise.
+@(test)
+test_bits_held_refused :: proc(t: ^testing.T) {
+	held := [2]u64{0xf0f0, 1}
+	flags: [2]u64
+	out: [128]u32
+	buf: [64]u8
+	put_head :: proc(buf: []u8, count, all: u32) -> int {
+		w := writer(buf)
+		put(&w, count, 7)
+		put(&w, 1, 1)
+		put(&w, all, 1)
+		n, _ := finish(&w)
+		return n
+	}
+	for c in ([?]struct { count, all: u32, ok: bool }{{8, 1, true}, {8, 0, false}, {7, 1, false}, {9, 1, false}, {127, 1, false}}) {
+		n := put_head(buf[:], c.count, c.all)
+		r := reader(buf[:n])
+		got, ok := held_get(&r, held[:], flags[:], 7, out[:])
+		testing.expect_value(t, ok, c.ok)
+		testing.expect(t, !ok || got == 9)
+		r = reader(buf[:n])
+		_, ok = held_count(&r, 7, 100)
+		testing.expect_value(t, ok, c.all == 1 && c.count < 100)
+	}
+	// Too many for out.
+	r := reader(buf[:put_head(buf[:], 8, 1)])
+	_, ok := held_get(&r, held[:], flags[:], 7, out[:8])
+	testing.expect(t, !ok)
+	state := rand.create(9)
+	context.random_generator = rand.default_random_generator(&state)
+	for _ in 0 ..< 20000 {
+		for &x in buf { x = u8(rand.uint32()) }
+		w := writer(buf[:])
+		put(&w, 8, 7)
+		n := 1 + rand.int_max(len(buf))
+		r = reader(buf[:n])
+		got: int
+		got, ok = held_get(&r, held[:], flags[:], 7, out[:])
+		testing.expect(t, flags == {} && (!ok || (got >= 1 && got <= 9)))
+		for id in out[:got] { testing.expect(t, held[id >> 6] >> (id & 63) & 1 == 1) }
+		r = reader(buf[:n])
+		got, ok = held_count(&r, 7, 100)
+		testing.expect(t, !ok || (got >= 1 && got <= 100))
 	}
 }

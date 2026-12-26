@@ -182,10 +182,10 @@ Worker :: struct {
 	// Where select_ops ran out of budget: kind << 2 | op, -1 for none, and the id to go on from.
 	stop:    int,
 	stop_at: u32,
-	scr:     []u64, // dense layout scratch, the largest kind's words
+	scr:     []u64, // find_cands_dense, dense_fold_full and changed_put scratch, the largest kind's words, clear between uses
 	rel:     []u32, // a relevant list with the owned ids joined in: the largest max_n + OWNED_MAX
 	scratch: []Kind_Scratch, // per kind: lists and masks (the server's own for main_worker)
-	bits:    []u64, // bits.ids_put scratch
+	bits:    []u64, // bits.ids_put and changed_put scratch, the largest id space, clear between uses
 	planes:  []u64, // planes_put scratch, 8 flags for each id of the largest kind (worker_scratch)
 	out:     []u8, // the packet being written, endpoint.MAX_MESSAGE
 	// The bits the last encode_ops' shared masks saved over the per-id masks (two less per kind
@@ -774,7 +774,9 @@ OWNED_BITS_MAX :: endpoint.MAX_MESSAGE * 8 / 2
 // the header, then per kind its present bit, and for a kind with owned ids three id sets of
 // them (form bit, gamma count, gap form bit, k, an exp-Golomb gap of at most 2b + 1 bits per id
 // as k < b, which the fixed gap form, taken only when cheaper, never exceeds, and an id in two
-// sets for a D+S), the width headers and each id's full values, as in max_bits.
+// sets for a D+S), the width headers and each id's full values, as in max_bits. C as flags over the
+// held rows (changed_put) has b bits and a few more to its head, which the second set counted for
+// each id covers: an id in C is in no other.
 owned_bits :: proc "contextless" (s: ^Server, p: ^Peer, kind := -1) -> int {
 	total := SNAP_HEADER_BITS + 7
 	for kd, k in s.codec.kinds {
@@ -812,6 +814,18 @@ track_next :: #force_inline proc "contextless" (pk: ^Peer_Kind, w: ^Track_Walk, 
 	w.last = id
 	ids := pk.ids[:pk.n]
 	lo := w.i
+	if lo + 8 <= len(ids) {
+		// Most finds are a few ids on: eight at once, with no branch on how many. Ids ascend, so the
+		// lanes below id are the first ones.
+		next := intrinsics.unaligned_load((^#simd[8]u32)(&ids[lo]))
+		below := transmute(u8)intrinsics.simd_extract_msbs(intrinsics.simd_lanes_lt(next, (#simd[8]u32)(id)))
+		n := int(intrinsics.count_trailing_zeros(~u32(below)))
+		lo += n
+		if n < 8 {
+			w.i = lo
+			return lo if ids[lo] == id else -1
+		}
+	}
 	if lo < len(ids) && ids[lo] < id {
 		// ids[lo] < id: double the step until ids[lo + step] >= id, then search the last step.
 		step := 1
@@ -1443,7 +1457,7 @@ encode_ops :: proc(s: ^Server, wk: ^Worker, p: ^Peer, cur, base: ^Snap, full: bo
 		l := Lanes{s_ids = sc.s[:ns], c_ids = sc.c[:nc], masks = sc.masks, ids = sc.lanes}
 		offer := gap != 0 && nc > 0 && kd.coded > 0
 		all := offer && prev_rows(s, wk, &p.kinds[k], k, lc, p.prev, p.acked, lane_ratio(cur.tick - p.acked, gap), &l)
-		bits.ids_put(&w, m, lc, wk.bits, sc.c)
+		changed_put(&w, wk, &p.kinds[k], m, ld, lc, sc.c)
 		when WIRE_BIT_TRACE { bit_trace.id_bits[2] += bits.written(&w) - at; at = bits.written(&w) }
 		lw := w // in registers: see lane_put
 		if ns + nc > 0 {
@@ -1519,6 +1533,70 @@ encode_ops :: proc(s: ^Server, wk: ^Worker, p: ^Peer, cur, base: ^Snap, full: bo
 	return n if ok else -1
 }
 
+
+// The changed ids lc of a kind, their wire order to order: the gaps between them in the id space,
+// or a flag for each row the client holds at the baseline (pk's H, which its present set there is)
+// less ld, the ones this packet despawns: bits.held_put. The flags go by ascending id, whether pk
+// is a list, whose places stand for its ids here, or a bitset.
+@(private)
+changed_put :: proc(w: ^bits.Writer, wk: ^Worker, pk: ^Peer_Kind, m: bits.Id_Map, ld, lc, order: []u32) {
+	// pk.n counts the ids with only a spawn in flight too: near enough to choose by.
+	if len(lc) == 0 || !(bits.held_smaller(len(lc), pk.n, m.bits) || HELD_ALWAYS) {
+		bits.ids_put(w, m, lc, wk.bits, order, true)
+		return
+	}
+	picks := order[:len(lc)]
+	if pk.dense {
+		copy(picks, lc)
+		// Out of H while it is coded and back after, as a copy takes a pass over the whole id space.
+		for id in ld {
+			assert(pk.h[id >> 6] >> (id & 63) & 1 == 1, "wire: codec: a despawn of a row not held")
+			pk.h[id >> 6] &~= u64(1) << (id & 63)
+		}
+		bits.held_put(w, pk.h, picks, m.bits, wk.bits)
+		for id in ld { pk.h[id >> 6] |= u64(1) << (id & 63) }
+		return
+	}
+	held := wk.scr[:(pk.n + 63) / 64]
+	held_flags(pk.fl[:pk.n], held)
+	for id in ld {
+		i := track_find(pk, id)
+		assert(i >= 0, "wire: codec: a despawn of an id not tracked")
+		held[i >> 6] &~= u64(1) << uint(i & 63)
+	}
+	walk: Track_Walk
+	for id, i in lc {
+		at := track_next(pk, &walk, id)
+		assert(at >= 0, "wire: codec: a change of an id not tracked")
+		picks[i] = u32(at)
+	}
+	bits.held_put(w, held, picks, m.bits, wk.bits)
+	for &at in picks { at = pk.ids[at] }
+	mem.zero_slice(held)
+}
+
+// H of a list's flags as a bitset, bit i for fl[i].
+@(private)
+held_flags :: proc "contextless" (fl: []u8, out: []u64) {
+	#assert(FL_H == 1)
+	assert_contextless(len(out) == (len(fl) + 63) / 64, "wire: codec: held_flags: two sizes")
+	#no_bounds_check for &word, w in out {
+		v: #simd[64]u8
+		if at := w << 6; at + 64 <= len(fl) {
+			v = intrinsics.unaligned_load((^#simd[64]u8)(&fl[at]))
+		} else {
+			last: [64]u8
+			copy(last[:], fl[at:])
+			v = transmute(#simd[64]u8)last
+		}
+		word = transmute(u64)intrinsics.simd_extract_lsbs(v)
+	}
+}
+
+// Tests only: -define:WIRE_CODEC_HELD=true lists every changed set by the held rows, so that the
+// codec suite checks at each delta that both sides hold the same ones.
+@(private)
+HELD_ALWAYS :: #config(WIRE_CODEC_HELD, false)
 
 // Encodes the newest tick for p within its budget: a delta against p.acked, or a full snapshot
 // of what fits (at join, after a lost fate, or SNAP_RING ticks behind). pkt is nil when the
