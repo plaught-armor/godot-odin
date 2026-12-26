@@ -6856,16 +6856,27 @@ func _check_dict_rest_case(b2: Bag, d: Dictionary, other: Dictionary) -> int:
 	return _check_dict_filed(got, want, "Bag.replaced_dict_rest assign")
 
 
+# The duplicate_deep mode to test a container of `values` with: every subresource copied, unless a
+# value is a freed object. The engine then reads the freed memory to see whether it is a Resource
+# (Variant::recursive_duplicate), which can crash, so that container keeps its objects as they are.
+func _deep_mode(values: Array) -> int:
+	for v: Variant in values:
+		if typeof(v) == TYPE_OBJECT and not is_instance_valid(v):
+			return Resource.DEEP_DUPLICATE_NONE
+	return Resource.DEEP_DUPLICATE_ALL
+
+
 # One case of _check_replaced_dict_copies: `d`, a copy of it when it is not read-only, with
 # `other` merged into it by `overwrite`. Returns the number of mismatches.
 func _check_dict_copies_case(b2: Bag, d: Dictionary, other: Dictionary, overwrite: bool) -> int:
 	var want: Dictionary = d if d.is_read_only() else d.duplicate()
 	var got: Dictionary = d if d.is_read_only() else d.duplicate()
 	var same: bool = is_same(d, other)
-	var want_out: Array = [want.duplicate(), want.duplicate(true), want.duplicate_deep(Resource.DEEP_DUPLICATE_ALL),
+	var mode: int = _deep_mode(d.keys() + d.values())
+	var want_out: Array = [want.duplicate(), want.duplicate(true), want.duplicate_deep(mode),
 		want.merged(want if same else other, overwrite)]
 	want.merge(want if same else other, overwrite)
-	var got_out: Array = b2.replaced_dict_copies(got, got if same else other, overwrite)
+	var got_out: Array = b2.replaced_dict_copies(got, got if same else other, overwrite, mode)
 	if var_to_bytes([got_out, got]) != var_to_bytes([want_out, want]) or str([got_out, got]) != str([want_out, want]):
 		print("FAIL: Bag.replaced_dict_copies(%s, %s, %s) gave %s and left %s, not %s and %s" % [d, other, overwrite, got_out, got, want_out, want])
 		return 1
@@ -7597,11 +7608,11 @@ func _check_replaced_array_orders(b2: Bag, arrays: Array, pool: Array) -> int:
 	return failures
 
 # The engine's run of Bag.replaced_array_traits on `a`: [hash, get_typed_class_name,
-# get_typed_script, duplicate_deep with modes 0 and 2, then make_read_only and is_read_only].
-func _array_traits(a: Array) -> Array:
+# get_typed_script, duplicate_deep with mode 0 and `deep_mode`, then make_read_only and is_read_only].
+func _array_traits(a: Array, deep_mode: int) -> Array:
 	var out: Array = [a.hash(), a.get_typed_class_name(), a.get_typed_script()]
 	out.append(a.duplicate_deep(Resource.DEEP_DUPLICATE_NONE))
-	out.append(a.duplicate_deep(Resource.DEEP_DUPLICATE_ALL))
+	out.append(a.duplicate_deep(deep_mode))
 	a.make_read_only()
 	out.append(a.is_read_only())
 	return out
@@ -7613,8 +7624,9 @@ func _array_traits(a: Array) -> Array:
 func _check_array_traits_case(b2: Bag, a: Array) -> int:
 	var want: Array = a if a.is_read_only() else a.duplicate()
 	var got: Array = a if a.is_read_only() else a.duplicate()
-	var want_out: Array = _array_traits(want)
-	var got_out: Array = b2.replaced_array_traits(got)
+	var mode: int = _deep_mode(a)
+	var want_out: Array = _array_traits(want, mode)
+	var got_out: Array = b2.replaced_array_traits(got, mode)
 	var same: bool = _same_elements(got_out, want_out) and got.is_read_only() == want.is_read_only()
 	same = same and got_out[2] == want_out[2]
 	for k: int in [3, 4]:

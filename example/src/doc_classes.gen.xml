@@ -1008,7 +1008,7 @@
 			<description>Array.min, Array.max and Array.bsearch of each of [code]values[/code] on [code]a[/code], then the same bsearches after Array.sort, which sorts [code]a[/code] in place, all from the bindings: [min, max, the bsearch indices before the sort, those after]. test.gd runs the same through the engine.</description>
 		</method>
 		<method name="replaced_array_traits">
-			<description>Array.hash, get_typed_class_name, get_typed_script, duplicate_deep with modes 0 and 2, and then make_read_only of [code]a[/code] and its is_read_only, all from the bindings, in that order. test.gd runs the same through the engine.</description>
+			<description>Array.hash, get_typed_class_name, get_typed_script, duplicate_deep with mode 0 and [code]deep_mode[/code], and then make_read_only of [code]a[/code] and its is_read_only, all from the bindings, in that order. test.gd runs the same through the engine.</description>
 		</method>
 		<method name="storage_capacity">
 			<description>The capacity of the storage of the Array or packed array [code]v[/code] holds, in elements, as CowData keeps it in the storage's header, or of the HashMap of the Dictionary it holds, in slots: 0 for none, -1 for a Variant of another type. test.gd compares it after the same edits from the engine and from the bindings, which must grow and shrink the storage as CowData does.</description>
@@ -1407,7 +1407,7 @@
 			<description>What dictionary_set, dictionary_get_or_add, dictionary_erase and dictionary_clear return run on [code]d[/code] in turn, one per element of [code]ops[/code]: 0 sets element [code]i[/code] of [code]values[/code] at element [code]i[/code] of [code]keys[/code], 1 gets or adds it, 2 erases the key and 3 clears [code]d[/code], which returns nothing. test.gd compares them, and [code]d[/code] after, with the engine's.</description>
 		</method>
 		<method name="replaced_dict_copies">
-			<description>dictionary_duplicate of [code]d[/code], shallow and deep, dictionary_duplicate_deep of it with every subresource copied, and dictionary_merged of [code]other[/code] into it, in that order; then [code]other[/code] merged into [code]d[/code] itself by dictionary_merge. test.gd compares them, and [code]d[/code] after, with the engine's.</description>
+			<description>dictionary_duplicate of [code]d[/code], shallow and deep, dictionary_duplicate_deep of it with [code]deep_mode[/code], and dictionary_merged of [code]other[/code] into it, in that order; then [code]other[/code] merged into [code]d[/code] itself by dictionary_merge. test.gd compares them, and [code]d[/code] after, with the engine's.</description>
 		</method>
 		<method name="replaced_dict_rest">
 			<description>dictionary_recursive_equal of [code]d[/code] and [code]other[/code], then dictionary_sort of [code]s[/code] and dictionary_assign of [code]other[/code] to [code]d[/code]. test.gd compares the answer, [code]s[/code] and [code]d[/code] with the engine's.</description>

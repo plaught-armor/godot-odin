@@ -406,7 +406,7 @@ register_extras :: proc() {
 	godot.method(b, "replaced_array_sizes", bag_replaced_array_sizes, {"a", "ops"})
 	godot.method(b, "replaced_array_joins", bag_replaced_array_joins, {"a", "others", "ops"})
 	godot.method(b, "replaced_array_orders", bag_replaced_array_orders, {"a", "values", "before"})
-	godot.method(b, "replaced_array_traits", bag_replaced_array_traits, {"a"})
+	godot.method(b, "replaced_array_traits", bag_replaced_array_traits, {"a", "deep_mode"})
 	godot.method(b, "storage_capacity", bag_storage_capacity, {"v"})
 	godot.method(b, "replaced_packed_duplicate", bag_replaced_packed_duplicate, {"v"})
 	godot.method(b, "replaced_paths", bag_replaced_paths, {"texts"})
@@ -539,7 +539,7 @@ register_extras :: proc() {
 	godot.method(b, "replaced_dict_store", bag_replaced_dict_store, {"d", "keys", "value", "add"})
 	godot.method(b, "replaced_dict_traits", bag_replaced_dict_traits, {"d"})
 	godot.method(b, "replaced_dict_ops", bag_replaced_dict_ops, {"d", "ops", "keys", "values"})
-	godot.method(b, "replaced_dict_copies", bag_replaced_dict_copies, {"d", "other", "overwrite"})
+	godot.method(b, "replaced_dict_copies", bag_replaced_dict_copies, {"d", "other", "overwrite", "deep_mode"})
 	godot.method(b, "replaced_dict_rest", bag_replaced_dict_rest, {"d", "s", "other"})
 	godot.method(b, "layouts_proven", bag_layouts_proven)
 	godot.method(b, "find_text", bag_find_text, {"s", "part", "from"})
@@ -6354,16 +6354,16 @@ bag_replaced_dict_ops :: proc(self: ^Bag, d: godot.Dictionary, ops: godot.Packed
 	return out
 }
 
-// dictionary_duplicate of `d`, shallow and deep, dictionary_duplicate_deep of it with every
-// subresource copied, and dictionary_merged of `other` into it, in that order; then `other` merged
-// into `d` itself by dictionary_merge. test.gd compares them, and `d` after, with the engine's.
-bag_replaced_dict_copies :: proc(self: ^Bag, d: godot.Dictionary, other: godot.Dictionary, overwrite: bool) -> godot.Array {
+// dictionary_duplicate of `d`, shallow and deep, dictionary_duplicate_deep of it with `deep_mode`,
+// and dictionary_merged of `other` into it, in that order; then `other` merged into `d` itself by
+// dictionary_merge. test.gd compares them, and `d` after, with the engine's.
+bag_replaced_dict_copies :: proc(self: ^Bag, d: godot.Dictionary, other: godot.Dictionary, overwrite: bool, deep_mode: i64) -> godot.Array {
 	d := d
 	out := Array.new()
 	copies := [4]godot.Dictionary{
 		Dictionary.duplicate(&d, false),
 		Dictionary.duplicate(&d, true),
-		Dictionary.duplicate_deep(&d, 2),
+		Dictionary.duplicate_deep(&d, deep_mode),
 		Dictionary.merged(&d, other, overwrite),
 	}
 	for &c in copies {
@@ -6571,10 +6571,10 @@ bag_replaced_array_orders :: proc(self: ^Bag, a: godot.Array, values: godot.Arra
 	return out
 }
 
-// Array.hash, get_typed_class_name, get_typed_script, duplicate_deep with modes 0 and 2, and then
+// Array.hash, get_typed_class_name, get_typed_script, duplicate_deep with mode 0 and `deep_mode`, and then
 // make_read_only of `a` and its is_read_only, all from the bindings, in that order. test.gd runs
 // the same through the engine.
-bag_replaced_array_traits :: proc(self: ^Bag, a: godot.Array) -> godot.Array {
+bag_replaced_array_traits :: proc(self: ^Bag, a: godot.Array, deep_mode: i64) -> godot.Array {
 	a := a
 	out := Array.new()
 	Array.push_back(&out, godot.variant(Array.hash(&a)))
@@ -6586,7 +6586,7 @@ bag_replaced_array_traits :: proc(self: ^Bag, a: godot.Array) -> godot.Array {
 	script := Array.get_typed_script(&a)
 	Array.push_back(&out, script)
 	gde.variant_destroy(&script)
-	for mode in ([2]i64{0, 2}) {
+	for mode in ([2]i64{0, deep_mode}) {
 		d := Array.duplicate_deep(&a, mode)
 		dv := godot.variant(d)
 		Array.push_back(&out, dv)
