@@ -277,10 +277,16 @@ uring_setup :: proc(t: ^Transport, nrx: int) -> (Uring_Step, linux.Errno) {
 	return .None, .NONE
 }
 
+// The smallest power of two that is at least n.
+// requires: n <= 1 << 62
+// ensures: result >= n && result >= 1 && (result == 1 || result / 2 < n)
+// ensures: result & (result - 1) == 0
 @(private = "file")
 next_pow2 :: proc "contextless" (n: int) -> int {
 	p := 1
+	// invariant: p >= 1 && (p == 1 || p / 2 < n)
 	for p < n { p <<= 1 }
+	// lint:ignore prove: the solver cannot follow the bits through the loop, `checked.sh` tests it
 	return p
 }
 

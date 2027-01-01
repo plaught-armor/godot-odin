@@ -213,6 +213,7 @@ tx_begin :: proc(t: ^Transport, n: int) -> []Datagram {
 
 // Sends the first `k` datagrams of the last tx_begin. Returns how many left (or, with the
 // conditioner, were queued); the rest are dropped and counted.
+// never: memory
 send_batch :: proc(t: ^Transport, k: int, now_ns: i64) -> int {
 	if t.backend == .Shared { return shared_send(t, t.tx[:k], now_ns) }
 	return send_datagrams(t, t.ring.held[:k] if t.backend == .Ring && !t.cond.enabled else t.tx[:k], now_ns)
@@ -264,6 +265,7 @@ shared_send :: proc(t: ^Transport, dgs: []Datagram, now_ns: i64) -> int {
 // A batch can be empty with more waiting: empty, truncated and malformed datagrams are dropped
 // here. Only rx_raw == 0 means nothing is left. Call recv_done after an empty batch too: .Uring
 // holds a buffer for each dropped datagram until then.
+// never: memory
 recv_batch :: proc(t: ^Transport, now_ns: i64) -> []Datagram {
 	if t.cond.enabled { cond_flush(t, now_ns) }
 	t.rx_raw = 0

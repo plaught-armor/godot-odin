@@ -555,6 +555,9 @@ link_local :: proc "contextless" (ip: [16]u8) -> bool { return ip[0] == 0xfe && 
 
 // Appends the datagrams of one received buffer to t.rx from index n, cut at seg bytes (a GRO
 // buffer) or whole; returns the new count. A buffer from port 0, where no answer can go, is dropped.
+// requires: 0 <= n && n <= len(t.rx) && len(buf) <= 1 << 30
+// wraps: the counters in t.stats
+// ensures: 0 <= result && result <= len(t.rx)
 @(private)
 rx_split :: proc(t: ^Transport, buf: []u8, addr: Addr, to: Local, seg: int, n: int) -> int {
 	n := n
@@ -563,6 +566,7 @@ rx_split :: proc(t: ^Transport, buf: []u8, addr: Addr, to: Local, seg: int, n: i
 	if addr.port == 0 { t.stats.rx_port0 += 1; return n }
 	if seg <= 0 || seg > size { seg = size }
 	if seg < size { t.stats.gro_batches += 1 }
+	// invariant: 0 <= off && (seg > 0 || size == 0) && seg <= size && 0 <= n && n <= len(t.rx)
 	for off := 0; off < size && n < len(t.rx); off += seg {
 		l := min(seg, size - off)
 		d := &t.rx[n]

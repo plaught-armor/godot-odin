@@ -17,6 +17,8 @@ Conditioner_Config :: struct {
 	capacity:      int, // 0 for 1024
 }
 
+// invariant: 0 <= nfree && nfree <= len(free)
+// invariant: forall i in 0..<len(free): 0 <= free[i] && int(free[i]) < len(free)
 @(private)
 Conditioner :: struct {
 	enabled: bool,
@@ -67,6 +69,7 @@ conditioner_set_rates :: proc "contextless" (t: ^Transport, loss_permille, dup_p
 }
 
 // splitmix64
+// wraps: it is made of sums and products that wrap
 cond_next :: proc "contextless" (s: ^u64) -> u64 {
 	s^ += 0x9e3779b97f4a7c15
 	z := s^

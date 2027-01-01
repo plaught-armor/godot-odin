@@ -79,11 +79,14 @@ ring_close :: proc(t: ^Transport) {
 	r^ = {}
 }
 
+// requires: l.mtu > 0 && (int(i) + 1) * l.mtu <= len(d.pool)
+// ensures: len(result) == l.mtu
 @(private)
 ring_slot :: proc "contextless" (l: ^Ring_Link, d: ^Ring_Dir, i: u32) -> []u8 {
 	return d.pool[int(i) * l.mtu:][:l.mtu]
 }
 
+// never: blocking, memory, foreign
 @(private)
 ring_tx_begin :: proc(t: ^Transport, n: int) -> []Datagram {
 	r := &t.ring
@@ -99,6 +102,7 @@ ring_tx_begin :: proc(t: ^Transport, n: int) -> []Datagram {
 }
 
 // Pushes each datagram: a pool slot by index, any other buffer copied into a free slot.
+// never: blocking, memory, foreign
 @(private)
 ring_send :: proc(t: ^Transport, dgs: []Datagram) -> int {
 	r := &t.ring
@@ -130,6 +134,7 @@ ring_send :: proc(t: ^Transport, dgs: []Datagram) -> int {
 	return sent
 }
 
+// never: blocking, memory, foreign
 @(private)
 ring_recv :: proc(t: ^Transport) -> int {
 	r := &t.ring
@@ -148,6 +153,7 @@ ring_recv :: proc(t: ^Transport) -> int {
 	return n
 }
 
+// never: blocking, memory, foreign
 @(private)
 ring_recv_done :: proc(t: ^Transport) {
 	r := &t.ring
