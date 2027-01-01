@@ -115,6 +115,7 @@ DICT_PRIMES_INV := [29]u64{
 
 // `n % DICT_PRIMES[i]` with no division, as the engine's fastmod computes it: exact for any 32-bit
 // `n` (Lemire, Kaser and Kurz, "Faster Remainder by Direct Computation").
+// wraps: the low 64 bits of the first product are the remainder, as a fraction
 @(private)
 dict_mod :: #force_inline proc "contextless" (n: u32, i: u32) -> u32 {
 	return u32((u128(DICT_PRIMES_INV[i] * u64(n)) * u128(DICT_PRIMES[i])) >> 64)
@@ -193,6 +194,7 @@ dictionary_stored_capacity :: proc "contextless" (d: ^Dictionary) -> i64 {
 }
 
 // hash_one_uint64 of core/templates/hashfuncs.h.
+// wraps: modulo 2^64, as the engine does
 @(private)
 hash_one_u64 :: #force_inline proc "contextless" (x: u64) -> u32 {
 	v := ~x + (x << 18)
@@ -219,6 +221,7 @@ murmur_c1: u32
 // rotate after it into a second multiply; read from `murmur_c1`, the rotate stays one `rol`, which
 // takes a tenth off hashing 64 ints. A lone hash keeps the constant, since the load costs more than
 // the multiply it saves.
+// wraps: modulo 2^32, as the engine does
 @(private)
 murmur3_one_32_by :: #force_inline proc "contextless" (x, seed, c1: u32) -> u32 {
 	k := x * c1
@@ -239,6 +242,7 @@ murmur3_one_double :: #force_inline proc "contextless" (x: f64) -> u32 {
 }
 
 // String::hash of core/string/ustring.cpp: djb2 over the characters up to the first 0.
+// wraps: modulo 2^32, as the engine does
 @(private)
 string_djb2 :: #force_inline proc "contextless" (s: ^String) -> u32 {
 	h := u32(5381)
